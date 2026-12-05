@@ -127,6 +127,39 @@ struct ProfileView: View {
                     )
                 }
 
+                Section("上课提醒") {
+                    Toggle(
+                        "开启上课提醒",
+                        isOn: Binding(
+                            get: { model.settings.classReminderEnabled },
+                            set: { newValue in
+                                model.updateSettings { $0.classReminderEnabled = newValue }
+                                if newValue {
+                                    Task {
+                                        _ = await ClassReminderScheduler.requestAuthorization()
+                                        await model.rescheduleReminders()
+                                    }
+                                } else {
+                                    Task { await ClassReminderScheduler.cancelAll() }
+                                }
+                            }
+                        )
+                    )
+                    Stepper(
+                        "课前提前：\(model.settings.classReminderAdvanceMinutes) 分钟",
+                        value: Binding(
+                            get: { model.settings.classReminderAdvanceMinutes },
+                            set: { newValue in
+                                model.updateSettings { $0.classReminderAdvanceMinutes = newValue }
+                                Task { await model.rescheduleReminders() }
+                            }
+                        ),
+                        in: 0...60,
+                        step: 5
+                    )
+                    .disabled(!model.settings.classReminderEnabled)
+                }
+
                 Section {
                     Button(role: .destructive) {
                         model.signOut()

@@ -1,0 +1,134 @@
+import XCTest
+@testable import SchedR
+
+/// 上课提醒排期。纯逻辑测试，不需要通知权限。
+final class ReminderPlannerTests: XCTestCase {
+
+    private let calendar = Calendar.current
+
+    private func date(_ year: Int, _ month: Int, _ day: Int,
+                      _ hour: Int = 0, _ minute: Int = 0) -> Date {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = hour
+        components.minute = minute
+        return calendar.date(from: components)!
+    }
+
+    private func makeSettings() -> AppSettings {
+        var settings = AppSettings()
+        settings.termStartEpochDay = EpochDay.day(from: date(2026, 9, 7))
+        settings.termStartXnm = 2026
+        settings.termStartTerm = 1
+        settings.termWeeks = 16
+        settings.classReminderEnabled = true
+        settings.classReminderBefore = true
+        settings.classReminderOnStart = true
+        settings.classReminderOnEnd = false
+        settings.classReminderAdvanceMinutes = 10
+        return settings
+    }
+
+    private func course(
+        name: String = "高等数学", day: Int = 1, start: Int = 1, end: Int = 2,
+        weeks: [Int] = Array(1...16)
+    ) -> CourseBlock {
+        CourseBlock(
+            name: name, place: "明理楼101", teacher: "李四", campus: "",
+            dayOfWeek: day, startPeriod: start, endPeriod: end,
+            weeks: weeks, weeksText: ""
+        )
+    }
+
+    // MARK: - 测试
+
+    func testPlansBeforeAndStartReminders() {
+        // 2026-09-21 是第 3 周的周一
+        let now = date(2026, 9, 21, 6, 0)
+        let planned = ReminderPlanner.plan(
+            settings: makeSettings(), courses: [course()],
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 1, now: now, calendar: calendar
+        )
+
+        XCTAssertEqual(planned.count, 2, "课前 + 上课各一条")
+        XCTAssertEqual(planned[0].kind, .before)
+        XCTAssertEqual(planned[0].fireDate, date(2026, 9, 21, 7, 50), "08:00 提前 10 分钟")
+        XCTAssertEqual(planned[1].kind, .start)
+        XCTAssertEqual(planned[1].fireDate, date(2026, 9, 21, 8, 0))
+    }
+
+    func testPlansEndReminderWhenEnabled() {
+        var settings = makeSettings()
+        settings.classReminderOnEnd = true
+        let now = date(2026, 9, 21, 6, 0)
+
+        let planned = ReminderPlanner.plan(
+            settings: settings, courses: [course()],
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 1, now: now, calendar: calendar
+        )
+
+        XCTAssertEqual(planned.count, 3)
+        XCTAssertEqual(planned.last?.kind, .end)
+        // 第 2 节下课时间 09:25
+        XCTAssertEqual(planned.last?.fireDate, date(2026, 9, 21, 9, 25))
+    }
+
+    func testSkipsCourseNotInThatWeek() {
+        let now = date(2026, 9, 21, 6, 0)
+        let planned = ReminderPlanner.plan(
+            settings: makeSettings(), courses: [course(weeks: [5, 6, 7])],
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 1, now: now, calendar: calendar
+        )
+        XCTAssertTrue(planned.isEmpty, "第 3 周不上这门课")
+    }
+
+    func testSkipsPastTimes() {
+        // 已经 09:00，上午两条都过期了
+        let now = date(2026, 9, 21, 9, 0)
+        let planned = ReminderPlanner.plan(
+            settings: makeSettings(), courses: [course()],
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 1, now: now, calendar: calendar
+        )
+        XCTAssertTrue(planned.isEmpty, "过去时间不应排通知")
+    }
+
+    func testDisabledProducesNothing() {
+        var settings = makeSettings()
+        settings.classReminderEnabled = false
+        let planned = ReminderPlanner.plan(
+            settings: settings, courses: [course()],
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 7, now: date(2026, 9, 21, 6, 0), calendar: calendar
+        )
+        XCTAssertTrue(planned.isEmpty)
+    }
+
+    func testIsoweekdayMapping() {
+        // 2026-09-21 周一 → 1；2026-09-27 周日 → 7
+        XCTAssertEqual(ReminderPlanner.isoWeekday(date(2026, 9, 21), calendar: calendar), 1)
+        XCTAssertEqual(ReminderPlanner.isoWeekday(date(2026, 9, 22), calendar: calendar), 2)
+        XCTAssertEqual(ReminderPlanner.isoWeekday(date(2026, 9, 26), calendar: calendar), 6)
+        XCTAssertEqual(ReminderPlanner.isoWeekday(date(2026, 9, 27), calendar: calendar), 7)
+    }
+
+    func testSevenDayHorizonCoversWholeWeek() {
+        let now = date(2026, 9, 21, 6, 0)  // 周一
+        let courses = [
+            course(name: "周一课", day: 1),
+            course(name: "周日课", day: 7),
+        ]
+        let planned = ReminderPlanner.plan(
+            settings: makeSettings(), courses: courses,
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 7, now: now, calendar: calendar
+        )
+        let names = Set(planned.map(\.courseName))
+        XCTAssertEqual(names, ["周一课", "周日课"], "7 天窗口应覆盖到周日")
+    }
+}

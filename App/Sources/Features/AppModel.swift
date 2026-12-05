@@ -175,6 +175,7 @@ final class AppModel {
             self.settings = settingsStore.current
             self.week = EffectiveCourses.currentWeek(self.settings)
             self.phase = .idle
+            Task { await self.rescheduleReminders() }
 
         case .failure(let message):
             self.phase = .failed(message)
@@ -205,6 +206,16 @@ final class AppModel {
         settings = settingsStore.current
     }
 
+    /// 重排上课提醒。iOS 没有「到点现算」，只能在进前台/同步成功后重排未来 7 天。
+    func rescheduleReminders() async {
+        guard let schedule else { return }
+        let courses = mergedCourses(schedule, settings)
+        let term = TermSpec(xnm: schedule.xnm, term: schedule.term)
+        await ClassReminderScheduler.reschedule(
+            settings: settings, courses: courses, term: term
+        )
+    }
+
     func signOut() {
         settingsStore.update { settings in
             settings.account = ""
@@ -215,5 +226,6 @@ final class AppModel {
         schedule = nil
         week = 0
         phase = .idle
+        Task { await ClassReminderScheduler.cancelAll() }
     }
 }
