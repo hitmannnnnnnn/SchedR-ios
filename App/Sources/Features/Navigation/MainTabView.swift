@@ -57,8 +57,12 @@ struct DiscoverView: View {
                                 subtitle: "洗衣机、饮水、洗浴、吹风", ready: false)
                     DiscoverRow(icon: "chair.lounge", title: "座位预约",
                                 subtitle: "场馆、楼层、座位图", ready: false)
-                    DiscoverRow(icon: "bolt", title: "宿舍电费",
-                                subtitle: "余额、充值、用电曲线", ready: false)
+                    NavigationLink {
+                        PowerView()
+                    } label: {
+                        DiscoverRow(icon: "bolt", title: "宿舍电费",
+                                    subtitle: "余额、缴费入口", ready: true)
+                    }
                 }
 
                 Section("学习") {

@@ -226,8 +226,9 @@ enum PowerAPI {
         return try parseMeter(data, fallbackRoom: room)
     }
 
-    static func payURL() -> URL {
-        baseURL.appendingPathComponent("charge-app/").appendingPathComponent("#/pays")
+    /// 缴费页地址。注意不能拼成 URL 的路径组件 —— `#` 会被百分号转义。
+    static func payURL() -> URL? {
+        URL(string: "http://wxykt.tiangong.edu.cn/charge-app/#/pays?id=\(feeItem)")
     }
 
     // MARK: - 底层
