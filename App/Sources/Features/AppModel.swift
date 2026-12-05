@@ -158,7 +158,6 @@ final class AppModel {
 
     func startSync(captcha: String?) {
         if case .syncing = phase { return }
-
         phase = .syncing("开始同步…")
         logLines = []
         let repo = repository
@@ -175,6 +174,21 @@ final class AppModel {
             DispatchQueue.main.async { [weak self] in
                 self?.apply(outcome)
             }
+        }
+    }
+
+    /// 供 `.refreshable` 使用：发起同步并**等到结束**再返回。
+    ///
+    /// `startSync` 是「点火就返回」的，直接放进 refreshable 会让下拉指示器立刻收起，
+    /// 用户以为没反应。这里轮询 phase，最多等 90 秒（同步本身有超时）。
+    func syncAwaiting(captcha: String? = nil) async {
+        if case .syncing = phase { return }
+        startSync(captcha: captcha)
+
+        let deadline = Date().addingTimeInterval(90)
+        while case .syncing = phase {
+            if Date() > deadline { return }
+            try? await Task.sleep(nanoseconds: 120_000_000)
         }
     }
 

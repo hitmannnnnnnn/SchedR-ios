@@ -10,12 +10,16 @@ struct ScheduleView: View {
                 weekHeader
 
                 if model.currentCourses.isEmpty {
-                    ContentUnavailableView(
-                        "本周没有课程",
-                        systemImage: "calendar",
-                        description: Text("下拉或点右上角重新同步")
-                    )
-                    .frame(maxHeight: .infinity)
+                    ScrollView {
+                        ContentUnavailableView(
+                            "本周没有课程",
+                            systemImage: "calendar",
+                            description: Text("下拉或点右上角重新同步")
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 80)
+                    }
+                    .refreshable { await model.syncAwaiting() }
                 } else {
                     ScrollView {
                         TimetableGrid(
@@ -29,6 +33,7 @@ struct ScheduleView: View {
                         .padding(.horizontal, 8)
                         .padding(.bottom, 24)
                     }
+                    .refreshable { await model.syncAwaiting() }
                 }
             }
             .navigationTitle(title)
