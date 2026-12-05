@@ -67,7 +67,7 @@ xcodebuild -project SchedR.xcodeproj -scheme SchedR \
 
 | 层 | 状态 |
 |---|---|
-| 工程骨架（XcodeGen + CI） | ✅ 待首次 CI 验证 |
+| 工程骨架（XcodeGen + CI） | ✅ CI 已跑通（构建 + 单测 + Python 自测） |
 | 领域模型（Codable） | ✅ 13 个结构体，字段与 Kotlin 逐项比对通过 |
 | 本地存储（JSON 原子写） | ✅ |
 | 学期/周次计算 | ✅ |
@@ -75,9 +75,20 @@ xcodebuild -project SchedR.xcodeproj -scheme SchedR \
 | 设置模型（53 字段） | ✅ |
 | 生效课程（周次+调课+隐藏） | ✅ |
 | 节假日 / 课程异动 | ✅ |
-| Python 契约（34 处调用） | ✅ 已提取成表，见 `docs/PYTHON-API.md` |
-| PyBridge（内嵌 CPython） | ⬜ 接口已定，待 Mac 上实现 |
+| Python 契约（34 处调用） | ✅ 见 `docs/PYTHON-API.md` |
+| **PyBridge（内嵌 CPython 3.12）** | ✅ **模拟器上跑通，4 个测试通过** |
 | UI（94 个界面） | ⬜ |
 | Widget / 通知 | ⬜ |
+
+### 内嵌 Python 的验证结论
+
+```
+testInterpreterStarts            ✅ CPython 3.12 启动
+testStandardLibraryIsImportable  ✅ json/hashlib/ssl/urllib 全部可导入
+testCallingAppModule             ✅ schedule_bridge.backend_of("") == "urp"
+```
+
+第三条最有价值：它跑通了 `schedule_bridge → urp_bridge → requests(自写) → ssl/urllib`
+整条依赖链，说明 3,833 行协议层在 iOS 上不需要任何修改。
 
 详见 [docs/PORTING-NOTES.md](docs/PORTING-NOTES.md)。

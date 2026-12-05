@@ -145,7 +145,64 @@ Swift 侧 `PyBridge.call(module:function:args:) -> String` 就按这个约定实
 
 ---
 
-## 8. 尚未验证、必须在 Mac 上确认的项
+## 8. 内嵌 CPython 的打包方式（已实测跑通）
+
+用 [Python-Apple-support](https://github.com/beeware/Python-Apple-support) 的预编译产物
+`Python-3.12-iOS-support.b13.tar.gz`（30 MB），而不是在 CI 里现编（省 30–60 分钟）。
+
+### 产物布局
+
+```
+Frameworks/Python.xcframework/                    ← 链接 + 嵌入，动态库
+App/Resources/pyhome/lib/python3.12/              ← PYTHONHOME 指向 pyhome
+App/Resources/python/*.py                         ← 项目自己的 8 个模块
+```
+
+运行时：
+
+| 变量 | 值 |
+|---|---|
+| `PYTHONHOME` | `<bundle>/pyhome` |
+| `PYTHONPATH` | `<bundle>/python` |
+| `PYTHONDONTWRITEBYTECODE` | `1`（iOS 沙箱里不写 .pyc） |
+
+### 几个踩过的坑
+
+**① `Python.framework/Python` 是 MH_DYLIB，不是静态库。**
+fat 二进制里两个架构（arm64 / x86_64）的 filetype 都是 6（MH_DYLIB），
+所以 XcodeGen 里必须 `embed: true`，否则运行时 dyld 找不到。
+
+**② 标准库 40.8 MB，其中 `test/` 占 27.3 MB。**
+裁掉 `test/ idlelib/ tkinter/ turtledemo/ ensurepip/ venv/ lib2to3/ pydoc_data/`
+加 `__pycache__` 后是 13.5 MB。
+
+**③ `lib-dynload` 按架构分目录**（`lib-arm64/` 与 `lib-x86_64/`），
+`fetch-python.sh` 按 `uname -m` 选；模拟器架构跟随 CI runner。
+
+**④ C 层必须写 `#include <Python/Python.h>`，不能写 `<Python.h>`。**
+framework 的 Headers 目录不在 header search path 上，只有 framework 风格的
+包含路径才会被解析。
+
+**⑤ Python 头文件不进 Swift 的编译单元。**
+所有 CPython 交互收在 `PyBridgeC.c` 里，Swift 只通过 bridging header 看到
+5 个纯 C 函数。这样 Swift 编译不依赖 `<Python.h>` 能否解析，出错面小很多。
+
+### 验证结果（CI run #3，模拟器）
+
+```
+Test Case 'testInterpreterStarts' passed            ← 3.12 启动成功
+Test Case 'testStandardLibraryIsImportable' passed  ← json/hashlib/ssl/urllib 可导入
+Test Case 'testCallingAppModule' passed             ← schedule_bridge.backend_of("") == "urp"
+Test Case 'testCallWithTypedArguments' passed       ← s: 前缀参数解析正确
+Executed 4 tests, with 0 failures
+```
+
+`testCallingAppModule` 是最有价值的一条：它 `import schedule_bridge` → `urp_bridge`
+→ `requests`（项目自带的 urllib 版）→ `ssl`/`urllib`，等于把整条依赖链都走了一遍。
+---
+
+## 9. 尚未验证、必须在真机上确认的项
+
 
 
 - [ ] CPython 3.12 xcframework 能否正常 `Py_Initialize` 并通过 ATS 无关的裸 socket 访问 http 端点
