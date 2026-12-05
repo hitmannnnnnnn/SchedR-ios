@@ -152,7 +152,10 @@ struct AddFriendView: View {
     @State private var password = ""
     @State private var nickname = ""
     @State private var code = ""
-    @State private var baseUrl = schoolPresets[1].baseUrl
+    // 不要写死下标：学校预设从 2 个减到 1 个时，schoolPresets[1] 会越界崩溃。
+    // 用 first + 兜底常量，以后加减预设都不会在初始化时炸。
+    @State private var baseUrl =
+        schoolPresets.first?.baseUrl ?? SchedRDefaults.defaultBaseURL
     @State private var working = false
     @State private var errorText: String?
 
