@@ -50,9 +50,16 @@ struct DiscoverView: View {
                     } label: {
                         DiscoverRow(icon: "graduationcap", title: "学习通",
                                     subtitle: "网页接入，登录状态由网站维护", ready: true)
-                    }                }
+                    }
+                }
 
                 Section("校园生活") {
+                    NavigationLink {
+                        FriendsView()
+                    } label: {
+                        DiscoverRow(icon: "person.2", title: "好友课表",
+                                    subtitle: "用对方账号抓一份课表", ready: true)
+                    }
                     DiscoverRow(icon: "washer", title: "U净洗衣",
                                 subtitle: "洗衣机、饮水、洗浴、吹风", ready: false)
                     NavigationLink {
