@@ -1,0 +1,218 @@
+import Foundation
+import Observation
+
+/// 全局状态：设置、课表缓存、同步流程。
+///
+/// 所有阻塞动作（Python 调用、网络）都丢到后台队列，
+/// 结果通过 `DispatchQueue.main.async` 回到主线程更新状态。
+@MainActor
+@Observable
+final class AppModel {
+
+    enum Phase: Equatable {
+        case idle
+        case syncing(String)
+        case failed(String)
+    }
+
+    // MARK: - 可观察状态
+
+    var settings: AppSettings
+    var schedule: CachedSchedule?
+    var phase: Phase = .idle
+
+    /// 当前查看的周次（1 起）；0 表示还没确定
+    var week: Int = 0
+
+    /// 验证码弹窗
+    var captchaImage: Data?
+    var captchaText: String = ""
+    var isCaptchaPresented: Bool = false
+
+    /// 同步进度日志（登录后的进度页用）
+    var logLines: [String] = []
+
+    // MARK: - 依赖
+
+    private let settingsStore: SettingsStore
+    private let cache: ScheduleCache
+    private let repository: ScheduleRepository
+
+    init(
+        settingsStore: SettingsStore = SettingsStore(),
+        cache: ScheduleCache = ScheduleCache(),
+        repository: ScheduleRepository? = nil
+    ) {
+        self.settingsStore = settingsStore
+        self.cache = cache
+        self.repository = repository ?? ScheduleRepository(
+            settings: settingsStore, cache: cache
+        )
+
+        let loaded = settingsStore.current
+        self.settings = loaded
+        self.schedule = cache.load()
+
+        // 有缓存就先按缓存推算周次，避免首屏显示「第 0 周」
+        if loaded.termStartEpochDay > 0 {
+            self.week = EffectiveCourses.currentWeek(loaded)
+        } else if let schedule = self.schedule {
+            let term = TermSpec(xnm: schedule.xnm, term: schedule.term)
+            let start = loaded.termStart(for: term)
+            self.week = TermCalculator.weekOf(termStart: start)
+        }
+    }
+
+    // MARK: - 派生状态
+
+    var isLoggedIn: Bool {
+        !settings.account.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    var weekCount: Int { settings.termWeeks }
+
+    /// 某周要显示的课程（已套用停课/调课/隐藏规则）。
+    ///
+    /// 注意 `EffectiveCourses.forWeek` 只负责套规则，**不按周过滤** ——
+    /// 上游 `applyAdjustments` 也没过滤，过滤责任在调用方。这里补上这一步。
+    func courses(forWeek week: Int) -> [CourseBlock] {
+        let all = EffectiveCourses.forWeek(settings, week: week)
+        if week <= 0 { return all }
+        return all.filter { $0.coversWeek(week) }
+    }
+
+    var currentCourses: [CourseBlock] { courses(forWeek: week) }
+
+    /// 网格需要多少行：至少 8，最多到实际最大节次
+    var periodRows: Int {
+        let maxPeriod = currentCourses.map(\.endPeriod).max() ?? 0
+        return max(8, maxPeriod)
+    }
+
+    var periodTimes: [PeriodTime] { settings.periodTimes() }
+
+    var visibleDays: Int { settings.showWeekend ? 7 : 5 }
+
+    // MARK: - 操作
+
+    func setWeek(_ value: Int) {
+        week = min(max(value, 1), max(weekCount, 1))
+    }
+
+    func stepWeek(_ delta: Int) {
+        setWeek(week + delta)
+    }
+
+    /// 登录并同步。captcha 为空时若教务需要验证码，会走 .needsCaptcha 分支。
+    func login(account: String, password: String, baseUrl: String) {
+        let trimmedAccount = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedAccount.isEmpty, !password.isEmpty else {
+            phase = .failed("请填写账号和密码")
+            return
+        }
+
+        let encrypted: String
+        do {
+            encrypted = try Crypto.encrypt(password)
+        } catch {
+            phase = .failed("本地加密失败：\(error.localizedDescription)")
+            return
+        }
+
+        settingsStore.update { settings in
+            settings.account = trimmedAccount
+            settings.passwordEnc = encrypted
+            settings.baseUrl = baseUrl
+            settings.rememberPassword = true
+        }
+        settings = settingsStore.current
+        startSync(captcha: nil)
+    }
+
+    /// 带验证码重试
+    func submitCaptcha() {
+        let code = captchaText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { return }
+        isCaptchaPresented = false
+        captchaText = ""
+        startSync(captcha: code)
+    }
+
+    func refreshCaptcha() {
+        let baseUrl = settings.baseUrl
+        let repo = repository
+        DispatchQueue.global(qos: .userInitiated).async {
+            repo.resetCaptcha(baseUrl: baseUrl)
+            let image = repo.fetchCaptcha(baseUrl: baseUrl)
+            DispatchQueue.main.async { [weak self] in
+                self?.captchaImage = image
+                self?.captchaText = ""
+            }
+        }
+    }
+
+    func startSync(captcha: String?) {
+        if case .syncing = phase { return }
+
+        phase = .syncing("开始同步…")
+        logLines = []
+        let repo = repository
+
+        let logger: (String) -> Void = { line in
+            DispatchQueue.main.async { [weak self] in
+                self?.logLines.append(line)
+                self?.phase = .syncing(line)
+            }
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let outcome = repo.sync(captcha: captcha, onLog: logger)
+            DispatchQueue.main.async { [weak self] in
+                self?.apply(outcome)
+            }
+        }
+    }
+
+    private func apply(_ outcome: ScheduleRepository.SyncOutcome) {
+        switch outcome {
+        case .success(let schedule):
+            self.schedule = schedule
+            self.settings = settingsStore.current
+            self.week = EffectiveCourses.currentWeek(self.settings)
+            self.phase = .idle
+
+        case .failure(let message):
+            self.phase = .failed(message)
+
+        case .needsCaptcha:
+            self.phase = .idle
+            prepareCaptcha()
+        }
+    }
+
+    private func prepareCaptcha() {
+        let baseUrl = settings.baseUrl
+        let repo = repository
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = repo.fetchCaptcha(baseUrl: baseUrl)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.captchaImage = image
+                self.captchaText = ""
+                self.isCaptchaPresented = true
+            }
+        }
+    }
+
+    func signOut() {
+        settingsStore.update { settings in
+            settings.account = ""
+            settings.passwordEnc = ""
+        }
+        settings = settingsStore.current
+        cache.clear()
+        schedule = nil
+        week = 0
+        phase = .idle
+    }
+}
