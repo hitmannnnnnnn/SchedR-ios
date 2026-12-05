@@ -7,7 +7,7 @@ import Foundation
 ///
 /// - Note: 所有方法都是同步阻塞的（PyBridge 内部串行队列 + 网络），
 ///   调用方负责放到后台线程，例如 `Task.detached { repo.sync() }`。
-final class ScheduleRepository {
+final class ScheduleRepository: @unchecked Sendable {
 
     enum SyncOutcome: Equatable {
         case success(CachedSchedule)

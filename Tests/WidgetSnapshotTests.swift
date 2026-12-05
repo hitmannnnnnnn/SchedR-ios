@@ -52,6 +52,8 @@ final class WidgetSnapshotTests: XCTestCase {
             now: date(2026, 9, 21, 7, 0), calendar: calendar
         )
 
+        // 先把前提锁死：学期起始日算错会让后面所有断言失去意义
+        XCTAssertEqual(settings().termStartEpochDay, 20703, "2026-09-07 的 epochDay")
         XCTAssertEqual(snapshot.courses.map(\.name), ["周一课"])
         XCTAssertEqual(snapshot.studentName, "张三")
         XCTAssertEqual(snapshot.week, 3)

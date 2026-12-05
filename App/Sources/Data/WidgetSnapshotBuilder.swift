@@ -14,7 +14,12 @@ enum WidgetSnapshotBuilder {
         guard let schedule else { return .empty }
 
         let week = EffectiveCourses.currentWeek(settings, calendar: calendar)
-        let courses = EffectiveCourses.visibleCourses(settings, week: week)
+        // ★ 必须把内存里的课表传进去。之前这里用了读磁盘的版本，
+        //   测试环境没有缓存文件，导致永远算出「今天没课」。
+        let merged = mergedCourses(schedule, settings)
+        let courses = EffectiveCourses.visibleCourses(
+            settings, courses: merged, week: week
+        )
 
         let today = isoWeekday(now, calendar: calendar)
         let periodTimes = settings.periodTimes()

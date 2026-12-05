@@ -73,8 +73,11 @@ final class AppModel {
     var weekCount: Int { settings.termWeeks }
 
     /// 某周要显示的课程（已套用停课/调课/隐藏规则，并按周过滤）。
+    /// 直接用内存里的课表，不回读磁盘。
     func courses(forWeek week: Int) -> [CourseBlock] {
-        EffectiveCourses.visibleCourses(settings, week: week)
+        guard let schedule else { return [] }
+        let merged = mergedCourses(schedule, settings)
+        return EffectiveCourses.visibleCourses(settings, courses: merged, week: week)
     }
 
     var currentCourses: [CourseBlock] { courses(forWeek: week) }

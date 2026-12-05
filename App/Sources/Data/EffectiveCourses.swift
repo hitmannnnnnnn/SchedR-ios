@@ -74,20 +74,48 @@ enum EffectiveCourses {
         return afterAdjust.filter { !settings.hiddenCourses.contains($0.stableKey) }
     }
 
-    /// 「这一周实际显示在课表上的课」。
+    /// 「这一周实际显示在课表上的课」——**核心实现**，输入是已合并好的课程列表。
     ///
     /// `forWeek` 只负责套停课/调课/隐藏规则，**不按周过滤** —— 上游
     /// `applyAdjustments` 也没过滤，过滤责任在调用方。这里是唯一补上
-    /// `coversWeek` 的地方，课表页和通知都应当走它，避免两边口径不一致。
+    /// `coversWeek` 的地方，课表页、通知、Widget 都应当走它，避免口径不一致。
+    ///
+    /// - Note: 用这个版本而不是磁盘版本，可以避免「内存里已有课表却去读盘」，
+    ///   也能让纯逻辑测试完全不依赖文件系统。
+    static func visibleCourses(
+        _ settings: AppSettings,
+        courses: [CourseBlock],
+        week: Int,
+        adjustments store: CourseAdjustmentStore = CourseAdjustmentStore()
+    ) -> [CourseBlock] {
+        let adjustments = store.load()
+
+        let adjusted: [CourseBlock]
+        if adjustments.isEmpty || week <= 0 {
+            adjusted = courses
+        } else {
+            adjusted = applyAdjustments(courses: courses, adjustments: adjustments, week: week)
+                .filter { !$0.isPlaceholder }
+                .map { $0.course }
+        }
+
+        let afterHidden = settings.hiddenCourses.isEmpty
+            ? adjusted
+            : adjusted.filter { !settings.hiddenCourses.contains($0.stableKey) }
+
+        if week <= 0 { return afterHidden }
+        return afterHidden.filter { $0.coversWeek(week) }
+    }
+
+    /// 从磁盘课表缓存读的便利版本（给没有内存态的调用方用）。
     static func visibleCourses(
         _ settings: AppSettings,
         week: Int,
         cache: ScheduleCache = ScheduleCache(),
         adjustments store: CourseAdjustmentStore = CourseAdjustmentStore()
     ) -> [CourseBlock] {
-        let base = forWeek(settings, week: week, cache: cache, adjustments: store)
-        if week <= 0 { return base }
-        return base.filter { $0.coversWeek(week) }
+        let merged = mergedCourses(cache.load(), settings)
+        return visibleCourses(settings, courses: merged, week: week, adjustments: store)
     }
 
     /// 某一节具体的课是否已被本周停课 / 调走。
