@@ -19,6 +19,7 @@ struct UJingView: View {
     @State private var showerStatus = UJingModels.ShowerStatus()
     @State private var fixCode = UJingModels.WaterFixCode()
     @State private var orders: [UJingModels.WaterOrder] = []
+    @State private var balance: UJingModels.Balance?
     @State private var loadingData = false
 
     var body: some View {
@@ -210,6 +211,12 @@ struct UJingView: View {
                 LabeledContent("学院", value: account.college)
             }
             LabeledContent("服务主体", value: "\(account.serviceSubjectID)")
+            LabeledContent("余额", value: balance?.totalText ?? "—")
+            if balance == nil {
+                Text("余额接口未验证：需要重新登录才能取样本，当前显示为空而不是编一个数。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             if loadingData {
                 HStack {
                     ProgressView()
@@ -310,19 +317,27 @@ struct UJingView: View {
         let subject = account.serviceSubjectID
 
         Task {
-            // 顺序取四个只读接口：都是毫秒级，换并发不值得多担一份并发错误的类型麻烦
+            // 顺序取只读接口：都是毫秒级，换并发不值得多担一份并发错误的类型麻烦
             let storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
             let statusResult = try? await UJingAPI.showerUserStatus(
                 token: token, subjectID: subject
             )
             let codeResult = try? await UJingAPI.waterFixCode(token: token, subjectID: subject)
             let ordersResult = try? await UJingAPI.waterOrderList(token: token, limit: 5)
+            let balanceResult = try? await UJingAPI.balance(token: token, subjectID: subject)
 
             await MainActor.run {
                 if let storesResult { stores = UJingModels.showerStores(storesResult) }
                 if let statusResult { showerStatus = UJingModels.showerStatus(statusResult) }
                 if let codeResult { fixCode = UJingModels.waterFixCode(codeResult) }
                 if let ordersResult { orders = UJingModels.waterOrders(ordersResult) }
+                if let balanceResult, let parsed = UJingModels.balance(balanceResult) {
+                    balance = parsed
+                    store.updateAccount { account in
+                        account.balanceFen = parsed.totalFen
+                        account.balanceAt = Int64(Date().timeIntervalSince1970 * 1000)
+                    }
+                }
                 loadingData = false
             }
         }

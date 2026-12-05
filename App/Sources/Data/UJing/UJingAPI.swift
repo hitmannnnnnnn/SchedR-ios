@@ -244,4 +244,43 @@ enum UJingAPI {
             appCode: codeShower, token: token
         )
     }
+
+    // MARK: - 余额与洗衣（⚠️ 未验证：需要重新登录才能试）
+
+    /// 账户余额。
+    ///
+    /// 上游明确写了两个坑：
+    ///  · query 名是 `serviceSubjectId`，不是 `subjectId`，漏了直接返回 1002；
+    ///  · 返回 `data.{rechargeBalance, giftBalance, channelBalance}`，单位是**分**。
+    ///
+    /// ⚠️ 未用真实响应验证（需要重新登录，会再发一条短信）。
+    static func balance(
+        token: String, subjectID: Int = defaultSubjectID
+    ) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "bill/user/balance?serviceSubjectId=\(subjectID)",
+            appCode: codeWasher, token: token
+        )
+    }
+
+    /// 洗衣机 / 烘干机订单历史（BA 通道）。
+    ///
+    /// 上游注释提到实测某账号 `data` 恒为 `[]` 但 `code` 为 0 ——
+    /// 所以空数组是正常状态，不能当错误。
+    ///
+    /// ⚠️ 未验证，且**没有真实样本可以推断订单字段**，因此只返回原始结果，
+    /// 不编造模型结构。
+    static func washerHistory(token: String) async throws -> UJingResult {
+        try await call(method: "GET", path: "orders/history", appCode: codeWasher, token: token)
+    }
+
+    /// 小票充值档位：`data.list[].{id, price(分), giftAmount(分)}`
+    ///
+    /// ⚠️ 未验证。充值属于消费操作，只读档位列表本身不花钱，但结构同样没有样本。
+    static func rechargeItems(token: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "app/bill/recharge/itemV2",
+            appCode: codeWasher, token: token
+        )
+    }
 }

@@ -99,6 +99,35 @@ final class UJingModelsTests: XCTestCase {
         XCTAssertFalse(first.priceText.isEmpty)
     }
 
+    // MARK: - 余额（⚠️ 无真实样本，只测纯计算）
+
+    /// `Balance` 的结构取自上游注释，**没有真实响应**，所以这里不构造假的响应 JSON，
+    /// 只测 分→元 的换算与兜底，这些逻辑与响应形状无关。
+    func testBalanceMoneyFormatting() {
+        XCTAssertEqual(UJingModels.Balance.money(0), "0.00 元")
+        XCTAssertEqual(UJingModels.Balance.money(1), "0.01 元")
+        XCTAssertEqual(UJingModels.Balance.money(1234), "12.34 元")
+        XCTAssertEqual(UJingModels.Balance.money(-500), "0.00 元",
+                       "负数按 0 显示，避免出现 -5.00 元")
+    }
+
+    func testBalanceTotals() {
+        var balance = UJingModels.Balance()
+        balance.rechargeFen = 1000
+        balance.giftFen = 250
+        balance.channelFen = 0
+        XCTAssertEqual(balance.totalFen, 1250)
+        XCTAssertEqual(balance.totalText, "12.50 元")
+        XCTAssertEqual(balance.giftText, "2.50 元")
+    }
+
+    func testBalanceParserReturnsNilOnError() throws {
+        let failed = try UJingAPI.parseResponse(
+            status: 200, body: #"{"code":1002,"message":"请求参数验证失败","data":null}"#
+        )
+        XCTAssertNil(UJingModels.balance(failed), "参数错了要返回 nil，不能编一个 0 元")
+    }
+
     // MARK: - 失败路径
 
     func testParsersReturnEmptyOnErrorEnvelope() throws {

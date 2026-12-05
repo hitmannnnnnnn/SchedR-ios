@@ -179,7 +179,49 @@ enum UJingModels {
         return orders
     }
 
+    // MARK: - 余额
+
+    /// 账户余额，三个字段单位都是**分**。
+    ///
+    /// ⚠️ 结构取自上游注释（`data.{rechargeBalance, giftBalance, channelBalance}`），
+    /// **没有真实样本**，所以解析时对每个字段都做了缺省兜底。
+    struct Balance: Equatable {
+        /// 充值余额（分）
+        var rechargeFen: Int64 = 0
+        /// 赠送余额（分）
+        var giftFen: Int64 = 0
+        /// 渠道余额（分）
+        var channelFen: Int64 = 0
+
+        var totalFen: Int64 { rechargeFen + giftFen + channelFen }
+
+        var totalText: String { Self.money(totalFen) }
+        var rechargeText: String { Self.money(rechargeFen) }
+        var giftText: String { Self.money(giftFen) }
+
+        /// 分 → 元。负数按 0 显示，避免出现「-0.50 元」这种吓人的东西
+        static func money(_ fen: Int64) -> String {
+            let safe = max(fen, 0)
+            return String(format: "%.2f 元", Double(safe) / 100.0)
+        }
+    }
+
+    static func balance(_ result: UJingAPI.UJingResult) -> Balance? {
+        guard result.ok, let data = result.object else { return nil }
+        var balance = Balance()
+        balance.rechargeFen = int64(data["rechargeBalance"])
+        balance.giftFen = int64(data["giftBalance"])
+        balance.channelFen = int64(data["channelBalance"])
+        return balance
+    }
+
     // MARK: - 私有
+
+    private static func int64(_ any: Any?) -> Int64 {
+        if let number = any as? NSNumber { return number.int64Value }
+        if let text = any as? String, let value = Int64(text) { return value }
+        return 0
+    }
 
     private static func int(_ any: Any?, fallback: Int = 0) -> Int {
         if let number = any as? NSNumber { return number.intValue }
