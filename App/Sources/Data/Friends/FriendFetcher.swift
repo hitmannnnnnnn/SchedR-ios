@@ -5,10 +5,12 @@ import Foundation
 /// 这是没有服务器时唯一可行的「看好友课表」方式：两台手机之间没有数据通道，
 /// 只能由本机拿对方的账号密码登录一次教务，把课表抓下来存本地。
 ///
-/// ⚠️ **在当前这个只支持天津工业大学（URP）的版本里，这条路径其实走不通**：
-/// URP 登录必须输入图形验证码，而这里只有账号密码，Python 侧会抛 `NEED_CAPTCHA`。
-/// （原 App 作者所在的梧州金智后端免验证码，那时这个功能是能用的。）
-/// 现在保留抓取框架与明确的错误提示，不再假装它能成功。
+/// **URP 需要图形验证码**：第一次调用会因为没带验证码抛 `NEED_CAPTCHA`，
+/// 调用方要先 `fetchCaptcha` 取图给用户输入，再用 `captcha` 重试。
+///
+/// ⚠️ 会话是按「教务地址」共用的（Python 侧 `_SESSIONS[base]`），
+/// 所以用对方账号登录会顶掉本机自己的会话。这里用完立刻 `reset_session`，
+/// 不留对方的登录态在内存里；代价是下次同步自己课表要重新输验证码。
 enum FriendFetcher {
 
     enum FetchError: LocalizedError, Equatable {
@@ -19,7 +21,8 @@ enum FriendFetcher {
 
         var errorDescription: String? {
             switch self {
-            case .needsCaptcha: return "这所学校登录需要图形验证码，好友课表暂时抓不了"
+            case .needsCaptcha:
+                return "对方学校登录需要图形验证码，请先输入图中验证码再重试"
             case .badCredentials: return "账号或密码不对"
             case .emptySchedule: return "登录成功，但这学期没有抓到课程"
             case .failed(let text): return text.isEmpty ? "抓取失败，检查网络或教务是否可访问" : text
@@ -33,6 +36,7 @@ enum FriendFetcher {
         password: String,
         code: String = "",
         nickname: String = "",
+        captcha: String = "",
         bridge: PyBridge = .shared,
         now: Date = Date()
     ) throws -> Friend {
@@ -42,12 +46,18 @@ enum FriendFetcher {
             .string(AppPaths.ensure(AppPaths.pythonCookies).path),
         ])
 
+        defer {
+            // 别把「对方的登录态」留在内存里：下一个人（或我自己）接着用时
+            // 会莫名其妙拿到上一个账号的会话。
+            _ = try? bridge.call("schedule_bridge", "urp_reset", [.string(baseUrl)])
+        }
+
         let raw: String
         do {
             // year / term 传 0：让教务自己决定当前学期；want_term_start=false
             raw = try bridge.call("schedule_bridge", "fetch_schedule", [
                 .string(account), .string(password), .int(0), .int(0),
-                .bool(false), .string(baseUrl), .string(""),
+                .bool(false), .string(baseUrl), .string(captcha),
             ])
         } catch {
             throw mapError(error)
@@ -81,6 +91,29 @@ enum FriendFetcher {
         )
         if friend.nickname.isEmpty { friend.nickname = account }
         return friend
+    }
+
+    // MARK: - 验证码
+
+    /// 取一张对方学校的登录验证码（JPEG 字节）。失败返回 nil。
+    ///
+    /// 用的就是本机自己的取图接口 —— 同一个教务地址、同一套会话，
+    /// 所以拿到的是「当前这次登录」的验证码。
+    static func fetchCaptcha(baseUrl: String, bridge: PyBridge = .shared) -> Data? {
+        do {
+            try bridge.start()
+            _ = try? bridge.call("urp_bridge", "configure", [
+                .string(AppPaths.ensure(AppPaths.pythonCookies).path),
+            ])
+            return try bridge.callBytes("schedule_bridge", "urp_captcha", [.string(baseUrl)])
+        } catch {
+            return nil
+        }
+    }
+
+    /// 「换一张」：重置会话，避免验证码与会话错配。
+    static func resetCaptcha(baseUrl: String, bridge: PyBridge = .shared) {
+        _ = try? bridge.call("schedule_bridge", "urp_reset", [.string(baseUrl)])
     }
 
     // MARK: - 解析（internal 供测试）

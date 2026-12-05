@@ -82,6 +82,24 @@ final class FriendTests: XCTestCase {
         XCTAssertEqual(periods[1].endText, "09:25")
     }
 
+    // MARK: - 验证码与错误映射
+
+    func testNeedsCaptchaMessageIsActionable() {
+        // 这句文案是用户唯一能看到的提示，必须告诉他「去输验证码」而不是「做不到」
+        let message = FriendFetcher.FetchError.needsCaptcha.errorDescription ?? ""
+        XCTAssertTrue(message.contains("验证码"), "实际：\(message)")
+        XCTAssertFalse(message.contains("暂时抓不了"), "不该再出现「做不到」的说法")
+    }
+
+    func testErrorMessagesAreNonEmpty() {
+        let errors: [FriendFetcher.FetchError] = [
+            .needsCaptcha, .badCredentials, .emptySchedule, .failed(""), .failed("原始错误"),
+        ]
+        for error in errors {
+            XCTAssertFalse((error.errorDescription ?? "").isEmpty, "\(error) 缺少文案")
+        }
+    }
+
     // MARK: - 存储
 
     func testStoreRoundTrip() {

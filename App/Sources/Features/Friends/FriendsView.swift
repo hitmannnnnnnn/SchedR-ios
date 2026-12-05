@@ -159,13 +159,20 @@ struct AddFriendView: View {
     @State private var working = false
     @State private var errorText: String?
 
+    // 验证码：URP 登录必须输，所以「抓取」失败时会转成这一屏
+    @State private var captchaImage: Data?
+    @State private var captchaText = ""
+    @State private var needsCaptcha = false
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("学校", selection: $baseUrl) {
-                        ForEach(schoolPresets) { preset in
-                            Text(preset.name).tag(preset.baseUrl)
+                    if schoolPresets.count > 1 {
+                        Picker("学校", selection: $baseUrl) {
+                            ForEach(schoolPresets) { preset in
+                                Text(preset.name).tag(preset.baseUrl)
+                            }
                         }
                     }
                     TextField("对方学号", text: $account)
@@ -178,7 +185,40 @@ struct AddFriendView: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.characters)
                 } footer: {
-                    Text("密码会加密后存在本机，仅用于以后重新抓课表。需要图形验证码的学校（如 URP）不支持。")
+                    Text("密码会加密后存在本机，仅用于以后重新抓课表。用对方账号登录会顶掉你自己的会话，下次同步自己课表要重新输验证码。")
+                }
+
+                if needsCaptcha {
+                    Section {
+                        if let captchaImage, let uiImage = UIImage(data: captchaImage) {
+                            HStack {
+                                Image(uiImage: uiImage)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(height: 44)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                Spacer()
+                                Button("换一张") { loadCaptcha() }
+                                    .buttonStyle(.borderless)
+                                    .disabled(working)
+                            }
+                        } else {
+                            HStack {
+                                Text("验证码图片加载失败").font(.footnote).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("重试") { loadCaptcha() }
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                        TextField("输入图中验证码", text: $captchaText)
+                            .keyboardType(.asciiCapable)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    } header: {
+                        Text("对方账号的登录验证码")
+                    } footer: {
+                        Text("这是登录对方教务时的图形验证码，不是你自己账号的。")
+                    }
                 }
 
                 if let errorText {
@@ -191,17 +231,18 @@ struct AddFriendView: View {
 
                 Section {
                     Button {
-                        add()
+                        needsCaptcha ? retryWithCaptcha() : attempt(captcha: "")
                     } label: {
                         HStack {
                             Spacer()
                             if working { ProgressView().padding(.trailing, 6) }
-                            Text(working ? "正在抓取…" : "抓取课表")
+                            Text(buttonTitle)
                                 .fontWeight(.semibold)
                             Spacer()
                         }
                     }
-                    .disabled(working || account.isEmpty || password.isEmpty)
+                    .disabled(working || account.isEmpty || password.isEmpty
+                              || (needsCaptcha && captchaText.isEmpty))
                 }
             }
             .navigationTitle("添加好友")
@@ -214,7 +255,16 @@ struct AddFriendView: View {
         }
     }
 
-    private func add() {
+    private var buttonTitle: String {
+        if working { return "正在抓取…" }
+        return needsCaptcha ? "带验证码重试" : "抓取课表"
+    }
+
+    private func retryWithCaptcha() {
+        attempt(captcha: captchaText.trimmingCharacters(in: .whitespaces))
+    }
+
+    private func attempt(captcha: String) {
         guard !working else { return }
         working = true
         errorText = nil
@@ -229,7 +279,7 @@ struct AddFriendView: View {
             do {
                 let friend = try FriendFetcher.fetch(
                     baseUrl: base, account: acc, password: pwd,
-                    code: friendCode, nickname: nick
+                    code: friendCode, nickname: nick, captcha: captcha
                 )
                 DispatchQueue.main.async {
                     working = false
@@ -237,10 +287,31 @@ struct AddFriendView: View {
                     dismiss()
                 }
             } catch {
+                let fetchError = error as? FriendFetcher.FetchError
+                let needsCode: Bool
+                if case .needsCaptcha = fetchError { needsCode = true } else { needsCode = false }
+
                 DispatchQueue.main.async {
                     working = false
                     errorText = (error as? LocalizedError)?.errorDescription ?? "抓取失败"
+                    if needsCode {
+                        needsCaptcha = true
+                        captchaText = ""
+                        loadCaptcha()
+                    }
                 }
+            }
+        }
+    }
+
+    private func loadCaptcha() {
+        let base = baseUrl
+        DispatchQueue.global(qos: .userInitiated).async {
+            // 先重置会话，保证图与这次登录是同一份
+            FriendFetcher.resetCaptcha(baseUrl: base)
+            let image = FriendFetcher.fetchCaptcha(baseUrl: base)
+            DispatchQueue.main.async {
+                captchaImage = image
             }
         }
     }

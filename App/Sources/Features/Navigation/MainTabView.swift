@@ -58,7 +58,7 @@ struct DiscoverView: View {
                         FriendsView()
                     } label: {
                         DiscoverRow(icon: "person.2", title: "好友课表",
-                                    subtitle: "用对方账号抓一份课表", ready: true)
+                                    subtitle: "用对方账号抓一份课表（需验证码）", ready: true)
                     }
                     NavigationLink {
                         UJingView()
