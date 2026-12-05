@@ -76,6 +76,12 @@ struct DiscoverView: View {
                         DiscoverRow(icon: "books.vertical", title: "考研院校库",
                                     subtitle: "院校、专业、招生计划", ready: true)
                     }
+                    NavigationLink {
+                        ScannerView()
+                    } label: {
+                        DiscoverRow(icon: "qrcode.viewfinder", title: "扫一扫",
+                                    subtitle: "识别二维码 / 条形码", ready: true)
+                    }
                 }
             }
             .navigationTitle("发现")
@@ -120,6 +126,14 @@ struct ProfileView: View {
     private var presetName: String {
         schoolPresets.first { $0.baseUrl == model.settings.baseUrl }?.name
             ?? model.settings.baseUrl
+    }
+
+    private var termStartText: String {
+        guard model.settings.termStartEpochDay > 0 else { return "按校历推算" }
+        let date = EpochDay.date(from: model.settings.termStartEpochDay)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "M 月 d 日"
+        return formatter.string(from: date)
     }
 
     var body: some View {
@@ -178,6 +192,11 @@ struct ProfileView: View {
                             "作息时间",
                             value: "\(model.settings.periodTimes().count) 节"
                         )
+                    }
+                    NavigationLink {
+                        TermStartView()
+                    } label: {
+                        LabeledContent("学期起始日", value: termStartText)
                     }
                 }
 
