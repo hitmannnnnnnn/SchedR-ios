@@ -23,6 +23,15 @@ struct StatsView: View {
         )
     }
 
+    private var health: HealthIndex {
+        HealthIndexCalculator.compute(
+            courses: model.allCourses,
+            week: model.week,
+            periodTimes: model.periodTimes,
+            weekDays: model.visibleDays
+        )
+    }
+
     var body: some View {
         List {
             if portrait.isEmpty {
@@ -70,10 +79,42 @@ struct StatsView: View {
                 if !freeBlocks.blocks.isEmpty {
                     freeBlockSection
                 }
+
+                healthSection
             }
         }
         .navigationTitle("学业统计")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var healthSection: some View {
+        let index = health
+        return Section("作息健康（第 \(model.week) 周）") {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(index.score)")
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text(index.level)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.vertical, 2)
+
+            LabeledContent("早餐", value: "\(index.breakfastTag) · \(index.breakfastMissRate)%")
+            LabeledContent("熬夜", value: "\(index.nightRisk) · 最晚 \(index.latestEndText) 下课")
+            LabeledContent(
+                "喘息",
+                value: "\(index.breathHalfDays)/\(index.totalHalfDays) 个半天"
+            )
+            if index.earlyDays > 0 {
+                LabeledContent("早八天数", value: "\(index.earlyDays) 天")
+            }
+
+            Text(index.advice)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var freeBlockSection: some View {
