@@ -60,6 +60,7 @@ enum XuexitongCookieBridge {
     // MARK: - 与 WebView 的同步
 
     /// 把网页里的学习通 Cookie 复制到 `HTTPCookieStorage`。返回复制的条数。
+    @MainActor
     @discardableResult
     static func syncFromWebView(store: WKWebsiteDataStore = .default()) async -> Int {
         let all = await store.httpCookieStore.allCookies()

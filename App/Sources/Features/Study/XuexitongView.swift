@@ -158,7 +158,9 @@ extension WebViewHolder: WKNavigationDelegate {
         syncState()
         // 网页登录成功后把 Cookie 复制到 HTTPCookieStorage，
         // 座位/作业这些用 URLSession 的接口才拿得到登录态。
-        Task { await XuexitongCookieBridge.syncFromWebView() }
+        Task { @MainActor in
+            await XuexitongCookieBridge.syncFromWebView()
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

@@ -55,7 +55,7 @@ final class BackupManager {
             case .nothingToBackUp: return "没有可备份的数据"
             case .manifestMissing: return "这不是本 App 的备份（缺 manifest）"
             case .schemaTooNew(let version):
-                return "备份来自更新的版本（schema \(version)），当前只支持到 \(Self.schemaVersion）"
+                return "备份来自更新的版本（schema \(version)），当前只支持到 \(Self.schemaVersion)"
             case .unsafePath(let path): return "备份里含有不安全的路径：\(path)"
             case .io(let text): return text
             }
