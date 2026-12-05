@@ -33,6 +33,14 @@ struct CourseDetailSheet: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        CourseNotesView(courseName: course.name)
+                    } label: {
+                        Label("笔记 / 作业 / 考点", systemImage: "text.book.closed")
+                    }
+                }
+
+                Section {
                     Button {
                         model.updateSettings { settings in
                             settings.hiddenCourses = CourseVisibility.toggle(
