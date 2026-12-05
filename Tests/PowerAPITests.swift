@@ -63,6 +63,10 @@ final class PowerAPITests: XCTestCase {
 
     // MARK: - 四层选择
 
+    // 说明：Nodes / Meter 两类响应里，**结构**来自 Kotlin 的解析代码（字段名 name/value、
+    // map.showData/data），但下面的内联 JSON 是合成的，只用于验证分支走向；
+    // 真正的抓包样本只有 power_keyboard_slim.json 和 power_unauthorized.json 两个。
+
     func testParseNodes() throws {
         let json = """
         {"code":200,"map":{"data":[
@@ -105,19 +109,24 @@ final class PowerAPITests: XCTestCase {
         XCTAssertEqual(meter.roomID, "7772")
     }
 
-    func testParseMeterDetectsExpiredToken() {
-        let json = #"{"code":401,"msg":"token 已失效"}"#
-        XCTAssertThrowsError(try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "1")) { error in
-            guard case PowerAPI.PowerError.authExpired = error else {
+    func testParseMeterDetectsExpiredToken() throws {
+        // 真实响应（见 Fixtures/power_unauthorized.json，实测 HTTP 401）：
+        // {"code":401,"message":"请求未授权"} —— 注意字段是 message 不是 msg
+        let data = try fixtureData("power_unauthorized")
+        XCTAssertThrowsError(try PowerAPI.parseMeter(data, fallbackRoom: "1")) { error in
+            guard case let PowerAPI.PowerError.authExpired(message) = error else {
                 return XCTFail("401 应映射成 authExpired，实际：\(error)")
             }
+            XCTAssertEqual(message, "请求未授权")
         }
     }
 
     func testParseMeterReportsBusinessError() {
-        let json = #"{"code":500,"message":"房间不存在"}"#
+        // 合成响应：只验证「非 200 且非 401」的分支走向，
+        // 字段名取自真实响应（message），不声称这是某次真实抓包。
+        let json = #"{"code":500,"message":"服务异常"}"#
         XCTAssertThrowsError(try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "1")) { error in
-            XCTAssertEqual((error as? PowerAPI.PowerError)?.errorDescription, "房间不存在")
+            XCTAssertEqual((error as? PowerAPI.PowerError)?.errorDescription, "服务异常")
         }
     }
 }
