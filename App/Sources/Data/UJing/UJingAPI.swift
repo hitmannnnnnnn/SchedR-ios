@@ -1,0 +1,235 @@
+import Foundation
+
+/// U净（洗衣 / 饮水 / 洗浴 / 吹风）的接口层。
+///
+/// ⚠️ **未在真机验证**：登录需要短信验证码，我无法代替用户接收短信，
+/// 所以成功态的响应没有真实样本。这里移植的是**请求构造与响应解析**，
+/// 逐条对应上游 `UJingApi.kt`（含那些踩过的坑）。
+///
+/// 只实现「只读 + 登录」：下单、激活用水码这类会花钱的操作**故意不做** ——
+/// 在无法验证的情况下让用户花钱，风险不可接受。
+enum UJingAPI {
+
+    static let base = URL(string: "https://phoenix.ujing.online/api/v1/")!
+
+    static let codeLogin = "ZA"
+    static let codeWasher = "BA"
+    static let codeWater = "CA"
+    static let codeShower = "DA"
+    static let codeDryer = "FA"
+
+    static let appVersion = "2.4.14"
+    static let weexVersion = "1.1.68"
+    static let mobileBrand = "HUAWEI"
+    static let mobileModel = "HBN-AL00"
+    static let userAgent = "okhttp/4.3.1"
+
+    /// 默认服务主体（天津工业大学）
+    static let defaultSubjectID = 38057
+
+    // MARK: - 结果封装
+
+    struct UJingResult {
+        var code: Int
+        var message: String
+        var data: Any?
+
+        var ok: Bool { code == 0 }
+        var object: [String: Any]? { data as? [String: Any] }
+        var array: [Any]? { data as? [Any] }
+
+        /// 设备控制类接口的受理判定：`code == 0`，或 `code == 1703` 且 `data.errorCode == 0`
+        var accepted: Bool {
+            if code == 0 { return true }
+            guard code == 1703, let object else { return false }
+            let errorCode = (object["errorCode"] as? NSNumber)?.intValue ?? -1
+            return errorCode == 0
+        }
+    }
+
+    enum UJingError: LocalizedError, Equatable {
+        case emptyResponse(Int)
+        case badFormat(Int)
+        case http(Int)
+        case message(String, code: Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyResponse(let status): return "服务返回为空（HTTP \(status)）"
+            case .badFormat(let status): return "服务返回格式异常（HTTP \(status)）"
+            case .http(let status): return "请求失败（HTTP \(status)）"
+            case .message(let text, let code): return text.isEmpty ? "请求失败（code \(code)）" : text
+            }
+        }
+    }
+
+    // MARK: - 纯逻辑（可单测）
+
+    /// 请求头。H5 通道与 Weex 通道完全不同 —— 这是上游踩过坑的地方。
+    static func headers(appCode: String, token: String, h5: Bool) -> [String: String] {
+        var headers: [String: String] = [
+            "x-app-code": appCode,
+            "x-app-version": appVersion,
+        ]
+
+        if h5 {
+            headers["Content-Type"] = "application/json; charset=utf-8"
+        } else {
+            headers["x-mobile-brand"] = mobileBrand
+            headers["x-mobile-model"] = mobileModel
+            headers["x-mobile-id"] = ""
+            headers["weex-version"] = weexVersion
+            headers["accept-encoding"] = "identity"
+            headers["User-Agent"] = userAgent
+        }
+
+        if !token.isEmpty {
+            headers["Authorization"] = "Bearer \(token)"
+        }
+        return headers
+    }
+
+    /// 完整 URL。H5 通道要在路径前插入业务码 `CA/`。
+    static func url(path: String, h5: Bool) -> URL? {
+        let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let full = h5 ? "CA/" + trimmed : trimmed
+        return URL(string: base.absoluteString + full)
+    }
+
+    /// 解析响应体。
+    ///
+    /// 上游明确处理了两种「成功但没有正常 JSON」的情况：
+    ///  · 2xx + 空 body（例如 `orders/cancelOrder`）→ 视为成功；
+    ///  · 2xx + 非 JSON（纯文本/HTML 片段）→ 视为成功，取前 200 字作为 message。
+    static func parseResponse(status: Int, body: String) throws -> UJingResult {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            if (200...299).contains(status) { return UJingResult(code: 0, message: "", data: nil) }
+            throw UJingError.emptyResponse(status)
+        }
+
+        guard let data = trimmed.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            if (200...299).contains(status) {
+                return UJingResult(
+                    code: 0, message: String(trimmed.prefix(200)), data: nil
+                )
+            }
+            throw UJingError.badFormat(status)
+        }
+
+        let code = (object["code"] as? NSNumber)?.intValue ?? -1
+        let message = (object["message"] as? String) ?? ""
+        return UJingResult(code: code, message: message, data: object["data"])
+    }
+
+    // MARK: - 底层请求
+
+    static func call(
+        method: String,
+        path: String,
+        appCode: String,
+        token: String = "",
+        body: [String: Any]? = nil,
+        h5: Bool = false
+    ) async throws -> UJingResult {
+        guard let url = url(path: path, h5: h5) else {
+            throw UJingError.message("URL 拼接失败", code: -1)
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = 20
+        for (key, value) in headers(appCode: appCode, token: token, h5: h5) {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        if method == "POST" {
+            let payload = body ?? [:]
+            request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+            if request.value(forHTTPHeaderField: "Content-Type") == nil {
+                request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            }
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let text = String(data: data, encoding: .utf8) ?? ""
+        return try parseResponse(status: status, body: text)
+    }
+
+    // MARK: - 登录（只读）
+
+    /// 发送短信验证码。
+    ///
+    /// ★ 真实路径是 `v1/captcha`（拼接后是 `/api/v1/v1/captcha`，双 v1）。
+    /// `AFS_SWITCH_OFF` 是跳过阿里云一键登录风控的占位符。
+    static func sendCaptcha(mobile: String, voice: Bool = false) async throws -> UJingResult {
+        let type = voice ? 3 : 1
+        let path = "v1/captcha?mobile=\(mobile)&type=\(type)"
+            + "&sessionId=AFS_SWITCH_OFF&token=AFS_SWITCH_OFF&sig=AFS_SWITCH_OFF"
+        return try await call(method: "GET", path: path, appCode: codeLogin)
+    }
+
+    /// 登录。成功时 data 含 token / nickName / mobile / serviceSubjectId / college。
+    static func login(mobile: String, captcha: String) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "login", appCode: codeLogin,
+            body: ["mobile": mobile, "captcha": captcha]
+        )
+    }
+
+    static func checkLogin(token: String) async throws -> UJingResult {
+        try await call(method: "GET", path: "captchaHasLogin", appCode: codeLogin, token: token)
+    }
+
+    static func userInfo(token: String) async throws -> UJingResult {
+        try await call(method: "GET", path: "users/", appCode: codeLogin, token: token)
+    }
+
+    // MARK: - 饮水（只读）
+
+    /// 取水码查询（只读，不改状态）
+    static func waterFixCode(token: String, subjectID: Int) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "water/fixCode?serviceSubjectId=\(subjectID)",
+            appCode: codeWater, token: token, h5: true
+        )
+    }
+
+    /// 饮水订单列表。★ 参数是 page/limit（pageNum/pageSize 会报 2040301）。
+    static func waterOrderList(
+        token: String, page: Int = 1, limit: Int = 20
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "water/waterOrderList", appCode: codeWater,
+            token: token, body: ["page": page, "limit": limit], h5: true
+        )
+    }
+
+    // MARK: - 洗浴（只读）
+
+    /// 门店列表
+    static func showerStores(token: String, subjectID: Int) async throws -> UJingResult {
+        try await call(
+            method: "GET",
+            path: "shower/serviceSubject/store?serviceSubjectId=\(subjectID)",
+            appCode: codeShower, token: token
+        )
+    }
+
+    /// 浴位实时状态：free / busy / fault
+    static func showerRealtime(token: String, storeID: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "shower/store/realtime?storeId=\(storeID)",
+            appCode: codeShower, token: token
+        )
+    }
+
+    /// 用户洗浴状态；status 0/3 表示未激活，ttl 为剩余秒数
+    static func showerUserStatus(token: String, subjectID: Int) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "shower/user/status?serviceSubjectId=\(subjectID)",
+            appCode: codeShower, token: token
+        )
+    }
+}
