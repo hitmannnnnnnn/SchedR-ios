@@ -42,7 +42,8 @@ final class ZipArchiveTests: XCTestCase {
         var archive = ZipArchive.write([
             ZipArchive.Entry(path: "a.txt", data: Data("x".utf8))
         ])
-        // 把中央目录里的 method 改成 8（deflate）
+        // 把中央目录里的 method 改成 12（bzip2）—— stored(0) 和 deflate(8) 都支持了，
+        // 12 才是真的不支持，必须明确报错而不是给出坏数据
         let bytes = [UInt8](archive)
         var central = -1
         var index = 0
@@ -55,7 +56,7 @@ final class ZipArchiveTests: XCTestCase {
             index += 1
         }
         let offset = try XCTUnwrap(central >= 0 ? central : nil, "应能找到中央目录项")
-        archive[offset + 10] = 8
+        archive[offset + 10] = 12
         archive[offset + 11] = 0
 
         XCTAssertThrowsError(try ZipArchive.read(archive)) { error in
@@ -64,8 +65,41 @@ final class ZipArchiveTests: XCTestCase {
                 return XCTFail("应明确报告不支持的压缩方式，实际：\(error)")
             }
             XCTAssertEqual(path, "a.txt")
-            XCTAssertEqual(method, 8)
+            XCTAssertEqual(method, 12)
         }
+    }
+
+    /// `Tests/Fixtures/backup_deflate.zip` 由 Python 的 `zipfile` 以 `ZIP_DEFLATED`
+    /// 生成（两个条目都是 method=8）。这是跨端恢复 Android 备份的关键路径：
+    /// Android 的 `ZipOutputStream` 默认压缩。
+    func testReadDeflateArchive() throws {
+        let bundle = Bundle(for: ZipArchiveTests.self)
+        let url = try XCTUnwrap(
+            bundle.url(forResource: "backup_deflate", withExtension: "zip"),
+            "测试资源缺失：backup_deflate.zip"
+        )
+        let entries = try ZipArchive.read(Data(contentsOf: url))
+
+        XCTAssertEqual(entries.count, 2)
+
+        let manifest = try XCTUnwrap(entries.first { $0.path == "manifest.json" })
+        let manifestText = String(decoding: manifest.data, as: UTF8.self)
+        XCTAssertEqual(manifest.data.count, 72, "中央目录里声明的原始大小")
+        XCTAssertTrue(manifestText.contains("\"schemaVersion\": 1"))
+
+        let notes = try XCTUnwrap(entries.first { $0.path == "data/notes.txt" })
+        let notesText = String(decoding: notes.data, as: UTF8.self)
+        XCTAssertEqual(notes.data.count, 114)
+        XCTAssertTrue(notesText.contains("重复"), "中文内容解压后不能乱码")
+    }
+
+    func testDeflateArchiveRoundTripsThroughManager() throws {
+        // 备份包本身用 stored 写；这里验证「读 deflate 的能力」不会破坏自读自写
+        let entries = try ZipArchive.read(ZipArchive.write([
+            ZipArchive.Entry(path: "a.json", data: Data("{\"x\":1}".utf8))
+        ]))
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(String(decoding: entries[0].data, as: UTF8.self), "{\"x\":1}")
     }
 
     func testCorruptArchiveThrows() {

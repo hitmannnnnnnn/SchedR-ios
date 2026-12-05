@@ -1,14 +1,15 @@
 import Foundation
+import Compression
 
-/// 最小 ZIP 读写（仅支持 *stored*，即不压缩）。
+/// 最小 ZIP 读写。
 ///
 /// 为什么自己写：
 ///  · iOS 没有内置 zip API（AppleArchive 只处理 .aar，不是 zip）；
-///  · 备份包是本地生成、本地读取，用 stored 反而更快（备份多是 JSON，压缩收益有限）；
-///  · 自己写可以精确控制 manifest 格式，并与 Android 端保持同名同义。
+///  · 备份包是本地生成、本地读取。
 ///
-/// **限制**：读取时遇到 deflate（method=8）会明确抛错，而不是静默给出坏数据。
-/// Android 端用 `ZipOutputStream` 默认会压缩，所以跨端恢复 Android 的包暂不支持。
+/// **写**只用 stored（JSON 为主，压缩收益有限，而且省掉一个压缩器）；
+/// **读**同时支持 stored(0) 与 deflate(8) —— Android 端的 `ZipOutputStream`
+/// 默认压缩，不认 deflate 就读不了 Android 的备份，跨端迁移会卡死在这一步。
 enum ZipArchive {
 
     struct Entry: Equatable {
@@ -132,6 +133,7 @@ enum ZipArchive {
             }
             let method = readUInt16(bytes, cursor + 10)
             let compressedSize = Int(readUInt32(bytes, cursor + 20))
+            let uncompressedSize = Int(readUInt32(bytes, cursor + 24))
             let nameLength = Int(readUInt16(bytes, cursor + 28))
             let extraLength = Int(readUInt16(bytes, cursor + 30))
             let commentLength = Int(readUInt16(bytes, cursor + 32))
@@ -143,9 +145,6 @@ enum ZipArchive {
             }
             let path = String(decoding: bytes[nameStart..<(nameStart + nameLength)], as: UTF8.self)
 
-            guard method == 0 else {
-                throw ZipError.unsupportedCompression(path: path, method: method)
-            }
             guard localOffset + 30 <= bytes.count, readUInt32(bytes, localOffset) == 0x0403_4b50 else {
                 throw ZipError.corrupt("本地文件头损坏：\(path)")
             }
@@ -155,13 +154,50 @@ enum ZipArchive {
             guard dataStart + compressedSize <= bytes.count else {
                 throw ZipError.corrupt("文件内容越界：\(path)")
             }
+            let raw = Data(bytes[dataStart..<(dataStart + compressedSize)])
 
-            entries.append(
-                Entry(path: path, data: Data(bytes[dataStart..<(dataStart + compressedSize)]))
-            )
+            let payload: Data
+            switch method {
+            case 0:
+                payload = raw
+            case 8:
+                payload = try inflate(raw, expectedSize: uncompressedSize, path: path)
+            default:
+                throw ZipError.unsupportedCompression(path: path, method: method)
+            }
+
+            entries.append(Entry(path: path, data: payload))
             cursor = nameStart + nameLength + extraLength + commentLength
         }
         return entries
+    }
+
+    /// 解 deflate（ZIP 里是裸 DEFLATE 流，对应 `COMPRESSION_ZLIB`）。
+    ///
+    /// `compression_decode_buffer` 需要提前知道输出大小，这个值就在中央目录里
+    /// （uncompressedSize）。返回 0 表示失败 —— 不能拿半个 buffer 当结果。
+    private static func inflate(_ data: Data, expectedSize: Int, path: String) throws -> Data {
+        guard expectedSize > 0 else {
+            // 空文件：deflate 后的空流解出来就是 0 字节
+            return Data()
+        }
+        guard !data.isEmpty else {
+            throw ZipError.corrupt("「\(path)」压缩数据为空但声明大小 \(expectedSize)")
+        }
+
+        var output = [UInt8](repeating: 0, count: expectedSize)
+        let written = data.withUnsafeBytes { (source: UnsafeRawBufferPointer) -> Int in
+            guard let base = source.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+            return compression_decode_buffer(
+                &output, expectedSize,
+                base, data.count,
+                nil, COMPRESSION_ZLIB
+            )
+        }
+        guard written == expectedSize else {
+            throw ZipError.corrupt("「\(path)」解压失败（得到 \(written) / \(expectedSize) 字节）")
+        }
+        return Data(output)
     }
 
     // MARK: - CRC32
