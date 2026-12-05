@@ -1,0 +1,239 @@
+import XCTest
+@testable import SchedR
+
+/// 最小 ZIP 读写。
+final class ZipArchiveTests: XCTestCase {
+
+    func testCRC32KnownVector() {
+        // 标准测试向量：CRC32("123456789") = 0xCBF43926
+        XCTAssertEqual(ZipArchive.crc32(Data("123456789".utf8)), 0xCBF4_3926)
+        XCTAssertEqual(ZipArchive.crc32(Data()), 0)
+    }
+
+    func testRoundTripSingleEntry() throws {
+        let entries = [ZipArchive.Entry(path: "hello.txt", data: Data("world".utf8))]
+        let archive = ZipArchive.write(entries)
+        let read = try ZipArchive.read(archive)
+
+        XCTAssertEqual(read.count, 1)
+        XCTAssertEqual(read[0].path, "hello.txt")
+        XCTAssertEqual(read[0].data, Data("world".utf8))
+    }
+
+    func testRoundTripMultipleEntriesWithUnicodePath() throws {
+        let entries = [
+            ZipArchive.Entry(path: "manifest.json", data: Data(#"{"a":1}"#.utf8)),
+            ZipArchive.Entry(path: "课表缓存.json", data: Data("中文内容".utf8)),
+            ZipArchive.Entry(path: "empty.bin", data: Data()),
+        ]
+        let archive = ZipArchive.write(entries)
+        let read = try ZipArchive.read(archive)
+
+        XCTAssertEqual(read.map(\.path), entries.map(\.path))
+        XCTAssertEqual(read.map(\.data), entries.map(\.data))
+    }
+
+    func testEmptyArchive() throws {
+        let archive = ZipArchive.write([])
+        XCTAssertEqual(try ZipArchive.read(archive), [])
+    }
+
+    func testUnsupportedCompressionIsReportedNotSilentlyWrong() throws {
+        var archive = ZipArchive.write([
+            ZipArchive.Entry(path: "a.txt", data: Data("x".utf8))
+        ])
+        // 把中央目录里的 method 改成 8（deflate）
+        let bytes = [UInt8](archive)
+        var central = -1
+        var index = 0
+        while index + 4 <= bytes.count {
+            if bytes[index] == 0x50, bytes[index + 1] == 0x4b,
+               bytes[index + 2] == 0x01, bytes[index + 3] == 0x02 {
+                central = index
+                break
+            }
+            index += 1
+        }
+        let offset = try XCTUnwrap(central >= 0 ? central : nil, "应能找到中央目录项")
+        archive[offset + 10] = 8
+        archive[offset + 11] = 0
+
+        XCTAssertThrowsError(try ZipArchive.read(archive)) { error in
+            guard case ZipArchive.ZipError.unsupportedCompression(let path, let method) =
+                    error else {
+                return XCTFail("应明确报告不支持的压缩方式，实际：\(error)")
+            }
+            XCTAssertEqual(path, "a.txt")
+            XCTAssertEqual(method, 8)
+        }
+    }
+
+    func testCorruptArchiveThrows() {
+        XCTAssertThrowsError(try ZipArchive.read(Data()))
+        XCTAssertThrowsError(try ZipArchive.read(Data("not a zip at all".utf8)))
+        let truncated = ZipArchive.write([
+            ZipArchive.Entry(path: "a.txt", data: Data(repeating: 7, count: 100))
+        ]).prefix(40)
+        XCTAssertThrowsError(try ZipArchive.read(Data(truncated)))
+    }
+}
+
+/// 备份 / 恢复。
+final class BackupManagerTests: XCTestCase {
+
+    private var container: URL!
+    private var manager: BackupManager!
+
+    override func setUpWithError() throws {
+        container = FileManager.default.temporaryDirectory
+            .appendingPathComponent("schedr-backup-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+
+        try Data(#"{"account":"2021001"}"#.utf8)
+            .write(to: container.appendingPathComponent("settings.json"))
+        try Data("cache".utf8)
+            .write(to: container.appendingPathComponent("schedule_cache.json"))
+        try Data("power".utf8)
+            .write(to: container.appendingPathComponent("power.json"))
+
+        manager = BackupManager(container: container, appVersion: "2.1.64")
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: container)
+    }
+
+    private var backupsDir: URL { container.appendingPathComponent("backups") }
+
+    // MARK: - 备份
+
+    func testCreateProducesListableEntry() throws {
+        let url = try manager.create(now: Date(timeIntervalSince1970: 1_766_000_000))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        let entries = manager.list()
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(entries[0].appVersion, "2.1.64")
+        XCTAssertEqual(entries[0].schemaVersion, BackupManager.schemaVersion)
+        XCTAssertEqual(entries[0].includesAccounts, true)
+        XCTAssertFalse(entries[0].auto)
+        XCTAssertEqual(entries[0].title, "手动备份")
+        XCTAssertEqual(entries[0].fileCount, 3)
+    }
+
+    func testAutoBackupIsMarked() throws {
+        try manager.create(auto: true, now: Date(timeIntervalSince1970: 1_766_000_000))
+        XCTAssertEqual(manager.list().first?.title, "自动备份")
+    }
+
+    func testCreateWithoutAccountsExcludesSensitiveFiles() throws {
+        let url = try manager.create(
+            includeAccounts: false, now: Date(timeIntervalSince1970: 1_766_000_000)
+        )
+        let entries = try ZipArchive.read(Data(contentsOf: url))
+        let paths = Set(entries.map(\.path))
+
+        XCTAssertFalse(paths.contains("settings.json"), "settings.json 含账号与加密密码")
+        XCTAssertFalse(paths.contains("power.json"))
+        XCTAssertTrue(paths.contains("schedule_cache.json"))
+        XCTAssertTrue(paths.contains("manifest.json"))
+    }
+
+    func testCreateFailsWhenNothingToBackUp() throws {
+        try FileManager.default.removeItem(at: container.appendingPathComponent("settings.json"))
+        try FileManager.default.removeItem(at: container.appendingPathComponent("schedule_cache.json"))
+        try FileManager.default.removeItem(at: container.appendingPathComponent("power.json"))
+
+        XCTAssertThrowsError(try manager.create()) { error in
+            XCTAssertEqual(error as? BackupManager.BackupError, .nothingToBackUp)
+        }
+    }
+
+    // MARK: - 恢复
+
+    func testRestoreWritesFilesBack() throws {
+        let url = try manager.create(now: Date(timeIntervalSince1970: 1_766_000_000))
+
+        // 破坏现有数据
+        try Data("modified".utf8).write(to: container.appendingPathComponent("schedule_cache.json"))
+
+        let outcome = try manager.restore(url, now: Date(timeIntervalSince1970: 1_766_000_100))
+        XCTAssertTrue(outcome.ok)
+        XCTAssertTrue(outcome.needRestart)
+
+        let restored = try Data(contentsOf: container.appendingPathComponent("schedule_cache.json"))
+        XCTAssertEqual(restored, Data("cache".utf8), "应恢复成备份里的内容")
+
+        // 恢复前的安全备份应当存在
+        let autos = manager.list().filter(\.auto)
+        XCTAssertFalse(autos.isEmpty, "恢复前应自动留一份当前数据")
+    }
+
+    func testRestoreRejectsNewerSchema() throws {
+        let manifest = #"{"schemaVersion":99,"fileCount":0}"#
+        let archive = ZipArchive.write([
+            ZipArchive.Entry(path: "manifest.json", data: Data(manifest.utf8)),
+        ])
+        let url = backupsDir.appendingPathComponent("future.zip")
+        try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        try archive.write(to: url)
+
+        XCTAssertThrowsError(try manager.restore(url)) { error in
+            XCTAssertEqual(error as? BackupManager.BackupError, .schemaTooNew(99))
+        }
+    }
+
+    func testRestoreRejectsMissingManifest() throws {
+        let archive = ZipArchive.write([
+            ZipArchive.Entry(path: "settings.json", data: Data("{}".utf8)),
+        ])
+        let url = backupsDir.appendingPathComponent("nomanifest.zip")
+        try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        try archive.write(to: url)
+
+        XCTAssertThrowsError(try manager.restore(url)) { error in
+            XCTAssertEqual(error as? BackupManager.BackupError, .manifestMissing)
+        }
+    }
+
+    func testRestoreRejectsPathTraversal() throws {
+        // 构造一个含 ../ 的恶意包
+        let archive = ZipArchive.write([
+            ZipArchive.Entry(
+                path: "manifest.json",
+                data: Data(#"{"schemaVersion":1,"fileCount":1}"#.utf8)
+            ),
+            ZipArchive.Entry(path: "../evil.txt", data: Data("x".utf8)),
+        ])
+        let url = backupsDir.appendingPathComponent("evil.zip")
+        try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        try archive.write(to: url)
+
+        XCTAssertThrowsError(try manager.restore(url)) { error in
+            XCTAssertEqual(
+                error as? BackupManager.BackupError, .unsafePath("../evil.txt"),
+                "必须拦住越界路径，不能写到容器外"
+            )
+        }
+    }
+
+    // MARK: - 清理
+
+    func testPruneKeepsNewest() throws {
+        for offset in 0..<12 {
+            try manager.create(
+                now: Date(timeIntervalSince1970: 1_766_000_000 + Double(offset * 60))
+            )
+        }
+        let entries = manager.list()
+        XCTAssertEqual(entries.count, BackupManager.keepCount, "只保留最新 8 份")
+        // 列表按时间倒序，最后一份应当是第 12 次创建
+        XCTAssertEqual(entries.first?.createdAt, entries.map(\.createdAt).max())
+    }
+
+    func testDelete() throws {
+        let url = try manager.create(now: Date(timeIntervalSince1970: 1_766_000_000))
+        XCTAssertTrue(manager.delete(url))
+        XCTAssertTrue(manager.list().isEmpty)
+    }
+}
