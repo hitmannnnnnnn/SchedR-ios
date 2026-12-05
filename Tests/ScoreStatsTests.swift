@@ -1,0 +1,125 @@
+import XCTest
+@testable import SchedR
+
+/// 成绩统计与解析。对应 Kotlin `ui/study/ScoreStats.kt` 的取舍规则。
+final class ScoreStatsTests: XCTestCase {
+
+    private func item(
+        _ course: String, _ score: String, credit: String = "", gpa: String = ""
+    ) -> ScoreItem {
+        ScoreItem(course: course, score: score, credit: credit, gpa: gpa)
+    }
+
+    // MARK: - 统计
+
+    func testWeightedAverageAndGpa() {
+        let items = [
+            item("高数", "90", credit: "4", gpa: "4.0"),
+            item("大英", "80", credit: "2", gpa: "3.0"),
+            item("物理", "70"),  // 没学分 → 不进加权
+        ]
+        let stats = scoreStatsOf(items)
+
+        XCTAssertEqual(stats.count, 3)
+        XCTAssertEqual(stats.totalCredit, 6, accuracy: 0.0001)
+        XCTAssertEqual(stats.weightedAverage, (90.0 * 4 + 80.0 * 2) / 6, accuracy: 0.0001)
+        XCTAssertEqual(stats.average, 80, accuracy: 0.0001)
+        XCTAssertEqual(stats.weightedGpa ?? -1, (4.0 * 4 + 3.0 * 2) / 6, accuracy: 0.0001)
+        XCTAssertEqual(stats.passCount, 3)
+        XCTAssertEqual(stats.failCount, 0)
+    }
+
+    func testNonNumericScoresAreExcludedEntirely() {
+        let items = [
+            item("高数", "90", credit: "4"),
+            item("体育", "优秀", credit: "1"),
+            item("实习", "合格", credit: "2"),
+        ]
+        let stats = scoreStatsOf(items)
+
+        XCTAssertEqual(stats.count, 1, "只有数字成绩参与统计")
+        XCTAssertEqual(stats.unknownCount, 2)
+        XCTAssertEqual(stats.totalCredit, 4, "等级制的学分也不计入")
+        XCTAssertEqual(stats.weightedAverage, 90, accuracy: 0.0001)
+        XCTAssertEqual(stats.passRate, 100, accuracy: 0.0001, "等级制不进及格率分母")
+    }
+
+    func testFailCountAndPassRate() {
+        let items = [
+            item("高数", "55", credit: "3"),
+            item("大英", "60", credit: "2"),
+            item("物理", "88", credit: "3"),
+        ]
+        let stats = scoreStatsOf(items)
+        XCTAssertEqual(stats.failCount, 1)
+        XCTAssertEqual(stats.passCount, 2)
+        XCTAssertEqual(stats.passRate, 200.0 / 3.0, accuracy: 0.0001)
+    }
+
+    func testNoGpaYieldsNil() {
+        let stats = scoreStatsOf([item("高数", "90", credit: "4")])
+        XCTAssertNil(stats.weightedGpa, "完全没有绩点数据时必须是 nil，不能是 0")
+    }
+
+    func testEmptyInput() {
+        let stats = scoreStatsOf([])
+        XCTAssertFalse(stats.hasAny)
+        XCTAssertEqual(stats.passRate, 0)
+        XCTAssertNil(stats.weightedGpa)
+    }
+
+    // MARK: - 档位
+
+    func testScoreLevelBoundaries() {
+        XCTAssertEqual(scoreLevelOf("100"), .excellent)
+        XCTAssertEqual(scoreLevelOf("90"), .excellent)
+        XCTAssertEqual(scoreLevelOf("89.9"), .good)
+        XCTAssertEqual(scoreLevelOf("80"), .good)
+        XCTAssertEqual(scoreLevelOf("70"), .middle)
+        XCTAssertEqual(scoreLevelOf("60"), .pass)
+        XCTAssertEqual(scoreLevelOf("59.9"), .fail)
+        XCTAssertEqual(scoreLevelOf("优秀"), .unknown)
+        XCTAssertEqual(scoreLevelOf(""), .unknown)
+    }
+
+    // MARK: - 解析
+
+    func testParseScoresJSON() {
+        let raw = """
+        {
+          "items": [
+            {"course":"高等数学","score":"92","credit":"4","gpa":"4.0",
+             "nature":"必修","teacher":"李四","term":"2025-2026-1","code":"MATH101"},
+            {"course":"","score":"80"},
+            {"score":"70"}
+          ],
+          "note":"共 1 条",
+          "fetched_at": 1767225600000
+        }
+        """
+        let page = ScoreRepository.parseScores(raw)
+
+        XCTAssertEqual(page.items.count, 1, "空课名的条目应被丢弃")
+        XCTAssertEqual(page.items[0].course, "高等数学")
+        XCTAssertEqual(page.items[0].code, "MATH101")
+        XCTAssertEqual(page.note, "共 1 条")
+        XCTAssertEqual(page.fetchedAt, 1767225600000)
+        XCTAssertFalse(page.needsLogin)
+    }
+
+    func testParseScoresMissingFields() {
+        let page = ScoreRepository.parseScores("""
+        {"items":[{"course":"体育"}]}
+        """)
+        XCTAssertEqual(page.items.count, 1)
+        XCTAssertEqual(page.items[0].score, "")
+        XCTAssertEqual(page.items[0].credit, "")
+        XCTAssertEqual(page.fetchedAt, 0)
+    }
+
+    func testParseScoresInvalidJSON() {
+        let page = ScoreRepository.parseScores("not json")
+        XCTAssertTrue(page.items.isEmpty)
+        XCTAssertFalse(page.note.isEmpty, "解析失败要给出说明，不能静默空表")
+    }
+}

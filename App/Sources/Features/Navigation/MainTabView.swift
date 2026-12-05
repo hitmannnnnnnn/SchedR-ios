@@ -21,48 +21,36 @@ struct MainTabView: View {
     }
 }
 
-/// 发现页：把还没移植的模块先列出来，避免用户以为功能丢了。
+/// 发现页：已移植的直接进，没移植的标「待移植」，避免用户以为功能丢了。
 struct DiscoverView: View {
-    private struct Entry: Identifiable {
-        let id = UUID()
-        let title: String
-        let subtitle: String
-        let icon: String
-        let ready: Bool
-    }
-
-    private let entries: [Entry] = [
-        Entry(title: "成绩查询", subtitle: "绩点、加权、分数分布", icon: "chart.bar.doc.horizontal", ready: false),
-        Entry(title: "考试安排", subtitle: "考场、座位、倒计时", icon: "calendar.badge.clock", ready: false),
-        Entry(title: "学习通", subtitle: "通知中心、作业提交", icon: "graduationcap", ready: false),
-        Entry(title: "U净洗衣", subtitle: "洗衣机、饮水、洗浴、吹风", icon: "washer", ready: false),
-        Entry(title: "座位预约", subtitle: "场馆、楼层、座位图", icon: "chair.lounge", ready: false),
-        Entry(title: "宿舍电费", subtitle: "余额、充值、用电曲线", icon: "bolt", ready: false),
-        Entry(title: "考研院校库", subtitle: "院校、专业、招生计划", icon: "books.vertical", ready: true),
-    ]
-
     var body: some View {
         NavigationStack {
-            List(entries) { entry in
-                HStack(spacing: 12) {
-                    Image(systemName: entry.icon)
-                        .frame(width: 26)
-                        .foregroundStyle(entry.ready ? Color.accentColor : Color.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.title)
-                        Text(entry.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            List {
+                Section("学业") {
+                    NavigationLink {
+                        ScoreView()
+                    } label: {
+                        DiscoverRow(icon: "chart.bar.doc.horizontal", title: "成绩查询",
+                                    subtitle: "绩点、加权、及格率", ready: true)
                     }
-                    Spacer()
-                    if !entry.ready {
-                        Text("待移植")
-                            .font(.caption2)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: Capsule())
-                            .foregroundStyle(.secondary)
-                    }
+                    DiscoverRow(icon: "calendar.badge.clock", title: "考试安排",
+                                subtitle: "考场、座位、倒计时", ready: false)
+                    DiscoverRow(icon: "graduationcap", title: "学习通",
+                                subtitle: "通知中心、作业提交", ready: false)
+                }
+
+                Section("校园生活") {
+                    DiscoverRow(icon: "washer", title: "U净洗衣",
+                                subtitle: "洗衣机、饮水、洗浴、吹风", ready: false)
+                    DiscoverRow(icon: "chair.lounge", title: "座位预约",
+                                subtitle: "场馆、楼层、座位图", ready: false)
+                    DiscoverRow(icon: "bolt", title: "宿舍电费",
+                                subtitle: "余额、充值、用电曲线", ready: false)
+                }
+
+                Section("学习") {
+                    DiscoverRow(icon: "books.vertical", title: "考研院校库",
+                                subtitle: "院校、专业、招生计划", ready: false)
                 }
             }
             .navigationTitle("发现")
@@ -70,7 +58,37 @@ struct DiscoverView: View {
     }
 }
 
-/// 我的：账户信息、同步、退出。设置项等后续移植。
+private struct DiscoverRow: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let ready: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .frame(width: 26)
+                .foregroundStyle(ready ? Color.accentColor : Color.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !ready {
+                Text("待移植")
+                    .font(.caption2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: Capsule())
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// 我的：账户信息、同步、提醒、退出。
 struct ProfileView: View {
     @Environment(AppModel.self) private var model
 
@@ -89,7 +107,10 @@ struct ProfileView: View {
                         LabeledContent("姓名", value: student.name)
                     }
                     if let schedule = model.schedule {
-                        LabeledContent("当前课表", value: "\(schedule.xnm)-\(schedule.xnm + 1) 学年第 \(schedule.term) 学期")
+                        LabeledContent(
+                            "当前课表",
+                            value: "\(schedule.xnm)-\(schedule.xnm + 1) 学年第 \(schedule.term) 学期"
+                        )
                     }
                 }
 
