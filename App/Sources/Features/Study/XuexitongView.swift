@@ -3,17 +3,47 @@ import WebKit
 
 /// 学习通：以网页方式接入。
 ///
-/// 为什么不做原生协议层：
-///  · 上游 Kotlin 有约 9,900 行在学习通私有接口上（作业详情、提交、通知抓取），
-///    依赖 `mooc1-api.chaoxing.com` 的未公开参数，服务端一改就全线失效；
-///  · 这部分在 iOS 上无法用真机验证，写了也只是「看起来能用」。
+/// ## 为什么不做原生协议层（先纠正一个说法）
 ///
-/// 所以这里只提供一个干净的 WKWebView 容器：登录状态由网站自己维护，
-/// 我们不抓包、不注入脚本、不保存任何超星凭据。
+/// 不是因为「需要校园网」—— 学习通是公网服务，跟校园网无关。真实原因是三条：
+///
+/// 1. **依赖未公开接口 + HTML 正则抽取**
+///    上游在这块有 4,562 行数据层：`WorkDetail`(712)、`WorkSubmitter`(536)、
+///    `NoticeExtract`(439) 全都在抓 `mooc1-api.chaoxing.com/examApi/intoexamorwork`、
+///    `/upload-ans`、`/mooc-ans/api/work` 这些 **App 端私有接口**，或者直接对
+///    页面 HTML 做正则。超星一改参数或改版，全线失效。
+///
+/// 2. **我无法验证**
+///    要真实学习通账号（手机号 + 密码，可能还有滑块）。没有账号就只能照着代码
+///    猜解析规则 —— 而猜出来的解析恰恰是最容易「看起来对、实际错」的那种。
+///
+/// 3. **写操作有副作用**
+///    `WorkSubmitter` 是**提交作业**。做错了比不做更糟，这和「下单/占座」是同一类。
+///
+/// ## 现在做了什么
+///
+/// 干净的 WKWebView 容器 + 上游真实用过的几个入口（都不是我编的 URL）。
+/// 登录状态由网站自己维护，不抓包、不保存超星凭据。
+///
+/// ## 以后要真做原生，需要什么
+///
+/// 需要一份**登录后的真实 HTML**（作业列表页 / 通知页）。
+/// 所以工具栏里有一个「导出当前页面 HTML」：登录后点一下，它会把
+/// `document.documentElement.outerHTML` 复制到剪贴板，脱敏后发过来，
+/// 解析规则就能像 U净 那样从「猜」变成「验证」。
 struct XuexitongView: View {
     @StateObject private var holder = WebViewHolder()
+    @State private var exportResult: String?
 
     private let home = URL(string: "https://i.chaoxing.com")!
+
+    /// 入口都用上游 Kotlin 里真实出现过的地址，没有一条是我凭印象写的。
+    private let entries: [(title: String, systemImage: String, url: String)] = [
+        ("首页", "house", "https://i.chaoxing.com"),
+        ("通知", "bell", "https://notice.chaoxing.com/pc/notice/myNotice"),
+        ("课程", "books.vertical", "https://mooc1.chaoxing.com/"),
+        ("办公", "square.grid.2x2", "https://office.chaoxing.com"),
+    ]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,6 +53,7 @@ struct XuexitongView: View {
                     .frame(height: 2)
             }
 
+            entryBar
             WebViewContainer(webView: holder.webView)
 
             if holder.loadFailed {
@@ -32,6 +63,19 @@ struct XuexitongView: View {
         .navigationTitle("学习通")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        holder.exportHTML { result in
+                            exportResult = result
+                        }
+                    } label: {
+                        Label("导出当前页面 HTML", systemImage: "doc.text.magnifyingglass")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
             ToolbarItemGroup(placement: .bottomBar) {
                 Button {
                     holder.goBack()
@@ -60,6 +104,35 @@ struct XuexitongView: View {
         }
         .task {
             holder.load(home)
+        }
+        .alert("已复制", isPresented: Binding(
+            get: { exportResult != nil },
+            set: { if !$0 { exportResult = nil } }
+        )) {
+            Button("好", role: .cancel) { exportResult = nil }
+        } message: {
+            Text(exportResult ?? "")
+        }
+    }
+
+    private var entryBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(entries, id: \.url) { entry in
+                    Button {
+                        holder.open(URL(string: entry.url)!)
+                    } label: {
+                        Label(entry.title, systemImage: entry.systemImage)
+                            .font(.caption)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
         }
     }
 
@@ -120,6 +193,40 @@ final class WebViewHolder: NSObject, ObservableObject {
         isLoading = true
         loadFailed = false
         webView.load(URLRequest(url: url))
+    }
+
+    /// 从入口条跳转（不受 loadedOnce 限制）
+    func open(_ url: URL) {
+        loadedOnce = true
+        isLoading = true
+        loadFailed = false
+        webView.load(URLRequest(url: url))
+    }
+
+    /// 导出当前页面 HTML，用于核对解析规则。
+    ///
+    /// 只在用户主动点击时执行；不做常驻注入、不上传。复制到剪贴板的文本里
+    /// 含有姓名、学号、课程等个人信息，所以提示文案要求先脱敏。
+    func exportHTML(completion: @escaping (String) -> Void) {
+        let script = "document.documentElement.outerHTML"
+        webView.evaluateJavaScript(script) { result, error in
+            DispatchQueue.main.async {
+                if let error {
+                    completion("导出失败：\(error.localizedDescription)")
+                    return
+                }
+                guard let html = result as? String, !html.isEmpty else {
+                    completion("当前页面没有可导出的内容（可能还没加载完）")
+                    return
+                }
+                let trimmed = Diagnostics.trim(html, limit: 60_000)
+                UIPasteboard.general.string = trimmed
+                completion(
+                    "已复制 \(trimmed.count) 字符到剪贴板。\n\n"
+                    + "HTML 里含姓名、学号、课程等个人信息，发出去之前请先删掉。"
+                )
+            }
+        }
     }
 
     func reload() {
