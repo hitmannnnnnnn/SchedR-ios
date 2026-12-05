@@ -32,6 +32,15 @@ struct StatsView: View {
         )
     }
 
+    private var prison: PrisonIndex {
+        PrisonIndexCalculator.compute(
+            courses: model.allCourses,
+            week: model.week,
+            periodTimes: model.periodTimes,
+            weekDays: model.visibleDays
+        )
+    }
+
     var body: some View {
         List {
             if portrait.isEmpty {
@@ -81,6 +90,8 @@ struct StatsView: View {
                 }
 
                 healthSection
+
+                prisonSection
             }
         }
         .navigationTitle("学业统计")
@@ -112,6 +123,36 @@ struct StatsView: View {
             }
 
             Text(index.advice)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var prisonSection: some View {
+        let index = prison
+        return Section("课程坐牢指数") {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(index.score)")
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text(index.level)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.vertical, 2)
+
+            LabeledContent("连堂段数（≥4 节）", value: "\(index.chain4Count) 段")
+            LabeledContent(
+                "最长连续",
+                value: "\(index.maxContinuousText) · \(index.maxContinuousPeriods) 节"
+            )
+            LabeledContent(
+                "坐牢天数",
+                value: "上午 \(index.amPrisonDays) · 下午 \(index.pmPrisonDays) · 全天 \(index.fullPrisonDays)"
+            )
+
+            Text(index.roast)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
