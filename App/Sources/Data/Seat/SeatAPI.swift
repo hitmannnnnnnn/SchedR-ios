@@ -1,0 +1,154 @@
+import Foundation
+
+/// 学习通「座位预约」（超星 reserve 服务）。
+///
+/// 认证方式：必须带学习通登录后的 Cookie（`reserve.chaoxing.com` 域）。
+/// 未登录时服务端返回 `{"msg":"您当前未登录","success":false}`（真实抓包，见
+/// `Tests/Fixtures/seat_not_logged_in.json`）。
+enum SeatAPI {
+
+    static let base = URL(string: "https://reserve.chaoxing.com")!
+    /// 这两个 id 来自上游 `SeatRepository.kt` 的常量（天津工业大学）
+    static let deptIdEnc = "28268795befd8205"
+    static let seatId = "1416"
+    static let seatIdEnc = "6cf15a1ad040fe21"
+
+    enum SeatError: LocalizedError, Equatable {
+        case notLoggedIn
+        case message(String)
+        case badPayload(String)
+        case badResponse(Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .notLoggedIn: return "需要先在「学习通」里登录"
+            case .message(let text): return text
+            case .badPayload(let text): return text
+            case .badResponse(let code): return "服务器返回 HTTP \(code)"
+            }
+        }
+    }
+
+    // MARK: - 纯逻辑
+
+    /// 房间列表请求地址。
+    static func roomsURL(day: String) -> URL? {
+        var components = URLComponents(
+            url: base.appendingPathComponent("data/apps/seatengine/room/list"),
+            resolvingAgainstBaseURL: false
+        )
+        components?.queryItems = [
+            URLQueryItem(name: "cpage", value: "1"),
+            URLQueryItem(name: "pageSize", value: "100"),
+            URLQueryItem(name: "firstLevelName", value: ""),
+            URLQueryItem(name: "secondLevelName", value: ""),
+            URLQueryItem(name: "thirdLevelName", value: ""),
+            URLQueryItem(name: "day", value: day),
+            URLQueryItem(name: "deptIdEnc", value: deptIdEnc),
+            URLQueryItem(name: "seatId", value: seatId),
+        ]
+        return components?.url
+    }
+
+    /// 星期键。上游用 `mon/tues/wed/thur/fri/sat/sun` —— 注意周四是 `thur` 不是 `thu`。
+    static func weekdayKey(for day: String, calendar: Calendar = .current) -> String {
+        let keys = ["mon", "tues", "wed", "thur", "fri", "sat", "sun"]
+        guard let index = isoWeekdayIndex(day, calendar: calendar) else { return "mon" }
+        return keys[index]
+    }
+
+    /// `yyyy-MM-dd` → 0=周一 … 6=周日。解析失败返回 nil。
+    static func isoWeekdayIndex(_ day: String, calendar: Calendar = .current) -> Int? {
+        let pieces = day.split(separator: "-")
+        guard pieces.count == 3,
+              let year = Int(pieces[0]), let month = Int(pieces[1]), let date = Int(pieces[2])
+        else { return nil }
+
+        // ★ 必须先做范围校验：Calendar.date(from:) 对 13 月 / 45 日这类越界值
+        //   会「归一化」成别的日期而不是返回 nil，不校验就会算出错误的星期。
+        guard (1...12).contains(month), (1...31).contains(date), year > 1970 else { return nil }
+
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = date
+        guard let parsed = calendar.date(from: components) else { return nil }
+
+        // 归一化回来的日期必须和输入一致，否则仍然是非法日期（如 2 月 31 日）
+        let check = calendar.dateComponents([.year, .month, .day], from: parsed)
+        guard check.year == year, check.month == month, check.day == date else { return nil }
+
+        // Calendar.weekday: 1=周日 … 7=周六
+        let weekday = calendar.component(.weekday, from: parsed)
+        return (weekday + 5) % 7
+    }
+
+    /// 解析房间列表。
+    static func parseRooms(
+        _ data: Data, day: String, calendar: Calendar = .current
+    ) throws -> [SeatRoom] {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw SeatError.badPayload("座位接口返回不是 JSON")
+        }
+
+        if let success = root["success"] as? Bool, success == false {
+            let message = (root["msg"] as? String) ?? ""
+            if message.contains("未登录") || message.contains("登录") {
+                throw SeatError.notLoggedIn
+            }
+            throw SeatError.message(message.isEmpty ? "座位接口返回失败" : message)
+        }
+
+        guard let payload = root["data"] as? [String: Any],
+              let list = payload["seatRoomList"] as? [Any] else {
+            return []
+        }
+
+        let dayKey = weekdayKey(for: day, calendar: calendar)
+
+        var rooms: [SeatRoom] = []
+        rooms.reserveCapacity(list.count)
+        for case let item as [String: Any] in list {
+            guard let id = stringValue(item["id"]), !id.isEmpty else { continue }
+
+            // 房间没有单一 name 字段，是「一级 + 二级 + 三级分类」拼的
+            let name = ["firstLevelName", "secondLevelName", "thirdLevelName"]
+                .compactMap { key -> String? in
+                    guard let text = stringValue(item[key])?.trimmingCharacters(in: .whitespaces),
+                          !text.isEmpty else { return nil }
+                    return text
+                }
+                .joined(separator: " · ")
+
+            let special = item["seatEngineSpecialTime"] as? [String: Any]
+            let start = special.flatMap { stringValue($0["\(dayKey)StartTime"]) } ?? ""
+            let end = special.flatMap { stringValue($0["\(dayKey)EndTime"]) } ?? ""
+            let openText = (!start.isEmpty && !end.isEmpty) ? "\(start)-\(end)" : ""
+
+            rooms.append(
+                SeatRoom(
+                    id: id,
+                    name: name.isEmpty ? "区域 \(id)" : name,
+                    openText: openText,
+                    capacity: intValue(item["capacity"]) ?? 0,
+                    available: -1
+                )
+            )
+        }
+        return rooms
+    }
+
+    // MARK: - 私有
+
+    private static func stringValue(_ any: Any?) -> String? {
+        if let text = any as? String { return text }
+        if let number = any as? NSNumber { return number.stringValue }
+        return nil
+    }
+
+    private static func intValue(_ any: Any?) -> Int? {
+        if let number = any as? NSNumber { return number.intValue }
+        if let text = any as? String { return Int(text) }
+        return nil
+    }
+}
