@@ -13,6 +13,16 @@ struct StatsView: View {
         )
     }
 
+    private var freeBlocks: FreeBlockAnalysis {
+        FreeBlockCalculator.analyze(
+            courses: model.allCourses,
+            week: model.week,
+            periodTimes: model.periodTimes,
+            weekDays: model.visibleDays,
+            busyBlocks: model.settings.busyBlocks
+        )
+    }
+
     var body: some View {
         List {
             if portrait.isEmpty {
@@ -56,10 +66,59 @@ struct StatsView: View {
                         }
                     }
                 }
+
+                if !freeBlocks.blocks.isEmpty {
+                    freeBlockSection
+                }
             }
         }
         .navigationTitle("学业统计")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var freeBlockSection: some View {
+        let analysis = freeBlocks
+        let topBlocks = Array(analysis.blocks.sorted { $0.minutes > $1.minutes }.prefix(6))
+        return Section("空闲时间（第 \(model.week) 周）") {
+            LabeledContent("每日平均空闲", value: "\(analysis.avgFreeMinutes) 分钟")
+            LabeledContent(
+                "大段 · 短空闲 · 碎片",
+                value: "\(analysis.bigCount) · \(analysis.shortCount) · \(analysis.fragCount)"
+            )
+
+            ForEach(topBlocks) { block in
+                HStack(spacing: 8) {
+                    Text(weekdayName(block.dayOfWeek))
+                        .font(.caption.weight(.medium))
+                        .frame(width: 30, alignment: .leading)
+                    Text(block.timeText)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let tag = block.tag {
+                        Text(tag)
+                            .font(.system(size: 9))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(.quaternary, in: Capsule())
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("\(block.minutes) 分")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Text("只统计 \(analysis.dayWindowStart / 60):00–\(analysis.dayWindowEnd / 60):\(String(format: "%02d", analysis.dayWindowEnd % 60)) 之间")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    private func weekdayName(_ day: Int) -> String {
+        let names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+        guard (1...7).contains(day) else { return "—" }
+        return names[day - 1]
     }
 
     private var proportionBar: some View {
