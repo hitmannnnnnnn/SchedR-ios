@@ -5,8 +5,10 @@ import Foundation
 /// 这是没有服务器时唯一可行的「看好友课表」方式：两台手机之间没有数据通道，
 /// 只能由本机拿对方的账号密码登录一次教务，把课表抓下来存本地。
 ///
-/// **只支持不需要验证码的后端**：金智（梧州）一次登录即可；URP（天津）要图形验证码，
-/// 脚本抛 `NEED_CAPTCHA`，这里转成明确提示，而不是让用户对着「登录失败」猜。
+/// ⚠️ **在当前这个只支持天津工业大学（URP）的版本里，这条路径其实走不通**：
+/// URP 登录必须输入图形验证码，而这里只有账号密码，Python 侧会抛 `NEED_CAPTCHA`。
+/// （原 App 作者所在的梧州金智后端免验证码，那时这个功能是能用的。）
+/// 现在保留抓取框架与明确的错误提示，不再假装它能成功。
 enum FriendFetcher {
 
     enum FetchError: LocalizedError, Equatable {
@@ -34,12 +36,10 @@ enum FriendFetcher {
         bridge: PyBridge = .shared,
         now: Date = Date()
     ) throws -> Friend {
-        // ★ 先注入会话目录与后端地址。
-        //   wzzy_bridge 是模块级状态，不 configure 就会沿用上一次调用留下的值 ——
-        //   用户在多所学校之间切过之后，可能拿着上一所的地址去请求。
-        _ = try? bridge.call("wzzy_bridge", "configure", [
+        // 会话目录必须显式注入：urp_bridge 的 cookie 位置是模块级状态，
+        // 不配置就会沿用上一次调用留下的值。
+        _ = try? bridge.call("urp_bridge", "configure", [
             .string(AppPaths.ensure(AppPaths.pythonCookies).path),
-            .string(baseUrl),
         ])
 
         let raw: String

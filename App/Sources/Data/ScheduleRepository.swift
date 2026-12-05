@@ -61,11 +61,6 @@ final class ScheduleRepository: @unchecked Sendable {
             return .failure("Python 运行时启动失败：\(error.localizedDescription)")
         }
 
-        // 梧州金智：无验证码，且课表接口不走学期参数
-        if backendOf(s.baseUrl) == "wzzy" {
-            return syncWzzy(onLog: onLog)
-        }
-
         // Saved lastXnm is the last *successful* semester, not the current one.
         // A stale value must never redirect automatic sync to a previous semester.
         let calendarTerm = TermCalculator.autoTerm()
@@ -149,110 +144,7 @@ final class ScheduleRepository: @unchecked Sendable {
 
         return .failure(lastError.isEmpty ? "同步失败，请稍后重试" : lastError)
     }
-
-    /// 梧州金智的同步流程。
-    ///
-    /// 与 URP 的差异（逐条对应上游 `WzzyRepository` + `ScheduleRepository.syncWzzy`）：
-    ///  · 没有图形验证码，登录一次到底；
-    ///  · 课表接口固定 `xnxq=2026,0`，由 Python 侧写死，这里只传 week=0（全学期）；
-    ///  · 学期固定为 2026-2027 学年第一学期（xnm=2026, term=1）；
-    ///  · 开学日期固定 2026-08-31（由喜鹊数据双点反推），仅在此学期未设置过时写入。
-    ///
-    /// ⚠️ **未用真实 wzzy 账号验证**：我只有一个 URP（天津工业大学）账号。
-    /// 调用链与参数逐条对着 Python 侧签名写，但「能不能真的登进去」要该校用户才能确认。
-    private func syncWzzy(onLog: (String) -> Void) -> SyncOutcome {
-        let s = settings.current
-        guard let password = Crypto.decryptOrNil(s.passwordEnc) else {
-            return .failure("密码无法解密（备份来自其他设备），请到「我的 → 教务系统账户」重新输入密码")
-        }
-
-        let cookieDir = AppPaths.ensure(AppPaths.pythonCookies).path
-        _ = try? bridge.call("wzzy_bridge", "configure", [
-            .string(cookieDir), .string(s.baseUrl),
-        ])
-
-        do {
-            onLog("连接梧州职业学院教务…")
-            onLog("登录教务系统…")
-
-            let loginRaw: String = try bridge.call("wzzy_bridge", "login", [
-                .string(s.account), .string(password), .string(s.baseUrl),
-            ])
-
-            let login = (try? JSONSerialization.jsonObject(
-                with: Data(loginRaw.utf8)
-            )) as? [String: Any] ?? [:]
-            let loginOK = (login["ok"] as? NSNumber)?.boolValue ?? false
-            guard loginOK else {
-                let message = (login["message"] as? String) ?? ""
-                onLog("登录失败：\(message.isEmpty ? "未知原因" : message)")
-                return .failure(message.isEmpty ? "登录失败" : message)
-            }
-            let userName = (login["userName"] as? String) ?? ""
-            let termDesc = (login["termDesc"] as? String) ?? ""
-            onLog("已登录：\(userName.isEmpty ? s.account : userName)（\(termDesc)）")
-
-            onLog("拉取全学期课表…")
-            let raw: String = try bridge.call("wzzy_bridge", "fetch_schedule", [
-                .string(s.account), .string(password), .int(0), .string(cookieDir),
-            ])
-            guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return .failure("教务返回了空课表")
-            }
-
-            onLog("解析课程数据…")
-            let target = TermSpec(xnm: 2026, term: 1)
-            guard let schedule = Self.parseBridgeJSON(raw, account: s.account, term: target) else {
-                return .failure("课表解析失败")
-            }
-            guard !schedule.courses.isEmpty else {
-                return .failure("该学期暂无课表数据")
-            }
-
-            // 开学日期：校历文本由 Python 侧给出（2026-08-31），只在没设过时写
-            if !s.hasTermStart(for: target), let day = Self.termStartEpochDay(from: raw) {
-                settings.setTermStartEpochDay(day, term: target)
-                onLog("已写入开学日期 2026-08-31")
-            }
-
-            onLog("检测课程异动并写入缓存…")
-            let now = Int64(Date().timeIntervalSince1970 * 1000)
-            let oldCached = cache.load(term: target)
-            var detected: [CourseChange] = []
-            if let oldCached,
-               oldCached.xnm == schedule.xnm,
-               oldCached.term == schedule.term,
-               !oldCached.courses.isEmpty {
-                detected = Self.diffSchedule(old: oldCached, new: schedule, now: now)
-            }
-
-            var toSave = schedule
-            toSave.baseUrl = s.baseUrl
-            let isLatest = cache.save(toSave)
-            if isLatest {
-                changes.save(detected)
-                settings.setLastSync(xnm: target.xnm, term: target.term, at: now)
-            }
-            onLog("完成：共 \(schedule.courses.count) 门课程")
-            return .success(schedule)
-        } catch {
-            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            onLog("梧州教务同步失败：\(message)")
-            return .failure(message.isEmpty ? "梧州教务同步失败" : message)
-        }
-    }
-
     // MARK: - 辅助接口
-
-    /// 返回教务后端类型；UI 用它决定是否显示验证码输入。
-    func backendOf(_ baseUrl: String) -> String {
-        do {
-            try bridge.start()
-            return try bridge.call("schedule_bridge", "backend_of", [.string(baseUrl)])
-        } catch {
-            return "urp"
-        }
-    }
 
     /// 取一张验证码图片（JPEG 字节）。失败返回 nil。
     func fetchCaptcha(baseUrl: String) -> Data? {
@@ -280,50 +172,6 @@ final class ScheduleRepository: @unchecked Sendable {
             return ""
         }
     }
-
-    /// 按后端类型分流的排障导出。
-    ///
-    /// 梧州没有 `wzzy_diagnose`，所以直接走它自己的 `login` + `fetch_schedule`
-    /// 把原始 JSON 拿出来 —— 这也是唯一能让我在**没有梧州账号**的情况下，
-    /// 靠别人发来的一段真实响应去核对字段名、把「未验证」变成「已验证」的办法。
-    func diagnoseAny(
-        account: String, password: String, baseUrl: String, captcha: String = ""
-    ) -> String {
-        if backendOf(baseUrl) == "wzzy" {
-            return diagnoseWzzy(account: account, password: password, baseUrl: baseUrl)
-        }
-        return diagnose(account: account, password: password, baseUrl: baseUrl, captcha: captcha)
-    }
-
-    private func diagnoseWzzy(account: String, password: String, baseUrl: String) -> String {
-        do {
-            try bridge.start()
-        } catch {
-            return "Python 运行时启动失败：\(error.localizedDescription)"
-        }
-
-        let cookieDir = AppPaths.ensure(AppPaths.pythonCookies).path
-        _ = try? bridge.call("wzzy_bridge", "configure", [
-            .string(cookieDir), .string(baseUrl),
-        ])
-
-        let loginRaw = (try? bridge.call("wzzy_bridge", "login", [
-            .string(account), .string(password), .string(baseUrl),
-        ])) ?? ""
-        // 登录都没过就直接把登录响应回出去，省得对面盯着空字符串猜
-        let ok = (try? JSONSerialization.jsonObject(with: Data(loginRaw.utf8)))
-            .flatMap { $0 as? [String: Any] }
-            .flatMap { ($0["ok"] as? NSNumber)?.boolValue } ?? false
-        if !ok {
-            return "登录响应（未通过）：\n" + Diagnostics.trim(loginRaw)
-        }
-
-        let raw = (try? bridge.call("wzzy_bridge", "fetch_schedule", [
-            .string(account), .string(password), .int(0), .string(cookieDir),
-        ])) ?? ""
-        return raw.isEmpty ? "登录通过，但 fetch_schedule 返回空" : Diagnostics.trim(raw)
-    }
-
     // MARK: - 解析（internal 供测试直接调用）
 
     /// 把 Python 归一化后的课表 JSON 转成 `CachedSchedule`。

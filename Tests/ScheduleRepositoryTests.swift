@@ -83,55 +83,6 @@ final class ScheduleRepositoryTests: XCTestCase {
         XCTAssertNil(ScheduleRepository.termStartEpochDay(from: "{}"))
         XCTAssertNil(ScheduleRepository.termStartEpochDay(from: "{\"term_start\":\"\"}"))
     }
-
-    // MARK: - 梧州后端（wzzy）返回格式
-
-    /// 梧州 `wzzy_bridge.fetch_schedule` 返回的 JSON 与 URP 有几处不同：
-    ///  · 没有 `year`（学期由调用方固定成 2026-2027 第 1 学期）
-    ///  · `term` 是字符串（如 "2026-2027"），不是数字
-    ///  · `term_start` 固定 "2026-08-31"
-    ///  · 已调课的课带 `is_one_off`
-    ///
-    /// 这段 JSON 的**结构取自 `wzzy_bridge._to_client` 的返回键**，
-    /// 值由我构造（我没有梧州账号，拿不到真实响应）。
-    private let wzzyFixture = """
-    {"term":"2026-2027","term_start":"2026-08-31","week":0,"fetchedAt":1766000000,
-     "backend":"wzzy","account":"2021001","username":"张三",
-     "courses":[
-       {"course":"机械制图","place":"实训楼305","teacher":"孙七","campus":"",
-        "week_day":2,"section":"3-4","weeks_arr":[1,2,3,4,5,6,7,8],
-        "weeks_text":"1-8周","is_one_off":false},
-       {"course":"钳工实训","place":"实训楼101","teacher":"周八","campus":"",
-        "week_day":4,"section":"1-4","weeks_arr":[13],
-        "weeks_text":"第13周","is_one_off":true}
-     ],
-     "sections":[{"period":1,"start":"08:00","end":"08:40"}]}
-    """
-
-    func testParseWzzyPayload() throws {
-        let target = TermSpec(xnm: 2026, term: 1)
-        let schedule = try XCTUnwrap(
-            ScheduleRepository.parseBridgeJSON(wzzyFixture, account: "2021001", term: target)
-        )
-
-        XCTAssertEqual(schedule.xnm, 2026, "缺少 year 字段时用调用方指定的学期")
-        XCTAssertEqual(schedule.term, 1)
-        XCTAssertEqual(schedule.courses.count, 2)
-        XCTAssertEqual(schedule.student.name, "张三")
-        XCTAssertEqual(schedule.student.studentId, "2021001", "学生 ID 用账号")
-
-        let single = try XCTUnwrap(schedule.courses.first { $0.name == "钳工实训" })
-        XCTAssertTrue(single.isOneOff, "is_one_off 要透传，不能丢")
-        XCTAssertEqual(single.weeks, [13])
-        XCTAssertEqual(single.startPeriod, 1)
-        XCTAssertEqual(single.endPeriod, 4)
-    }
-
-    func testWzzyTermStartParsing() throws {
-        let day = try XCTUnwrap(ScheduleRepository.termStartEpochDay(from: wzzyFixture))
-        XCTAssertEqual(day, 20696, "2026-08-31 的 epochDay（与 Python 交叉验证过）")
-    }
-
     // MARK: - 异动检测
 
     func testDiffDetectsAddedCourse() throws {

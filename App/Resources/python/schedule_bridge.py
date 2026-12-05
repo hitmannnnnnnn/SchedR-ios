@@ -1,10 +1,10 @@
 """URP 教务系统桥接层（Chaquopy 调用入口）。
 
-本项目已移除正方（zfsoft）后端，只保留 URP / urpSoft：
+本项目只保留 URP（天津工业大学 jwxs.tiangong.edu.cn）一个后端：
 - 登录：GET /login → GET /img/captcha.jpg → POST /j_spring_security_check
 - 课表：POST /student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/curr/callback
 
-对外接口（Kotlin 侧 ScheduleRepository 调用）：
+对外接口（Swift 侧 ScheduleRepository 调用）：
 - fetch_schedule(account, password, year, term, want_term_start, base_url, captcha) -> str(JSON)
 - backend_of(base_url) -> "urp"
 - urp_captcha(base_url) -> bytes
@@ -12,6 +12,10 @@
 - urp_diagnose(account, password, base_url, captcha) -> str
 
 登录缺验证码时抛 RuntimeError("NEED_CAPTCHA")，由 App 侧取图让用户输入后重试。
+
+★ 历史上这里还有一个「梧州职业学院金智（wzzy）」后端分支。
+  那个后端是原 App 作者的学校，与本 App（天津工业大学）无关，
+  已于 2026-12 整体删除：`wzzy_bridge.py`、`kingo_des.py` 与所有 wzzy_* 入口。
 """
 
 import json
@@ -29,23 +33,13 @@ def _norm_base(base_url: str) -> str:
     return base.rstrip("/")
 
 
-# 梧州职业学院金智教务的识别特征（IP / 域名 / 路径）
-WZZY_MARKS = ("222.217.195.24", "wzzy.edu.cn", "wzzyjw", "14171")
-
-
-def _is_wzzy(base_url: str) -> bool:
-    b = (base_url or "").strip().lower()
-    return any(m in b for m in WZZY_MARKS)
-
-
 def detect_backend(base_url: str = "") -> str:
-    """判断后端类型。
+    """只有 URP 一种后端。
 
-    Kotlin 侧 backendOf() 用它决定要不要弹验证码框：
-      梧州金智不需要验证码 → "wzzy"
-      URP 需要验证码       → "urp"
+    保留这个函数是为了让 Swift 侧不必改动调用点；
+    返回值恒为 "urp"（历史上的 "wzzy" 分支已删除）。
     """
-    return "wzzy" if _is_wzzy(base_url) else "urp"
+    return "urp"
 
 
 def fetch_schedule(account: str, password: str, year: int, term: int,
@@ -58,16 +52,6 @@ def fetch_schedule(account: str, password: str, year: int, term: int,
     """
     if not account or not password:
         raise ValueError("账号和密码不能为空")
-    # 梧州金智：无验证码，一次登录 + 抓到全学期课表
-    if _is_wzzy(base_url):
-        import wzzy_bridge
-        raw = wzzy_bridge.fetch_schedule(account, password, 0, "")
-        data = json.loads(raw)
-        data.setdefault("backend", "wzzy")
-        data.setdefault("year", int(year))
-        data.setdefault("term", int(term))
-        data.setdefault("updated_at", int(time.time() * 1000))
-        return json.dumps(data, ensure_ascii=False)
 
     if not captcha:
         raise RuntimeError("NEED_CAPTCHA")
@@ -75,8 +59,8 @@ def fetch_schedule(account: str, password: str, year: int, term: int,
     raw = urp_bridge.fetch_schedule(
         account, password, year, term, want_term_start, base_url, captcha,
     )
-    # urp_bridge 已返回 JSON 字符串；这里只补齐后端标识与时间戳，保证 Kotlin
-    # 侧解析逻辑（term_start / courses / username）无需分支。
+    # urp_bridge 已返回 JSON 字符串；这里只补齐后端标识与时间戳，
+    # 保证 Swift 侧解析逻辑（term_start / courses / username）无需分支。
     try:
         data = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
     except (TypeError, ValueError):
@@ -95,7 +79,7 @@ def fetch_schedule(account: str, password: str, year: int, term: int,
 
 
 def backend_of(base_url: str = "") -> str:
-    """给 Kotlin 判断要不要弹验证码框。"""
+    """给 Swift 判断要不要弹验证码框（现在恒为 "urp"）。"""
     return detect_backend(base_url)
 
 
@@ -112,37 +96,3 @@ def urp_reset(base_url: str = ""):
 def urp_diagnose(account: str, password: str, base_url: str, captcha: str) -> str:
     """字段名核对用：返回原始课表 JSON 片段。"""
     return urp_bridge.diagnose(account, password, base_url, captcha)
-
-
-# ── 梧州金智专用入口 ─────────────────────────────────────────────────────
-
-def wzzy_fetch(account: str, password: str, week: int = 0,
-               cookie_dir: str = "") -> str:
-    """梧州课表。week=0 为全学期。"""
-    import wzzy_bridge
-    return wzzy_bridge.fetch_schedule(account, password, week, cookie_dir)
-
-
-def wzzy_refresh(account: str, password: str, old_json: str,
-                 cookie_dir: str = "") -> str:
-    """梧州：刷新 + 与旧快照比对，返回 {schedule, changes, summary, hasChange}"""
-    import wzzy_bridge
-    return wzzy_bridge.refresh_and_diff(account, password, old_json, cookie_dir)
-
-
-def wzzy_login(account: str, password: str, cookie_dir: str = "") -> str:
-    """梧州登录，返回学生信息 JSON。"""
-    import wzzy_bridge
-    if cookie_dir:
-        wzzy_bridge.configure(cookie_dir)
-    return wzzy_bridge.login(account, password)
-
-
-def wzzy_configure(cookie_dir: str, base_url: str = ""):
-    import wzzy_bridge
-    wzzy_bridge.configure(cookie_dir, base_url)
-
-
-def wzzy_alive() -> bool:
-    import wzzy_bridge
-    return wzzy_bridge.session_alive()

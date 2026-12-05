@@ -5,6 +5,14 @@
 
 ---
 
+> **★ 2026-12 变更：梧州金智后端已整体删除**
+>
+> 原 App 由梧州职业学院的同学编写，带一个免验证码的「梧州金智」后端。
+> 本 iOS 版服务的是天津工业大学（URP），那套后端没有用处，已删除：
+> `wzzy_bridge.py`、`kingo_des.py`、Swift 侧 `syncWzzy`、`backendOf` 的 wzzy 分支、
+> 学校预设里的梧州项，以及对应的测试。
+>
+> 因此下文表格里关于 `wzzy` / `WzzyRepository` 的行属于**历史记录**，代码中已不存在。
 ## 1. 存储层不是数据库
 
 **发现**：`app/build.gradle.kts` 里没有任何 Room 依赖，源码里也搜不到 `@Entity` / `@Dao` / `@Database`。

@@ -196,16 +196,22 @@ final class AppModel {
 
     /// 导出原始课表响应（排障用）。
     ///
-    /// 用途很具体：梧州金智后端我**没有可用账号**，没法自己验证字段名。
-    /// 让用户把这段（自行脱敏后的）JSON 发过来，就能把「未验证」变成「已验证」。
+    /// URP 的诊断接口要带着验证码登录，所以：
+    ///  · 会话还活着时能直接拿到原始 JSON（字段名核对用）；
+    ///  · 会话过期会返回 NEED_CAPTCHA，这时提示用户先同步一次再回来。
     func rawScheduleDump() -> String {
         guard let password = Crypto.decryptOrNil(settings.passwordEnc) else {
             return "本地密码无法解密：请到「我的 → 教务系统账户」重新输入一次密码"
         }
-        let dump = repository.diagnoseAny(
-            account: settings.account, password: password, baseUrl: settings.baseUrl
+        let dump = repository.diagnose(
+            account: settings.account, password: password, baseUrl: settings.baseUrl,
+            captcha: ""
         )
-        return dump.isEmpty ? "没有拿到任何响应（网络或会话问题）" : dump
+        if dump.isEmpty { return "没有拿到任何响应（网络或会话问题）" }
+        if dump.contains("NEED_CAPTCHA") {
+            return "会话里没有有效验证码：先点「立即重新同步」完成一次登录，再回来导出。"
+        }
+        return Diagnostics.trim(dump)
     }
 
     /// 供 `.refreshable` 使用：发起同步并**等到结束**再返回。    ///

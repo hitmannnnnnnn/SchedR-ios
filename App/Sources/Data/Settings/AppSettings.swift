@@ -3,18 +3,17 @@ import Foundation
 // MARK: - 与 Kotlin `data/local/SettingsStore.kt` 的 AppSettings 一一对应
 
 enum SchedRDefaults {
-    /// URP 教务系统默认入口（登录页 /login，验证码 /img/captcha.jpg）
+    /// URP 教务系统入口（登录页 /login，验证码 /img/captcha.jpg）
     static let urpBaseURL = "https://jwxs.tiangong.edu.cn"
     static let defaultBaseURL = urpBaseURL
-    /// 梧州职业学院金智教务入口（无验证码，纯 Python 签名）
-    static let wzzyBaseURL = "http://222.217.195.24:805/wzzyjw"
     /// 更新清单（Gitee raw，国内可达性比 api.github.com 稳定）
     static let updateManifest = "https://gitee.com/A3238267611/SchedR/raw/main/update.json"
 }
 
-/// 登录页可选的学校预设。
-/// 每所学校对应一套完全不同的教务协议，「地址 + 后端类型」绑在一起，
-/// 用户选学校就等于选定后端。
+/// 一所学校的教务入口。
+///
+/// 「地址 + 后端类型」绑在一起：用户选学校就等于选定后端。
+/// 现在只有 URP 一种后端（见下方 `schoolPresets` 的说明）。
 struct SchoolPreset: Identifiable, Hashable {
     let name: String
     let baseUrl: String
@@ -35,6 +34,12 @@ struct SchoolPreset: Identifiable, Hashable {
     }
 }
 
+/// 登录页可选的学校预设。
+///
+/// ★ 只保留天津工业大学。
+///   原 App 是梧州职业学院的同学写的，带一个「梧州金智」后端（免验证码）。
+///   本 App 服务的是天津工业大学（URP），那套后端已于 2026-12 整体删除，
+///   包括 `wzzy_bridge.py` / `kingo_des.py` 与 Swift 侧的 `syncWzzy`。
 let schoolPresets: [SchoolPreset] = [
     SchoolPreset(
         name: "天津工业大学",
@@ -42,13 +47,6 @@ let schoolPresets: [SchoolPreset] = [
         note: "URP 教务 · 登录需图形验证码",
         short: "URP",
         english: "TIANGONG UNIVERSITY"
-    ),
-    SchoolPreset(
-        name: "梧州职业学院",
-        baseUrl: SchedRDefaults.wzzyBaseURL,
-        note: "金智教务 · 免验证码 · 支持调课提醒",
-        short: "金智",
-        english: "WUZHOU VOCATIONAL COLLEGE"
     ),
 ]
 

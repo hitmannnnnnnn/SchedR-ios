@@ -20,7 +20,7 @@ struct CourseBlock: Codable, Hashable, Identifiable {
     var weeks: [Int]
     var weeksText: String
     var className: String
-    /// 一次性调课 / 补课标记（梧州金智：单周值 = 一次性）。
+    /// 一次性调课 / 补课标记（单周值即一次性）。
     /// 不参与 stableKey，加它不会让已有的隐藏 / 调课规则失效。
     var isOneOff: Bool
 

@@ -19,7 +19,6 @@ Swift 侧 `PyBridge` 只要能复刻这张表，Python 层就可以**一行不�
 
 | 函数 | 参数 | 返回 | 调用处 |
 |---|---|---|---|
-| `backend_of` | `base_url=""` | `str`：`"urp"` / `"wzzy"` | ScheduleRepository:346, WzzyRepository:69 |
 | `fetch_schedule` | `account, password, year:int, term:int, want_term_start:bool, base_url, captcha` | JSON str | ScheduleRepository:90, FriendFetcher:54 |
 | `urp_captcha` | `base_url=""` | `bytes` | ScheduleRepository:354 |
 | `urp_reset` | `base_url=""` | 无 | ScheduleRepository:362 |
@@ -42,23 +41,6 @@ Swift 侧 `PyBridge` 只要能复刻这张表，Python 层就可以**一行不�
 | `probe_server_json` | `base_url=""` | JSON str | UrpRepository:480, 586 |
 | `server_config_json` | `base_url=""` | JSON str | UrpRepository:506 |
 | `fetch_exams` / `fetch_scores` | `base_url=""` | JSON str | UrpRepository:595, 629（**动态函数名**，见下） |
-
-## `wzzy_bridge`（10 个）
-
-| 函数 | 参数 | 返回 | 调用处 |
-|---|---|---|---|
-| `configure` | `cookie_dir, base_url=""` | 无 | WzzyRepository:106, FriendFetcher:46 |
-| `login` | `account, password, base_url=""` | JSON str | WzzyRepository:87, 162 |
-| `session_alive` | `base_url=""` | `bool` | WzzyRepository:146 |
-| `fetch_schedule` | `account, password, week:int, cookie_dir` | JSON str | WzzyRepository:178 |
-| `refresh_and_diff` | `account, password, old_json, cookie_dir` | JSON str | WzzyRepository:200 |
-| `diff_schedules` | `old_json, new_json` | JSON str | WzzyRepository:223 |
-| `to_course_changes` | `diff_json, detected_at:int=0` | JSON str | WzzyRepository:226 |
-| `fetch_scores` | `account, password, xn, xq, mode, base_url` | JSON str | WzzyRepository:262 |
-| `fetch_exams` | `account, password, xnxq, kslc, base_url` | JSON str | WzzyRepository:302 |
-| `fetch_lesson_changes` | `account, password, xn, xq` | JSON str | WzzyRepository:356 |
-
----
 
 ## 两个必须注意的实现细节
 
