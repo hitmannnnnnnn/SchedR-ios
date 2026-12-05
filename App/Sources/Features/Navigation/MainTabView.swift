@@ -1,16 +1,21 @@
 import SwiftUI
 
-/// 主 Tab：日程 / 发现 / 我的。
+/// 主 Tab：日程 / 课表 / 发现 / 我的。
 ///
 /// 对照 Android 侧 `ui/navigation` + `resolveTabs`：那边支持用户自定义底部栏，
-/// iOS 先固定三个，等设置页做完再考虑可配置。
+/// iOS 先固定四个，等设置页做完再考虑可配置。
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         TabView {
+            // 日程 = 今天的时间轴（对应上游 ui/agenda）
+            AgendaView()
+                .tabItem { Label("日程", systemImage: "clock") }
+
+            // 课表 = 整周网格
             ScheduleView()
-                .tabItem { Label("日程", systemImage: "calendar") }
+                .tabItem { Label("课表", systemImage: "calendar") }
 
             DiscoverView()
                 .tabItem { Label("发现", systemImage: "sparkles") }
