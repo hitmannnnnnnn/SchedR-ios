@@ -134,6 +134,26 @@ final class UJingAPITests: XCTestCase {
         XCTAssertFalse(other.accepted)
     }
 
+    // MARK: - 真实响应（2026-12-05 实测）
+
+    /// `Tests/Fixtures/ujing_captcha_success.json` 是**真实抓包**：
+    /// 2026-12-05 向 `phoenix.ujing.online/api/v1/v1/captcha` 发了一次短信验证码请求，
+    /// 服务端返回 HTTP 200 + `{"code":0,"message":"success","data":null}`。
+    /// 这条数据确认了：端点路径（双 v1）、AFS_SWITCH_OFF 占位符、响应信封形状。
+    func testParseRealCaptchaSuccessFixture() throws {
+        let bundle = Bundle(for: UJingAPITests.self)
+        let url = try XCTUnwrap(
+            bundle.url(forResource: "ujing_captcha_success", withExtension: "json")
+        )
+        let body = try String(contentsOf: url, encoding: .utf8)
+
+        let result = try UJingAPI.parseResponse(status: 200, body: body)
+        XCTAssertEqual(result.code, 0)
+        XCTAssertEqual(result.message, "success")
+        XCTAssertTrue(result.ok)
+        XCTAssertNil(result.data, "这个接口的 data 是 null")
+    }
+
     // MARK: - 存储
 
     func testAccountRoundTrip() {
