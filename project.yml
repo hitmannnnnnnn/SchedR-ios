@@ -79,6 +79,10 @@ targets:
         excludes:
           # Python 自测脚本不参与 Xcode 构建，只给 CI 的 python job 用
           - "python/**"
+          # 测试用的真实响应样本，作为资源打包而不是源码
+          - "Fixtures/**"
+      - path: Tests/Fixtures
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schedr.app.tests

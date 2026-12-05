@@ -1,0 +1,10 @@
+{
+  "_note": "来自 http://wxykt.tiangong.edu.cn/berserker-secure/keyboard 的真实响应，仅保留解析需要的字段",
+  "code": 200,
+  "success": true,
+  "msg": "操作成功",
+  "data": {
+    "numberKeyboard": "EC`\"?TmB\\r",
+    "uuid": "aaa5180b-f116-4244-a569-379e35cbc73e"
+  }
+}

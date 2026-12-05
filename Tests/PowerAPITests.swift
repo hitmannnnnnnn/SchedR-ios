@@ -1,0 +1,123 @@
+import XCTest
+@testable import SchedR
+
+/// 电费接口的解析与密码映射。
+///
+/// 键盘映射的测试数据来自**真实服务器响应**（Tests/Fixtures/power_keyboard_slim.json，
+/// 由 `http://wxykt.tiangong.edu.cn/berserker-secure/keyboard` 实际抓取），
+/// 不是编造的——这条数据里映射出来的字符含反引号、引号、反斜杠和字母，
+/// 靠猜是写不出来的。
+final class PowerAPITests: XCTestCase {
+
+    private func fixtureData(_ name: String) throws -> Data {
+        let bundle = Bundle(for: PowerAPITests.self)
+        let url = try XCTUnwrap(
+            bundle.url(forResource: name, withExtension: "json"),
+            "测试资源缺失：\(name).json（检查 project.yml 是否把 Tests/Fixtures 加进 resources）"
+        )
+        return try Data(contentsOf: url)
+    }
+
+    // MARK: - 密码映射
+
+    func testMapPasswordUsesRealKeyTable() {
+        // 真实键表下标：0=E 1=C 2=` 3=" 4=? 5=T 6=m 7=B 8=\ 9=r
+        let keys = "EC`\"?TmB\\r"
+
+        XCTAssertEqual(PowerAPI.mapPassword("1234", keys: keys), "C`\"?")
+        XCTAssertEqual(PowerAPI.mapPassword("1800", keys: keys), "C\\EE")
+        XCTAssertEqual(PowerAPI.mapPassword("0000", keys: keys), "EEEE")
+        XCTAssertEqual(PowerAPI.mapPassword("9999", keys: keys), "rrrr")
+    }
+
+    func testMapPasswordKeepsNonDigits() {
+        let keys = "EC`\"?TmB\\r"
+        XCTAssertEqual(PowerAPI.mapPassword("abc123", keys: keys), "abcC`\"")
+        XCTAssertEqual(PowerAPI.mapPassword("A!1", keys: keys), "A!C")
+    }
+
+    func testMapPasswordHandlesShortKeyTable() {
+        // 键表异常时不能崩：越界的数字保持原样
+        XCTAssertEqual(PowerAPI.mapPassword("19", keys: "12"), "29")
+        XCTAssertEqual(PowerAPI.mapPassword("1", keys: ""), "1")
+    }
+
+    // MARK: - 键盘解析
+
+    func testParseKeyboardFromLiveFixture() throws {
+        let data = try fixtureData("power_keyboard_slim")
+        let parsed = try PowerAPI.parseKeyboard(data)
+
+        XCTAssertEqual(parsed.keys, "EC`\"?TmB\\r", "键位表长度必须是 10")
+        XCTAssertEqual(parsed.keys.count, 10)
+        XCTAssertEqual(parsed.uuid, "aaa5180b-f116-4244-a569-379e35cbc73e")
+    }
+
+    func testParseKeyboardRejectsMissingData() {
+        XCTAssertThrowsError(try PowerAPI.parseKeyboard(Data("{}".utf8)))
+        XCTAssertThrowsError(try PowerAPI.parseKeyboard(Data("not json".utf8)))
+        // 键表不足 10 位
+        let short = Data(#"{"data":{"numberKeyboard":"123","uuid":"x"}}"#.utf8)
+        XCTAssertThrowsError(try PowerAPI.parseKeyboard(short))
+    }
+
+    // MARK: - 四层选择
+
+    func testParseNodes() throws {
+        let json = """
+        {"code":200,"map":{"data":[
+          {"name":"示例苑公寓10号楼","value":"7710"},
+          {"name":"无值节点","value":""},
+          {"name":"5层","value":"7771"}
+        ]}}
+        """
+        let nodes = try PowerAPI.parseNodes(Data(json.utf8))
+        XCTAssertEqual(nodes.count, 2, "没有 value 的节点应被丢弃")
+        XCTAssertEqual(nodes[0].name, "示例苑公寓10号楼")
+        XCTAssertEqual(nodes[0].value, "7710")
+    }
+
+    func testParseNodesEmptyWhenNoMap() throws {
+        let nodes = try PowerAPI.parseNodes(Data(#"{"code":200}"#.utf8))
+        XCTAssertTrue(nodes.isEmpty)
+    }
+
+    // MARK: - 读表
+
+    func testParseMeterSuccess() throws {
+        let json = """
+        {"code":200,"map":{
+          "showData":{"剩余电量":"137.78","设备名称":"501宿舍"},
+          "data":{"deviceCode":"E-7772-006445","roomId":"7772"}
+        }}
+        """
+        let meter = try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "fallback")
+        XCTAssertEqual(meter.battery, "137.78")
+        XCTAssertEqual(meter.deviceName, "501宿舍")
+        XCTAssertEqual(meter.deviceCode, "E-7772-006445")
+        XCTAssertEqual(meter.roomID, "7772")
+    }
+
+    func testParseMeterFallsBackWhenFieldsMissing() throws {
+        let json = #"{"code":200,"map":{"showData":{},"data":{}}}"#
+        let meter = try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "7772")
+        XCTAssertEqual(meter.battery, "—", "缺字段时用占位符而不是空串")
+        XCTAssertEqual(meter.roomID, "7772")
+    }
+
+    func testParseMeterDetectsExpiredToken() {
+        let json = #"{"code":401,"msg":"token 已失效"}"#
+        XCTAssertThrowsError(try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "1")) { error in
+            guard case PowerAPI.PowerError.authExpired = error else {
+                return XCTFail("401 应映射成 authExpired，实际：\(error)")
+            }
+        }
+    }
+
+    func testParseMeterReportsBusinessError() {
+        let json = #"{"code":500,"message":"房间不存在"}"#
+        XCTAssertThrowsError(try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "1")) { error in
+            XCTAssertEqual((error as? PowerAPI.PowerError)?.errorDescription, "房间不存在")
+        }
+    }
+}
