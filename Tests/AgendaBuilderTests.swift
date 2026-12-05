@@ -241,7 +241,11 @@ final class AgendaBuilderTests: XCTestCase {
     // MARK: - 学期内判定
 
     func testIsInTerm() throws {
-        let termStart = EpochDay.day(from: at(0, 0))  // 2026-09-21 当周周一
+        // ★ 必须用同一个 calendar 计算 epochDay 与解释它：
+        //   EpochDay.day 的默认参数是 .current，而测试固定用 Asia/Shanghai。
+        //   CI 上模拟器若是 UTC，2026-09-21 00:00(+08:00) 会被算成 09-20，
+        //   于是「开学前一天」那条断言落到了开学当天，测试就红了。
+        let termStart = EpochDay.day(from: at(0, 0), calendar: calendar)
         XCTAssertTrue(AgendaBuilder.isInTerm(
             termStartEpochDay: termStart, today: at(9, 0), termWeeks: 16, calendar: calendar
         ))
