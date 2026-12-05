@@ -33,11 +33,14 @@ struct DiscoverView: View {
                         DiscoverRow(icon: "chart.bar.doc.horizontal", title: "成绩查询",
                                     subtitle: "绩点、加权、及格率", ready: true)
                     }
-                    DiscoverRow(icon: "calendar.badge.clock", title: "考试安排",
-                                subtitle: "考场、座位、倒计时", ready: false)
+                    NavigationLink {
+                        ExamView()
+                    } label: {
+                        DiscoverRow(icon: "calendar.badge.clock", title: "考试安排",
+                                    subtitle: "考场、座位、倒计时", ready: true)
+                    }
                     DiscoverRow(icon: "graduationcap", title: "学习通",
-                                subtitle: "通知中心、作业提交", ready: false)
-                }
+                                subtitle: "通知中心、作业提交", ready: false)                }
 
                 Section("校园生活") {
                     DiscoverRow(icon: "washer", title: "U净洗衣",

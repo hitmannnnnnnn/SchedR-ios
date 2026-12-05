@@ -122,4 +122,37 @@ final class ScoreStatsTests: XCTestCase {
         XCTAssertTrue(page.items.isEmpty)
         XCTAssertFalse(page.note.isEmpty, "解析失败要给出说明，不能静默空表")
     }
+
+    // MARK: - 考试解析
+
+    func testParseExamsJSON() {
+        let raw = """
+        {
+          "items": [
+            {"course":"高等数学","time_text":"2026-01-12 09:00-11:00","place":"明理楼101",
+             "seat":"32","name":"期末考试","teacher":"李四","start_at":1768179600000},
+            {"course":""},
+            {"time_text":"坏数据"}
+          ],
+          "note":"共 1 场",
+          "fetched_at": 1767225600000
+        }
+        """
+        let page = ScoreRepository.parseExams(raw)
+
+        XCTAssertEqual(page.items.count, 1, "空课名的条目应被丢弃")
+        XCTAssertEqual(page.items[0].course, "高等数学")
+        XCTAssertEqual(page.items[0].place, "明理楼101")
+        XCTAssertEqual(page.items[0].seat, "32")
+        XCTAssertEqual(page.items[0].startAt, 1768179600000)
+        XCTAssertEqual(page.note, "共 1 场")
+    }
+
+    func testParseExamsMissingStartTime() {
+        let page = ScoreRepository.parseExams("""
+        {"items":[{"course":"大学英语","time_text":"待定"}]}
+        """)
+        XCTAssertEqual(page.items.count, 1)
+        XCTAssertEqual(page.items[0].startAt, 0, "没有结构化时间时应为 0，界面据此隐藏倒计时")
+    }
 }
