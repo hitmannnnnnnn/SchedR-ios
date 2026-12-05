@@ -55,6 +55,34 @@ let schoolPresets: [SchoolPreset] = [
 /// 本地设置全集。
 /// 存储形态对应 Android 的 DataStore Preferences：逐 key 存取，
 /// 复杂值（作息表、隐藏课程、课程标签）按 JSON 字符串存。
+///
+/// ## ⚠️ 一部分字段在 iOS 上没有任何作用
+///
+/// 这些字段是从 Android 的 `SettingsStore` 原样搬过来的，**保留是为了兼容备份**：
+/// 导入 Android 的备份时能把它们读进来，再导出去时也还在，不会丢数据。
+/// 但 iOS 版没有任何代码读它们，界面也没有开关 —— 不要以为改了有反应。
+///
+/// **Android 专属机制，iOS 没有对应物**
+/// - `predictiveBack`：Android 14 的预测性返回手势
+/// - `urpHeartbeatServiceEnabled` / `wzzyKeepAliveEnabled`：
+///   Android 的前台服务/定时任务，用来后台轮询课表变化。
+///   iOS 没有后台定时能力，改由「App 回到前台时重排提醒 + 自动备份」
+/// - `pollWindowStart` / `pollWindowEnd` / `pollStartMinute` / `pollEndMinute`
+///   / `pollWindowText` / `wzzyPollStart` / `wzzyPollEnd`：上面那套轮询的时间窗
+/// - `autoAlarmEnabled` / `alarmFirstTime` / `alarmSecondTime` / `alarmTodayNote`
+///   / `alarmExactPermissionOk`：Android 的 `AlarmManager` 闹钟与精确闹钟权限。
+///   iOS 用本地通知（`ClassReminderScheduler`），没有「精确闹钟权限」这个概念
+/// - `skippedUpdateVersion` / `lastUpdateCheckAt` / `updateManifestUrl`：
+///   Android 自更新（下载 APK 安装）。iOS 只能走 App Store
+///
+/// **功能未移植**
+/// - `weatherLat` / `weatherLon` / `weatherCity`：天气卡片
+/// - `tuitionFee`：学费统计
+/// - `nameOverrides`：课程改名，已被 `courseMeta` 取代
+/// - `studyBaseUrl`：让「学习页」指向另一所学校（多学校账号体系未移植）
+/// - `periodsFollowSync`：同步时用教务作息覆盖本机作息
+/// - `welcomeInitialized` / `welcomeCompleted`：首次启动引导页
+/// - `widgetDarkMode`：小组件跟随系统深浅色即可，不需要单独开关
 struct AppSettings: Codable, Equatable {
     var account: String = ""
     var passwordEnc: String = ""
