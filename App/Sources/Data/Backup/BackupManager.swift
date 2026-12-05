@@ -197,6 +197,8 @@ final class BackupManager {
         // 安全网：先把现在的内容备份一份
         _ = try? create(auto: true, includeAccounts: true, now: now)
 
+        // manifest.json 只用于校验 schema，不落进容器：
+        // 它描述的是「这个备份包」，不是应用数据；下次 create 会重新生成。
         for entry in entries where entry.path != "manifest.json" {
             let target = try safeURL(for: entry.path)
             try FileManager.default.createDirectory(

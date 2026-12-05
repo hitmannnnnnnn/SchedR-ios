@@ -275,8 +275,14 @@ final class BackupManagerTests: XCTestCase {
         XCTAssertEqual(restored.count, 114)
         XCTAssertTrue(text.contains("重复"), "子目录里的 deflate 内容也要正确落盘")
 
-        let manifest = try Data(contentsOf: container.appendingPathComponent("manifest.json"))
-        XCTAssertTrue(String(decoding: manifest, as: UTF8.self).contains("schemaVersion"))
+        // manifest.json 属于备份包本身，restore 有意不写进容器 ——
+        // 它不是应用数据，下次 create 会重新生成一份
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: container.appendingPathComponent("manifest.json").path
+            ),
+            "manifest 不应被当成数据文件落进容器"
+        )
     }
 
     /// 恢复后再备份一次，内容应当与恢复进来的东西一致（往返不丢数据）
