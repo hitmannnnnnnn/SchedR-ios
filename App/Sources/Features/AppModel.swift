@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 /// 全局状态：设置、课表缓存、同步流程。
 ///
@@ -175,6 +176,7 @@ final class AppModel {
             self.settings = settingsStore.current
             self.week = EffectiveCourses.currentWeek(self.settings)
             self.phase = .idle
+            refreshWidgetSnapshot()
             Task { await self.rescheduleReminders() }
 
         case .failure(let message):
@@ -206,6 +208,13 @@ final class AppModel {
         settings = settingsStore.current
     }
 
+    /// 把「今天上什么课」写进 App Group 容器，并让 Widget 重绘。
+    func refreshWidgetSnapshot() {
+        let snapshot = WidgetSnapshotBuilder.make(schedule: schedule, settings: settings)
+        WidgetSnapshotStore.save(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /// 重排上课提醒。iOS 没有「到点现算」，只能在进前台/同步成功后重排未来 7 天。
     func rescheduleReminders() async {
         guard let schedule else { return }
@@ -226,6 +235,8 @@ final class AppModel {
         schedule = nil
         week = 0
         phase = .idle
+        WidgetSnapshotStore.clear()
+        WidgetCenter.shared.reloadAllTimelines()
         Task { await ClassReminderScheduler.cancelAll() }
     }
 }

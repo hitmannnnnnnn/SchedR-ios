@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 
 struct ScheduleView: View {
     @Environment(AppModel.self) private var model
@@ -189,10 +189,10 @@ struct TimetableGrid: View {
             height: CGFloat(span) * cellHeight - 4,
             alignment: .topLeading
         )
-        .background(Self.color(for: course.name).opacity(0.18))
+        .background(CoursePalette.color(for: course.name).opacity(0.18))
         .overlay(
             RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(Self.color(for: course.name).opacity(0.55), lineWidth: 0.75)
+                .strokeBorder(CoursePalette.color(for: course.name).opacity(0.55), lineWidth: 0.75)
         )
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .offset(
@@ -209,15 +209,7 @@ struct TimetableGrid: View {
         return names[day - 1]
     }
 
-    /// 课名固定映射到一个色相，保证每次渲染颜色一致。
-    static func color(for name: String) -> Color {
-        var hash: UInt64 = 5381
-        for byte in name.utf8 {
-            hash = hash &* 33 &+ UInt64(byte)
-        }
-        let hue = Double(hash % 360) / 360.0
-        return Color(hue: hue, saturation: 0.55, brightness: 0.85)
-    }
+
 }
 
 #Preview {

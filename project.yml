@@ -19,6 +19,8 @@ targets:
     platform: iOS
     sources:
       - path: App/Sources
+      # 主 App 与 Widget 共享的类型（快照结构、配色），两边各编译一份
+      - path: Shared
       # ★ 必须用 folder 引用，否则 XcodeGen 会把 .py 拍平到 bundle 根目录，
       #   CPython 的 PYTHONPATH 就找不到它们了。
       - path: App/Resources/python
@@ -58,6 +60,7 @@ targets:
     platform: iOS
     sources:
       - path: Widget/Sources
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schedr.app.widget
