@@ -30,10 +30,7 @@ enum Crypto {
     nonisolated(unsafe) private static var cachedKey: SymmetricKey?
 
     static func encrypt(_ plain: String) throws -> String {
-        let key = try masterKey()
-        let sealed = try AES.GCM.seal(Data(plain.utf8), using: key)
-        guard let combined = sealed.combined else { throw CryptoError.sealFailed }
-        return combined.base64EncodedString()
+        try seal(plain, key: try masterKey())
     }
 
     /// 解密失败返回 nil。
@@ -46,9 +43,26 @@ enum Crypto {
     }
 
     static func decrypt(_ encoded: String) throws -> String {
+        try open(encoded, key: try masterKey())
+    }
+
+    // MARK: - 纯算法（密钥由参数给，便于测试）
+
+    /// 加密。格式 `nonce(12) || ciphertext || tag(16)`，与 Android 的
+    /// `iv || ciphertext || tag` 逐字节一致。
+    ///
+    /// 把密钥做成参数是为了让测试能在**没有 Keychain 的环境**（CI 未签名构建）
+    /// 里验证算法与格式；生产路径仍然只用 `masterKey()`。
+    static func seal(_ plain: String, key: SymmetricKey) throws -> String {
+        let sealed = try AES.GCM.seal(Data(plain.utf8), using: key)
+        guard let combined = sealed.combined else { throw CryptoError.sealFailed }
+        return combined.base64EncodedString()
+    }
+
+    static func open(_ encoded: String, key: SymmetricKey) throws -> String {
         guard let data = Data(base64Encoded: encoded) else { throw CryptoError.badPayload }
         let box = try AES.GCM.SealedBox(combined: data)
-        let opened = try AES.GCM.open(box, using: try masterKey())
+        let opened = try AES.GCM.open(box, using: key)
         guard let text = String(data: opened, encoding: .utf8) else { throw CryptoError.badPayload }
         return text
     }
