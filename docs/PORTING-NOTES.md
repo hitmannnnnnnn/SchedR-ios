@@ -104,7 +104,49 @@ Swift 侧 `PyBridge.call(module:function:args:) -> String` 就按这个约定实
 
 ---
 
-## 6. 尚未验证、必须在 Mac 上确认的项
+## 6. 设置存储：从「逐 key」改成「整包 JSON」
+
+**Android**：DataStore Preferences，53 个字段各占一个 key，复杂值（作息表、隐藏课程、
+课程标签、手动课程、时间块）序列化成 JSON 字符串再塞进去。
+
+**iOS 实现**：整个 `AppSettings` 存成一个 `<container>/settings.json`，原子写。
+
+| 维度 | 逐 key | 整包（采用） |
+|---|---|---|
+| 代码量 | 53 对 getter/setter | 1 个 Codable |
+| 漏字段风险 | 高（新增字段容易忘了读写） | 无（Codable 自动） |
+| 部分损坏 | 只坏一个 key | 全部丢失 |
+| 兜底 | DataStore 自己的原子性 | `Data.write(options: .atomic)` |
+
+语义保持一致的地方：读取后统一 `normalize()`，对应 Android `flow.map {}` 里的夹取：
+
+- `baseUrl` 为空 → 回落 `DEFAULT_BASE_URL`
+- `welcomeStep` 夹到 `0...4`
+- `termWeeks` 夹到 `4...30`
+- `holidayHidden` 去空白、丢空串
+
+---
+
+## 7. 密码加密：Keystore → Keychain，但密文格式保持兼容
+
+**Android**：Android Keystore（可能硬件 backed）里的 AES-256-GCM，输出
+`base64(iv(12) || ciphertext || tag(16))`。
+
+**iOS 限制**：Secure Enclave 只支持 P-256 非对称密钥，**不做 AES**。
+所以只能用 Keychain 存一把随机 256 位对称密钥 + CryptoKit 的 AES-GCM。
+
+**一个有用的巧合**：CryptoKit 的 `SealedBox.combined` 就是
+`nonce(12) || ciphertext || tag(16)`，与 Android `Cipher.doFinal` 的
+`ciphertext || tag` 拼上 12 字节 IV 后**逐字节相同**。
+
+结论：备份包里的 `passwordEnc` 两端格式一致，可以跨平台搬迁；
+只是密钥在各自设备上，搬过去解不开时走 `decryptOrNil` 返回 `nil`，
+上层提示「请重新登录」——和 Android 换机后的行为完全一样。
+
+---
+
+## 8. 尚未验证、必须在 Mac 上确认的项
+
 
 - [ ] CPython 3.12 xcframework 能否正常 `Py_Initialize` 并通过 ATS 无关的裸 socket 访问 http 端点
 - [ ] `http.cookiejar.MozillaCookieJar` 在 iOS 沙箱里的落盘权限
