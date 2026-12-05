@@ -167,6 +167,14 @@ struct ProfileView: View {
                             }
                         )
                     )
+                    NavigationLink {
+                        PeriodTimesEditorView()
+                    } label: {
+                        LabeledContent(
+                            "作息时间",
+                            value: "\(model.settings.periodTimes().count) 节"
+                        )
+                    }
                 }
 
                 Section("上课提醒") {

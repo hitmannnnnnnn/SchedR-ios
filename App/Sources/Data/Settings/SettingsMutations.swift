@@ -5,7 +5,6 @@ import Foundation
 // 对应 Kotlin `SettingsStore` 里两个有实际逻辑的 setter（其余都是简单赋值）。
 
 extension SettingsStore {
-
     /// 写入学期起始日。
     func setTermStartEpochDay(_ value: Int64, term: TermSpec) {
         update { settings in
