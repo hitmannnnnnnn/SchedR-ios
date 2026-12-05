@@ -25,11 +25,16 @@ func mergedCourses(_ schedule: CachedSchedule?, _ settings: AppSettings) -> [Cou
 enum EffectiveCourses {
 
     /// 当前周的周次。
+    /// - Parameter now: 计算基准时间。**必须允许注入**，否则测试会随运行日期漂移。
     /// - Returns: 0 表示无法确定（用户没设学期起始日），调用方应按「不按周过滤」处理
-    static func currentWeek(_ settings: AppSettings, calendar: Calendar = .current) -> Int {
+    static func currentWeek(
+        _ settings: AppSettings,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Int {
         if settings.termStartEpochDay <= 0 { return 0 }
         let start = EpochDay.date(from: settings.termStartEpochDay, calendar: calendar)
-        let week = TermCalculator.weekOf(termStart: start, calendar: calendar)
+        let week = TermCalculator.weekOf(termStart: start, today: now, calendar: calendar)
         return min(max(week, 0), settings.termWeeks)
     }
 

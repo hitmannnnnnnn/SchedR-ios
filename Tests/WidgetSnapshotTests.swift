@@ -93,6 +93,27 @@ final class WidgetSnapshotTests: XCTestCase {
         )
     }
 
+    /// 回归测试：周次必须按传入的时间算。
+    ///
+    /// 之前 `EffectiveCourses.currentWeek` 内部用 `Date()`，测试会随运行日期漂移：
+    /// 9 月 7 日开学、在 12 月 5 日跑测试就会得到第 13 周，而不是第 3 周。
+    func testCurrentWeekUsesInjectedNow() {
+        XCTAssertEqual(
+            EffectiveCourses.currentWeek(
+                settings(), now: date(2026, 9, 21, 7, 0), calendar: calendar
+            ),
+            3,
+            "2026-09-07 开学，2026-09-21 应是第 3 周"
+        )
+        XCTAssertEqual(
+            EffectiveCourses.currentWeek(
+                settings(), now: date(2026, 9, 7, 7, 0), calendar: calendar
+            ),
+            1,
+            "开学当天是第 1 周"
+        )
+    }
+
     func testSnapshotRoundTripThroughStore() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("schedr-widget-\(UUID().uuidString)")
