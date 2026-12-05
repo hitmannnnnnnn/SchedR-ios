@@ -194,8 +194,21 @@ final class AppModel {
         Task { await rescheduleReminders() }
     }
 
-    /// 供 `.refreshable` 使用：发起同步并**等到结束**再返回。
+    /// 导出原始课表响应（排障用）。
     ///
+    /// 用途很具体：梧州金智后端我**没有可用账号**，没法自己验证字段名。
+    /// 让用户把这段（自行脱敏后的）JSON 发过来，就能把「未验证」变成「已验证」。
+    func rawScheduleDump() -> String {
+        guard let password = Crypto.decryptOrNil(settings.passwordEnc) else {
+            return "本地密码无法解密：请到「我的 → 教务系统账户」重新输入一次密码"
+        }
+        let dump = repository.diagnoseAny(
+            account: settings.account, password: password, baseUrl: settings.baseUrl
+        )
+        return dump.isEmpty ? "没有拿到任何响应（网络或会话问题）" : dump
+    }
+
+    /// 供 `.refreshable` 使用：发起同步并**等到结束**再返回。    ///
     /// `startSync` 是「点火就返回」的，直接放进 refreshable 会让下拉指示器立刻收起，
     /// 用户以为没反应。这里轮询 phase，最多等 90 秒（同步本身有超时）。
     func syncAwaiting(captcha: String? = nil) async {

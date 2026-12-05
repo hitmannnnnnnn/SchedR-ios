@@ -281,6 +281,49 @@ final class ScheduleRepository: @unchecked Sendable {
         }
     }
 
+    /// 按后端类型分流的排障导出。
+    ///
+    /// 梧州没有 `wzzy_diagnose`，所以直接走它自己的 `login` + `fetch_schedule`
+    /// 把原始 JSON 拿出来 —— 这也是唯一能让我在**没有梧州账号**的情况下，
+    /// 靠别人发来的一段真实响应去核对字段名、把「未验证」变成「已验证」的办法。
+    func diagnoseAny(
+        account: String, password: String, baseUrl: String, captcha: String = ""
+    ) -> String {
+        if backendOf(baseUrl) == "wzzy" {
+            return diagnoseWzzy(account: account, password: password, baseUrl: baseUrl)
+        }
+        return diagnose(account: account, password: password, baseUrl: baseUrl, captcha: captcha)
+    }
+
+    private func diagnoseWzzy(account: String, password: String, baseUrl: String) -> String {
+        do {
+            try bridge.start()
+        } catch {
+            return "Python 运行时启动失败：\(error.localizedDescription)"
+        }
+
+        let cookieDir = AppPaths.ensure(AppPaths.pythonCookies).path
+        _ = try? bridge.call("wzzy_bridge", "configure", [
+            .string(cookieDir), .string(baseUrl),
+        ])
+
+        let loginRaw = (try? bridge.call("wzzy_bridge", "login", [
+            .string(account), .string(password), .string(baseUrl),
+        ])) ?? ""
+        // 登录都没过就直接把登录响应回出去，省得对面盯着空字符串猜
+        let ok = (try? JSONSerialization.jsonObject(with: Data(loginRaw.utf8)))
+            .flatMap { $0 as? [String: Any] }
+            .flatMap { ($0["ok"] as? NSNumber)?.boolValue } ?? false
+        if !ok {
+            return "登录响应（未通过）：\n" + Diagnostics.trim(loginRaw)
+        }
+
+        let raw = (try? bridge.call("wzzy_bridge", "fetch_schedule", [
+            .string(account), .string(password), .int(0), .string(cookieDir),
+        ])) ?? ""
+        return raw.isEmpty ? "登录通过，但 fetch_schedule 返回空" : Diagnostics.trim(raw)
+    }
+
     // MARK: - 解析（internal 供测试直接调用）
 
     /// 把 Python 归一化后的课表 JSON 转成 `CachedSchedule`。

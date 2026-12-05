@@ -134,6 +134,9 @@ private struct DiscoverRow: View {
 struct ProfileView: View {
     @Environment(AppModel.self) private var model
 
+    @State private var confirmDump = false
+    @State private var dumpResult: String?
+
     private var presetName: String {
         schoolPresets.first { $0.baseUrl == model.settings.baseUrl }?.name
             ?? model.settings.baseUrl
@@ -173,6 +176,11 @@ struct ProfileView: View {
                     if case .syncing(let line) = model.phase {
                         LabeledContent("状态", value: line)
                             .font(.footnote)
+                    }
+                    Button {
+                        confirmDump = true
+                    } label: {
+                        Label("复制原始课表 JSON（排障）", systemImage: "doc.text.magnifyingglass")
                     }
                 }
 
@@ -313,6 +321,23 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("我的")
+            .alert("导出原始课表 JSON？", isPresented: $confirmDump) {
+                Button("复制", role: .destructive) {
+                    UIPasteboard.general.string = model.rawScheduleDump()
+                    dumpResult = "已复制到剪贴板"
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(Diagnostics.privacyNote)
+            }
+            .alert("已复制", isPresented: Binding(
+                get: { dumpResult != nil },
+                set: { if !$0 { dumpResult = nil } }
+            )) {
+                Button("好", role: .cancel) { dumpResult = nil }
+            } message: {
+                Text(dumpResult ?? "")
+            }
         }
     }
 }
