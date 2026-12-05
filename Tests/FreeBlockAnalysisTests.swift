@@ -39,8 +39,9 @@ final class FreeBlockAnalysisTests: XCTestCase {
     }
 
     func testMorningBigBlockSuggestsStudy() {
-        // 08:00–10:00 大段且在中点之前
-        let block = FreeBlockCalculator.makeBlock(day: 1, startMin: 8 * 60, endMin: 10 * 60)
+        // 08:00–10:30 = 150 分钟，才够「大段」（>120；正好 120 属于短空闲）
+        let block = FreeBlockCalculator.makeBlock(day: 1, startMin: 8 * 60, endMin: 10 * 60 + 30)
+        XCTAssertEqual(block.category, FreeBlock.big)
         XCTAssertEqual(block.tag, "适合自习")
     }
 
