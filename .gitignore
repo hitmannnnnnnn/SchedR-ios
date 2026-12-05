@@ -1,0 +1,22 @@
+# XcodeGen 生成物，不提交
+*.xcodeproj/
+*.xcworkspace/
+
+# 构建产物
+build/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Python
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store
+
+# 本地签名凭据
+*.mobileprovision
+*.p12
+ExportOptions.plist

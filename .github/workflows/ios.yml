@@ -1,0 +1,73 @@
+name: iOS
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 1. Swift 编译 + 单元测试（模拟器）──────────────────────────────
+  build:
+    name: Build & Test
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -5
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (simulator)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SchedR.xcodeproj \
+            -scheme SchedR \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,name=iPhone 16" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Test (simulator)
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project SchedR.xcodeproj \
+            -scheme SchedR \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,name=iPhone 16" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+  # ── 2. Python 协议层离线自测（不联网，socket 打桩）──────────────────
+  python-tests:
+    name: Python Protocol Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Byte-compile all modules
+        run: python -m compileall -q App/Resources/python
+
+      - name: Run protocol self-test
+        run: python Tests/python/test_urp_bridge.py

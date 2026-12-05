@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh_CN</string>
+	<key>CFBundleDisplayName</key>
+	<string>SchedR</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string></string>
+	</dict>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+
+	<!-- 说明：Python 侧走裸 socket（urllib/http.client），不受 ATS 管辖；
+	     但 Swift 侧的 URLSession 与 WKWebView 受管辖。
+	     本项目里仍有明文 HTTP 端点（222.217.195.24:805 金智教务、
+	     de2.nodaroo.fun:26020 验证码 OCR、学习通部分页面），
+	     一旦用 URLSession/WKWebView 访问就会被拦，故整体放开。 -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+
+	<!-- 权限文案：全部在首次触发时弹窗，缺一条就会在调用处直接崩溃 -->
+	<key>NSCameraUsageDescription</key>
+	<string>用于扫描设备二维码与完成座位签到。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>用于判断当前是否在校内网络，以决定校园服务是否可用。</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>用于连接洗衣房、吹风等蓝牙设备。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>用于把课表保存为图片。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用于从相册选择课程笔记的配图。</string>
+
+	<!-- 后台能力：iOS 没有常驻后台服务，只能靠 BGTaskScheduler 做低频刷新 -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.schedr.app.refresh</string>
+		<string>com.schedr.app.scorepoll</string>
+	</array>
+
+	<!-- 只用了系统 TLS，属于豁免项，避免每次上传都被问出口合规 -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>
