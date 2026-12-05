@@ -96,7 +96,7 @@ final class CourseNotesStoreTests: XCTestCase {
             note("noRemind", updatedAt: 100),
             note("later", remindAt: 2_000, updatedAt: 50),
             note("sooner", remindAt: 1_000, updatedAt: 10),
-            note("done", remindAt: 500, done: true),
+            note("done", done: true, remindAt: 500),
         ]
         let pending = CourseNotesStore.pending(notes).map(\.id)
         XCTAssertEqual(pending, ["sooner", "later", "noRemind"],
@@ -122,11 +122,13 @@ final class CourseNotesStoreTests: XCTestCase {
     // MARK: - 提醒
 
     func testReminderNeedsFutureTime() async {
+        // await 不能直接放进 XCTAssert 的自动闭包，先取结果再断言
         let past = note("past", remindAt: 1)
-        XCTAssertFalse(await NoteReminderScheduler.schedule(past, courseName: "课"),
-                       "过去的提醒不该排")
+        let scheduledPast = await NoteReminderScheduler.schedule(past, courseName: "课")
+        XCTAssertFalse(scheduledPast, "过去的提醒不该排")
+
         let noTime = note("none")
-        XCTAssertFalse(await NoteReminderScheduler.schedule(noTime, courseName: "课"),
-                       "没设时间的笔记不排提醒")
+        let scheduledNone = await NoteReminderScheduler.schedule(noTime, courseName: "课")
+        XCTAssertFalse(scheduledNone, "没设时间的笔记不排提醒")
     }
 }
