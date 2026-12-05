@@ -28,7 +28,8 @@ struct ScheduleView: View {
                             rows: model.periodRows,
                             periodTimes: model.periodTimes,
                             onSelect: { selectedCourse = $0 },
-                            highlightDay: todayColumn
+                            highlightDay: todayColumn,
+                            dayMarks: dayMarks
                         )
                         .padding(.horizontal, 8)
                         .padding(.bottom, 24)
@@ -41,6 +42,12 @@ struct ScheduleView: View {
             .sheet(item: $selectedCourse) { course in
                 CourseDetailSheet(course: course)
                     .environment(model)
+            }
+            .task {
+                // 节假日按年缓存，这里只是首次进页面触发一次；没有网络时用缓存/空表
+                if model.holidays.isEmpty {
+                    await model.loadHolidays()
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -65,6 +72,19 @@ struct ScheduleView: View {
         let current = EffectiveCourses.currentWeek(model.settings)
         guard current > 0, model.week == current else { return nil }
         return WeekdayIndex.mondayBased()
+    }
+
+    /// 表头节假日标注：法定假日与调休补班分别受两个开关控制
+    private var dayMarks: [Int: HolidayMarks.Mark] {
+        HolidayMarks.marksForWeek(
+            week: model.week,
+            days: model.visibleDays,
+            termStartEpochDay: model.settings.termStartEpochDay,
+            holidays: model.holidays,
+            hidden: Set(model.settings.holidayHidden),
+            showHoliday: model.settings.holidayMark,
+            showRest: model.settings.holidayRestMark
+        )
     }
 
     private var title: String {
@@ -116,10 +136,13 @@ struct TimetableGrid: View {
     var onSelect: ((CourseBlock) -> Void)?
     /// 需要高亮的列（1=周一 … 7=周日）。只在「看的就是本周」时传值。
     var highlightDay: Int?
+    /// 表头的节假日标注（列 → 标记）
+    var dayMarks: [Int: HolidayMarks.Mark] = [:]
 
     private let cellHeight: CGFloat = 64
     private let timeColumnWidth: CGFloat = 36
-    private let headerHeight: CGFloat = 26
+
+    private var headerHeight: CGFloat { dayMarks.isEmpty ? 26 : 34 }
 
     var body: some View {
         GeometryReader { geometry in
@@ -160,11 +183,23 @@ struct TimetableGrid: View {
             Color.clear.frame(width: timeColumnWidth, height: headerHeight)
             ForEach(1...max(days, 1), id: \.self) { day in
                 let isToday = highlightDay == day
-                Text(isToday ? "今天" : Self.weekdaySymbol(day))
-                    .font(.caption2)
-                    .fontWeight(isToday ? .semibold : .regular)
-                    .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
-                    .frame(width: dayWidth, height: headerHeight)
+                let mark = dayMarks[day]
+                VStack(spacing: 0) {
+                    Text(isToday ? "今天" : Self.weekdaySymbol(day))
+                        .font(.caption2)
+                        .fontWeight(isToday ? .semibold : .regular)
+                        .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
+                    if let mark {
+                        // 法定放假用红、调休上班用琥珀 —— 与上游配色一致
+                        Text(mark.name)
+                            .font(.system(size: 8))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .foregroundStyle(mark.off ? Color(red: 0.89, green: 0.28, blue: 0.24)
+                                                      : Color(red: 0.88, green: 0.54, blue: 0.18))
+                    }
+                }
+                .frame(width: dayWidth, height: headerHeight)
             }
         }
     }

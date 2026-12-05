@@ -33,6 +33,9 @@ final class AppModel {
     /// 同步进度日志（登录后的进度页用）
     var logLines: [String] = []
 
+    /// 节假日安排，按 `yyyy-MM-dd` 索引。为空时表头不标注。
+    var holidays: [String: HolidayDay] = [:]
+
     // MARK: - 依赖
 
     private let settingsStore: SettingsStore
@@ -260,9 +263,35 @@ final class AppModel {
     func handleForeground() {
         refreshWidgetSnapshot()
         Task { await rescheduleReminders() }
+        Task { await loadHolidays() }
         DispatchQueue.global(qos: .utility).async {
             _ = BackupManager().autoBackupIfNeeded()
         }
+    }
+
+    /// 拉取节假日（网络优先、失败回落缓存）。
+    ///
+    /// 一个学期会跨两个自然年，所以把「今年」「明年」「学期起始年」都拉一遍；
+    /// 拿不到就保持空表 —— 表头只是不标注，不影响课表本身。
+    func loadHolidays() async {
+        var calendar = Calendar.current
+        calendar.timeZone = .current
+        let thisYear = calendar.component(.year, from: Date())
+        var years: Set<Int> = [thisYear, thisYear + 1]
+
+        if settings.termStartEpochDay > 0 {
+            let start = EpochDay.date(from: settings.termStartEpochDay)
+            let startYear = calendar.component(.year, from: start)
+            years.insert(startYear)
+            years.insert(startYear + 1)
+        }
+
+        var merged: [String: HolidayDay] = [:]
+        for year in years.sorted() {
+            let days = await HolidayRepo.load(year: year)
+            for day in days { merged[day.date] = day }
+        }
+        if !merged.isEmpty { holidays = merged }
     }
 
     /// 重排上课提醒。iOS 没有「到点现算」，只能在进前台/同步成功后重排未来 7 天。

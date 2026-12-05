@@ -266,6 +266,18 @@ struct ProfileView: View {
                             value: "\(model.settings.busyBlocks.count) 项"
                         )
                     }
+                    Toggle("标注法定节假日", isOn: Binding(
+                        get: { model.settings.holidayMark },
+                        set: { value in
+                            model.updateSettings { $0.holidayMark = value }
+                        }
+                    ))
+                    Toggle("标注调休补班", isOn: Binding(
+                        get: { model.settings.holidayRestMark },
+                        set: { value in
+                            model.updateSettings { $0.holidayRestMark = value }
+                        }
+                    ))
                 }
 
                 Section("外观") {
