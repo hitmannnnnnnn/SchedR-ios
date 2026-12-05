@@ -198,16 +198,27 @@ enum ZipArchive {
     }
 
     /// DOS 时间格式：日期从 1980 年起。
+    ///
+    /// ★ 必须拆成带类型的中间变量：把 `<<`、`|`、`/` 和 `??` 写在一个表达式里，
+    ///   Swift 的类型检查器会超时（编译器直接报 unable to type-check）。
     private static func dosTimestamp(_ date: Date) -> (time: UInt16, date: UInt16) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let parts = calendar.dateComponents(
             [.year, .month, .day, .hour, .minute, .second], from: date
         )
-        let year = max((parts.year ?? 1980) - 1980, 0)
-        let time = UInt16((parts.hour ?? 0) << 11 | (parts.minute ?? 0) << 5 | ((parts.second ?? 0) / 2))
-        let day = UInt16(year << 9 | (parts.month ?? 1) << 5 | (parts.day ?? 1))
-        return (time, day)
+
+        let hour: UInt16 = UInt16(max(parts.hour ?? 0, 0))
+        let minute: UInt16 = UInt16(max(parts.minute ?? 0, 0))
+        let halfSecond: UInt16 = UInt16(max((parts.second ?? 0) / 2, 0))
+        let timeWord: UInt16 = (hour << 11) | (minute << 5) | halfSecond
+
+        let yearOffset: UInt16 = UInt16(max((parts.year ?? 1980) - 1980, 0))
+        let month: UInt16 = UInt16(max(parts.month ?? 1, 1))
+        let dayOfMonth: UInt16 = UInt16(max(parts.day ?? 1, 1))
+        let dateWord: UInt16 = (yearOffset << 9) | (month << 5) | dayOfMonth
+
+        return (timeWord, dateWord)
     }
 }
 
