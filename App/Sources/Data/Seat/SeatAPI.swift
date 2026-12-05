@@ -138,6 +138,34 @@ enum SeatAPI {
         return rooms
     }
 
+    // MARK: - 网络
+
+    /// 拉取某天的房间列表。需要学习通 Cookie（见 `XuexitongCookieBridge`）。
+    static func fetchRooms(day: String, calendar: Calendar = .current) async throws -> [SeatRoom] {
+        guard let url = roomsURL(day: day) else {
+            throw SeatError.badPayload("房间列表 URL 拼接失败")
+        }
+        let cookies = XuexitongCookieBridge.currentCookies()
+        guard !cookies.isEmpty else { throw SeatError.notLoggedIn }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue(
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent"
+        )
+        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        request.setValue("https://reserve.chaoxing.com/", forHTTPHeaderField: "Referer")
+        request.setValue(
+            XuexitongCookieBridge.cookieHeader(cookies), forHTTPHeaderField: "Cookie"
+        )
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw SeatError.badResponse(http.statusCode)
+        }
+        return try parseRooms(data, day: day, calendar: calendar)
+    }
+
     // MARK: - 私有
 
     private static func stringValue(_ any: Any?) -> String? {

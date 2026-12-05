@@ -55,8 +55,12 @@ struct DiscoverView: View {
                 Section("校园生活") {
                     DiscoverRow(icon: "washer", title: "U净洗衣",
                                 subtitle: "洗衣机、饮水、洗浴、吹风", ready: false)
-                    DiscoverRow(icon: "chair.lounge", title: "座位预约",
-                                subtitle: "场馆、楼层、座位图", ready: false)
+                    NavigationLink {
+                        SeatListView()
+                    } label: {
+                        DiscoverRow(icon: "chair.lounge", title: "座位预约",
+                                    subtitle: "查看当天空闲区域（需学习通登录）", ready: true)
+                    }
                     NavigationLink {
                         PowerView()
                     } label: {
