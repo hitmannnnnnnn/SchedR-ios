@@ -60,8 +60,12 @@ struct DiscoverView: View {
                         DiscoverRow(icon: "person.2", title: "好友课表",
                                     subtitle: "用对方账号抓一份课表", ready: true)
                     }
-                    DiscoverRow(icon: "washer", title: "U净洗衣",
-                                subtitle: "洗衣机、饮水、洗浴、吹风", ready: false)
+                    NavigationLink {
+                        UJingView()
+                    } label: {
+                        DiscoverRow(icon: "washer", title: "U净",
+                                    subtitle: "洗衣、饮水、洗浴、吹风（未真机验证）", ready: true)
+                    }
                     NavigationLink {
                         SeatListView()
                     } label: {
