@@ -31,11 +31,15 @@ enum XuexitongCookieBridge {
     }
 
     /// 过滤出「属于学习通且还没过期」的 Cookie。
+    ///
+    /// 不检查名称是否为空：`HTTPCookie` 本身就拒绝空名称（构造返回 nil），
+    /// 从 `WKWebsiteDataStore` 取出的也一定是合法 `HTTPCookie`，
+    /// 所以那个判断是永远不会命中的死分支，不加。
     static func usable(_ cookies: [HTTPCookie], now: Date = Date()) -> [HTTPCookie] {
         cookies.filter { cookie in
             guard isChaoxing(cookie) else { return false }
             if let expires = cookie.expiresDate, expires <= now { return false }
-            return !cookie.name.isEmpty
+            return true
         }
     }
 

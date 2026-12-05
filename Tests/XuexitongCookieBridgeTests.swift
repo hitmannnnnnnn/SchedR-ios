@@ -64,9 +64,14 @@ final class XuexitongCookieBridgeTests: XCTestCase {
         XCTAssertEqual(kept.map(\.name), ["alive", "session"], "过期的不带，无过期时间的会话 Cookie 保留")
     }
 
-    func testUsableDropsEmptyNames() throws {
-        let cookie = try XCTUnwrap(makeCookie("", "x", domain: "chaoxing.com"))
-        XCTAssertTrue(XuexitongCookieBridge.usable([cookie]).isEmpty)
+    func testUsableDropsNothingElse() throws {
+        // 说明：曾想测「空 name 被丢弃」，但 HTTPCookie(properties:) 对空 name
+        // 直接返回 nil —— 真实对象里不可能出现这种 Cookie，那个分支已删除。
+        let cookies = [
+            try XCTUnwrap(makeCookie("a", "1", domain: "chaoxing.com")),
+            try XCTUnwrap(makeCookie("b", "2", domain: ".reserve.chaoxing.com")),
+        ]
+        XCTAssertEqual(XuexitongCookieBridge.usable(cookies).count, 2)
     }
 
     // MARK: - Cookie 头
