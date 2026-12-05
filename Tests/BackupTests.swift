@@ -251,6 +251,53 @@ final class BackupManagerTests: XCTestCase {
         }
     }
 
+    /// 跨端恢复：Android 端用 `ZipOutputStream` 默认压缩，
+    /// 所以「能恢复 deflate 包」是 Android → iOS 迁移的关键路径。
+    ///
+    /// 样本 `backup_deflate.zip` 由 Python `zipfile` 以 ZIP_DEFLATED 生成，
+    /// 里面是 manifest.json 与 data/notes.txt（含子目录）。
+    func testRestoreDeflateArchiveWithSubdirectory() throws {
+        let bundle = Bundle(for: ZipArchiveTests.self)
+        let source = try XCTUnwrap(
+            bundle.url(forResource: "backup_deflate", withExtension: "zip")
+        )
+        try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        let url = backupsDir.appendingPathComponent("android.zip")
+        try FileManager.default.copyItem(at: source, to: url)
+
+        let outcome = try manager.restore(url, now: Date(timeIntervalSince1970: 1_766_000_200))
+        XCTAssertTrue(outcome.ok)
+
+        let restored = try Data(
+            contentsOf: container.appendingPathComponent("data/notes.txt")
+        )
+        let text = String(decoding: restored, as: UTF8.self)
+        XCTAssertEqual(restored.count, 114)
+        XCTAssertTrue(text.contains("重复"), "子目录里的 deflate 内容也要正确落盘")
+
+        let manifest = try Data(contentsOf: container.appendingPathComponent("manifest.json"))
+        XCTAssertTrue(String(decoding: manifest, as: UTF8.self).contains("schemaVersion"))
+    }
+
+    /// 恢复后再备份一次，内容应当与恢复进来的东西一致（往返不丢数据）
+    func testRestoreThenBackupRoundTrip() throws {
+        let bundle = Bundle(for: ZipArchiveTests.self)
+        let source = try XCTUnwrap(
+            bundle.url(forResource: "backup_deflate", withExtension: "zip")
+        )
+        try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        let url = backupsDir.appendingPathComponent("android2.zip")
+        try FileManager.default.copyItem(at: source, to: url)
+
+        _ = try manager.restore(url, now: Date(timeIntervalSince1970: 1_766_000_300))
+        let second = try manager.create(auto: false, includeAccounts: true,
+                                        now: Date(timeIntervalSince1970: 1_766_000_400))
+
+        let entries = try ZipArchive.read(Data(contentsOf: second))
+        let notes = try XCTUnwrap(entries.first { $0.path == "data/notes.txt" })
+        XCTAssertEqual(notes.data.count, 114, "恢复进来的文件必须能再被备份出去")
+    }
+
     // MARK: - 清理
 
     func testPruneKeepsNewest() throws {

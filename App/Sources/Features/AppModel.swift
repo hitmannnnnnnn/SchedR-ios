@@ -177,6 +177,20 @@ final class AppModel {
         }
     }
 
+    /// 恢复备份之后重新读一遍磁盘。
+    ///
+    /// 备份恢复是**直接覆盖容器里的文件**，而 AppModel 内存里还是恢复前的数据。
+    /// 不重读的话，用户会看到一个「恢复了但界面没变」的状态，只能靠杀进程解决。
+    /// 这里把设置、课表缓存、周次全部重新载入，并刷新小组件与提醒。
+    func reloadAfterRestore() {
+        settings = settingsStore.current
+        schedule = cache.load()
+        week = EffectiveCourses.currentWeek(settings)
+        phase = .idle
+        refreshWidgetSnapshot()
+        Task { await rescheduleReminders() }
+    }
+
     /// 供 `.refreshable` 使用：发起同步并**等到结束**再返回。
     ///
     /// `startSync` 是「点火就返回」的，直接放进 refreshable 会让下拉指示器立刻收起，

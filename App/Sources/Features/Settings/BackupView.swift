@@ -4,6 +4,8 @@ import SwiftUI
 ///
 /// 恢复是破坏性操作：先弹确认，执行前 `BackupManager` 还会自动留一份当前数据。
 struct BackupView: View {
+    @Environment(AppModel.self) private var model
+
     @State private var manager = BackupManager()
     @State private var entries: [BackupManager.Entry] = []
     @State private var message: String?
@@ -180,8 +182,11 @@ struct BackupView: View {
                 DispatchQueue.main.async {
                     working = false
                     isError = !outcome.ok
-                    message = outcome.message + (outcome.needRestart ? "（建议重启 App）" : "")
+                    message = outcome.message
                     reload()
+                    // 覆盖了磁盘就要把内存里的设置与课表一起刷新，
+                    // 否则会显示「恢复了但界面没变」，用户只能杀进程
+                    Task { @MainActor in model.reloadAfterRestore() }
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -220,4 +225,5 @@ struct BackupView: View {
 
 #Preview {
     NavigationStack { BackupView() }
+        .environment(AppModel())
 }
