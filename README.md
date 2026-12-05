@@ -68,11 +68,15 @@ xcodebuild -project SchedR.xcodeproj -scheme SchedR \
 | 层 | 状态 |
 |---|---|
 | 工程骨架（XcodeGen + CI） | ✅ 待首次 CI 验证 |
-| 领域模型（Codable） | ✅ 字段与 Kotlin 逐项比对通过 |
+| 领域模型（Codable） | ✅ 13 个结构体，字段与 Kotlin 逐项比对通过 |
 | 本地存储（JSON 原子写） | ✅ |
 | 学期/周次计算 | ✅ |
 | 调课叠加逻辑 | ✅ |
-| PyBridge（内嵌 CPython） | ⬜ |
+| 设置模型（53 字段） | ✅ |
+| 生效课程（周次+调课+隐藏） | ✅ |
+| 节假日 / 课程异动 | ✅ |
+| Python 契约（34 处调用） | ✅ 已提取成表，见 `docs/PYTHON-API.md` |
+| PyBridge（内嵌 CPython） | ⬜ 接口已定，待 Mac 上实现 |
 | UI（94 个界面） | ⬜ |
 | Widget / 通知 | ⬜ |
 
