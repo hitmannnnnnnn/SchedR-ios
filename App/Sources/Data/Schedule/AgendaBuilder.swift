@@ -157,17 +157,22 @@ enum AgendaBuilder {
     }
 
     /// 今天是否在学期内（已开学且周次没超）
+    ///
+    /// 直接复用 `EffectiveCourses.phase` —— 之前这里自己算了一遍，
+    /// 和课表页的 `currentWeek`（会把周次夹到 termWeeks）口径不一致，
+    /// 导致学期结束后两个页面对同一天给出不同答案。
     static func isInTerm(
         termStartEpochDay: Int64,
         today: Date,
         termWeeks: Int,
         calendar: Calendar = .current
     ) -> Bool {
-        guard termStartEpochDay > 0 else { return false }
-        let start = EpochDay.date(from: termStartEpochDay, calendar: calendar)
-        let week = TermCalculator.weekOf(termStart: start, today: today, calendar: calendar)
-        let todayStart = calendar.startOfDay(for: today)
-        return todayStart >= calendar.startOfDay(for: start) && week <= termWeeks
+        EffectiveCourses.phase(
+            termStartEpochDay: termStartEpochDay,
+            termWeeks: termWeeks,
+            now: today,
+            calendar: calendar
+        ).isActive
     }
 
     // MARK: - 工具

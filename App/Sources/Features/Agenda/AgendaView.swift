@@ -133,9 +133,20 @@ struct AgendaView: View {
     private var nowCard: some View {
         if !inTerm {
             card {
-                Label("还没开学或学期已结束", systemImage: "calendar.badge.exclamationmark")
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(
+                        model.termPhase.bannerText ?? "今天没有课",
+                        systemImage: "calendar.badge.exclamationmark"
+                    )
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+
+                    if case .afterEnd = model.termPhase {
+                        Text("学期结束后不显示「今天上什么」——课表已按最后一周保留，可到「课表」页查看。")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
             }
         } else if let ongoing {
             card {

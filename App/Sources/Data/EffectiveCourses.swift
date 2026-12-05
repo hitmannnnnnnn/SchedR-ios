@@ -22,7 +22,77 @@ func mergedCourses(_ schedule: CachedSchedule?, _ settings: AppSettings) -> [Cou
 ///   ① mergedCourses：教务缓存 + 手动添加的课
 ///   ② applyAdjustments：剔除本周被停课的、把调课挪到新位置
 ///   ③ 滤掉占位条目 —— 占位是给 UI 点进去撤销用的，通知和闹钟不该当真课
+/// 「现在是学期里的哪个阶段」。
+///
+/// 之前这件事被算了三遍，而且结果不一致：
+///  · `currentWeek` 把周次**夹到** `termWeeks` —— 学期结束后仍返回第 16 周；
+///  · `AgendaBuilder.isInTerm` 用未夹取的周次判断 —— 学期结束后返回「不在学期内」。
+/// 于是同一时刻课表页显示「第 16 周有课」，日程页说「学期已结束」。
+///
+/// 现在统一由 `EffectiveCourses.phase` 判定，两处都从它派生。
+enum TermPhase: Equatable {
+    /// 还没设学期起始日，无法判断
+    case unknown
+    /// 已设起始日，但今天还没到开学
+    case beforeStart
+    /// 学期进行中
+    case active(week: Int)
+    /// 学期已结束；`week` 是**真实**周次（可能大于 `termWeeks`）
+    case afterEnd(week: Int)
+
+    var isActive: Bool {
+        if case .active = self { return true }
+        return false
+    }
+
+    /// 用于界面的短说明；学期进行中时返回 nil（不需要提示）
+    var bannerText: String? {
+        switch self {
+        case .unknown:
+            return "还没设置学期起始日，周次按校历推算"
+        case .beforeStart:
+            return "还没开学，显示的是第 1 周课表"
+        case .active:
+            return nil
+        case .afterEnd(let week):
+            return "学期已结束（今天已到第 \(week) 周），显示的是最后一周课表"
+        }
+    }
+}
+
 enum EffectiveCourses {
+
+    /// 当前处于学期的哪个阶段。**这是唯一判定处**，其它地方都从它派生。
+    static func phase(
+        _ settings: AppSettings,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> TermPhase {
+        phase(
+            termStartEpochDay: settings.termStartEpochDay,
+            termWeeks: settings.termWeeks,
+            now: now,
+            calendar: calendar
+        )
+    }
+
+    /// 不依赖 `AppSettings` 的版本，给只有原始参数的地方用（例如日程页）。
+    static func phase(
+        termStartEpochDay: Int64,
+        termWeeks: Int,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> TermPhase {
+        guard termStartEpochDay > 0 else { return .unknown }
+        let start = EpochDay.date(from: termStartEpochDay, calendar: calendar)
+        let todayStart = calendar.startOfDay(for: now)
+        let startDay = calendar.startOfDay(for: start)
+        if todayStart < startDay { return .beforeStart }
+
+        let week = TermCalculator.weekOf(termStart: start, today: now, calendar: calendar)
+        if week > termWeeks { return .afterEnd(week: week) }
+        return .active(week: week)
+    }
 
     /// 当前周的周次。
     /// - Parameter now: 计算基准时间。**必须允许注入**，否则测试会随运行日期漂移。
@@ -32,10 +102,17 @@ enum EffectiveCourses {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> Int {
-        if settings.termStartEpochDay <= 0 { return 0 }
-        let start = EpochDay.date(from: settings.termStartEpochDay, calendar: calendar)
-        let week = TermCalculator.weekOf(termStart: start, today: now, calendar: calendar)
-        return min(max(week, 0), settings.termWeeks)
+        switch phase(settings, now: now, calendar: calendar) {
+        case .unknown:
+            return 0
+        case .beforeStart:
+            return 1
+        case .active(let week):
+            return week
+        case .afterEnd:
+            // 学期结束后仍可浏览，夹到最后一击显示
+            return settings.termWeeks
+        }
     }
 
     /// 取「本周真正要上」的课。

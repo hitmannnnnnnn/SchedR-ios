@@ -88,6 +88,11 @@ final class AppModel {
 
     var weekCount: Int { settings.termWeeks }
 
+    /// 现在处于学期的哪个阶段。课表页与日程页都用它，避免两边各算一套。
+    var termPhase: TermPhase {
+        EffectiveCourses.phase(settings)
+    }
+
     /// 某周要显示的课程（已套用停课/调课/隐藏规则，并按周过滤）。
     /// 直接用内存里的课表，不回读磁盘。
     func courses(forWeek week: Int) -> [CourseBlock] {

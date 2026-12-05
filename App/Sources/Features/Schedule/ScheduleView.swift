@@ -9,6 +9,18 @@ struct ScheduleView: View {
             VStack(spacing: 0) {
                 weekHeader
 
+                if let banner = model.termPhase.bannerText {
+                    HStack(spacing: 6) {
+                        Image(systemName: "info.circle")
+                        Text(banner).lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
+                }
+
                 if model.currentCourses.isEmpty {
                     ScrollView {
                         ContentUnavailableView(

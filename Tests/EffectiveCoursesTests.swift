@@ -143,4 +143,98 @@ final class EffectiveCoursesTests: XCTestCase {
         XCTAssertEqual(visible.count, 2, "周次未知时应全部显示，而不是全空")
     }
 
+
+    // MARK: - 学期阶段（唯一判定处）
+
+    private func settings(
+        termStart: Date, termWeeks: Int = 16
+    ) -> AppSettings {
+        var s = AppSettings()
+        s.termStartEpochDay = EpochDay.day(from: termStart)
+        s.termStartXnm = 2026
+        s.termStartTerm = 1
+        s.termWeeks = termWeeks
+        return s
+    }
+
+    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        var c = DateComponents()
+        c.year = year; c.month = month; c.day = day; c.hour = 12
+        return Calendar.current.date(from: c)!
+    }
+
+    func testPhaseUnknownWithoutTermStart() {
+        var s = AppSettings()
+        s.termStartEpochDay = 0
+        XCTAssertEqual(EffectiveCourses.phase(s), .unknown)
+        XCTAssertEqual(EffectiveCourses.currentWeek(s), 0)
+        XCTAssertNotNil(TermPhase.unknown.bannerText)
+    }
+
+    func testPhaseBeforeStart() {
+        let s = settings(termStart: date(2026, 9, 7))
+        let phase = EffectiveCourses.phase(s, now: date(2026, 9, 1))
+        XCTAssertEqual(phase, .beforeStart)
+        XCTAssertFalse(phase.isActive)
+        // 还没开学时按第 1 周显示，而不是 0
+        XCTAssertEqual(EffectiveCourses.currentWeek(s, now: date(2026, 9, 1)), 1)
+        XCTAssertTrue(TermPhase.beforeStart.bannerText?.contains("还没开学") ?? false)
+    }
+
+    func testPhaseActiveWeeks() {
+        let s = settings(termStart: date(2026, 9, 7))
+        XCTAssertEqual(EffectiveCourses.phase(s, now: date(2026, 9, 7)), .active(week: 1))
+        XCTAssertEqual(EffectiveCourses.phase(s, now: date(2026, 9, 14)), .active(week: 2))
+        XCTAssertEqual(EffectiveCourses.phase(s, now: date(2026, 9, 21)), .active(week: 3))
+        XCTAssertEqual(EffectiveCourses.currentWeek(s, now: date(2026, 9, 21)), 3)
+        XCTAssertTrue(EffectiveCourses.phase(s, now: date(2026, 9, 21)).isActive)
+        XCTAssertNil(TermPhase.active(week: 3).bannerText, "学期进行中不需要提示")
+    }
+
+    func testPhaseAfterEndKeepsRealWeek() {
+        // 第 1 周 9/7 起，16 周结束于 12/21 之后；2027-01-04 是第 18 周
+        let s = settings(termStart: date(2026, 9, 7))
+        let phase = EffectiveCourses.phase(s, now: date(2027, 1, 4))
+        XCTAssertEqual(phase, .afterEnd(week: 18), "阶段要保留真实周次，便于提示")
+        XCTAssertFalse(phase.isActive)
+
+        // 但 currentWeek 仍夹到最后一击，课表页可以继续浏览
+        XCTAssertEqual(EffectiveCourses.currentWeek(s, now: date(2027, 1, 4)), 16)
+
+        // 提示里要带上真实周次
+        let banner = TermPhase.afterEnd(week: 18).bannerText ?? ""
+        XCTAssertTrue(banner.contains("18"), "实际：\(banner)")
+        XCTAssertTrue(banner.contains("已结束"), "实际：\(banner)")
+    }
+
+    /// 两个页面必须对「今天是否在学期内」给出同一答案。
+    func testPhaseAndIsInTermAgree() {
+        let start = date(2026, 9, 7)
+        let s = settings(termStart: start)
+        let samples = [
+            date(2026, 8, 1), date(2026, 9, 7), date(2026, 10, 1),
+            date(2026, 12, 21), date(2027, 1, 4), date(2027, 3, 1),
+        ]
+        for day in samples {
+            let phase = EffectiveCourses.phase(s, now: day)
+            let agenda = AgendaBuilder.isInTerm(
+                termStartEpochDay: s.termStartEpochDay,
+                today: day,
+                termWeeks: s.termWeeks
+            )
+            XCTAssertEqual(phase.isActive, agenda, "\(day) 两处判定不一致")
+        }
+    }
+
+    /// 学期结束后 currentWeek 与 phase 的分工：一个给「看第几周」，一个给「是否还在学期内」
+    func testCurrentWeekIsClampedButPhaseIsNot() {
+        let s = settings(termStart: date(2026, 9, 7), termWeeks: 16)
+        let farFuture = date(2027, 6, 1)
+        XCTAssertEqual(EffectiveCourses.currentWeek(s, now: farFuture), 16)
+        if case .afterEnd(let week) = EffectiveCourses.phase(s, now: farFuture) {
+            XCTAssertGreaterThan(week, 16)
+        } else {
+            XCTFail("应判定为学期已结束")
+        }
+    }
 }
