@@ -45,8 +45,12 @@ struct DiscoverView: View {
                         DiscoverRow(icon: "chart.pie", title: "学业统计",
                                     subtitle: "类型构成、学分、含金量", ready: true)
                     }
-                    DiscoverRow(icon: "graduationcap", title: "学习通",
-                                subtitle: "通知中心、作业提交", ready: false)                }
+                    NavigationLink {
+                        XuexitongView()
+                    } label: {
+                        DiscoverRow(icon: "graduationcap", title: "学习通",
+                                    subtitle: "网页接入，登录状态由网站维护", ready: true)
+                    }                }
 
                 Section("校园生活") {
                     DiscoverRow(icon: "washer", title: "U净洗衣",
