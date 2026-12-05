@@ -14,6 +14,18 @@ struct BackupView: View {
     var body: some View {
         List {
             Section {
+                Toggle(
+                    "每天自动备份",
+                    isOn: Binding(
+                        get: { manager.autoEnabled },
+                        set: { manager.setAutoEnabled($0) }
+                    )
+                )
+            } footer: {
+                Text("iOS 没有后台定时任务，自动备份会在 App 回到前台且距上次超过 24 小时时执行。")
+            }
+
+            Section {
                 Button {
                     createBackup(includeAccounts: true)
                 } label: {

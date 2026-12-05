@@ -66,9 +66,22 @@ final class BackupManager {
     private let container: URL
     private let appVersion: String
     private let lock = NSLock()
+    /// 元数据的锁与主锁分开：`autoBackupIfNeeded` 会调用 `create`，
+    /// 而 `create` 自己会拿主锁 —— NSLock 不可重入，共用一把锁会死锁。
+    private let metaLock = NSLock()
+
+    /// 自动备份的开关与上次执行时间
+    struct Meta: Codable, Equatable {
+        var autoEnabled: Bool = true
+        var lastAutoAt: Int64 = 0
+    }
 
     var backupsDirectory: URL {
         container.appendingPathComponent("backups", isDirectory: true)
+    }
+
+    private var metaFile: URL {
+        container.appendingPathComponent("backup_meta.json")
     }
 
     init(container: URL = AppPaths.container, appVersion: String? = nil) {
@@ -202,6 +215,50 @@ final class BackupManager {
             message: "已恢复 \(count) 个文件；当前数据已先自动备份一份",
             needRestart: true
         )
+    }
+
+    // MARK: - 自动备份
+
+    func loadMeta() -> Meta {
+        metaLock.lock()
+        defer { metaLock.unlock() }
+        return JsonFileStore.read(Meta.self, from: metaFile) ?? Meta()
+    }
+
+    func updateMeta(_ transform: (inout Meta) -> Void) {
+        metaLock.lock()
+        defer { metaLock.unlock() }
+        var meta = JsonFileStore.read(Meta.self, from: metaFile) ?? Meta()
+        transform(&meta)
+        JsonFileStore.write(meta, to: metaFile)
+    }
+
+    func setAutoEnabled(_ enabled: Bool) {
+        updateMeta { $0.autoEnabled = enabled }
+    }
+
+    var autoEnabled: Bool { loadMeta().autoEnabled }
+
+    /// 距上次自动备份超过 `interval` 才真正执行，返回新备份的地址（没做则 nil）。
+    ///
+    /// iOS 没有后台定时任务，所以这个检查挂在「App 回到前台」时。
+    @discardableResult
+    func autoBackupIfNeeded(
+        now: Date = Date(), interval: TimeInterval = 24 * 60 * 60
+    ) -> URL? {
+        let meta = loadMeta()
+        guard meta.autoEnabled else { return nil }
+
+        if meta.lastAutoAt > 0 {
+            let last = Date(timeIntervalSince1970: Double(meta.lastAutoAt) / 1000)
+            if now.timeIntervalSince(last) < interval { return nil }
+        }
+
+        guard let url = try? create(auto: true, includeAccounts: true, now: now) else {
+            return nil
+        }
+        updateMeta { $0.lastAutoAt = Int64(now.timeIntervalSince1970 * 1000) }
+        return url
     }
 
     // MARK: - 删除 / 清理

@@ -236,4 +236,43 @@ final class BackupManagerTests: XCTestCase {
         XCTAssertTrue(manager.delete(url))
         XCTAssertTrue(manager.list().isEmpty)
     }
+
+    // MARK: - 自动备份
+
+    func testAutoBackupRunsWhenNeverDone() {
+        let now = Date(timeIntervalSince1970: 1_766_000_000)
+        let url = manager.autoBackupIfNeeded(now: now)
+        XCTAssertNotNil(url, "从没备份过应当执行一次")
+        XCTAssertTrue(manager.loadMeta().lastAutoAt > 0, "要记下执行时间")
+    }
+
+    func testAutoBackupSkipsWithinInterval() {
+        let now = Date(timeIntervalSince1970: 1_766_000_000)
+        _ = manager.autoBackupIfNeeded(now: now)
+
+        XCTAssertNil(
+            manager.autoBackupIfNeeded(now: now.addingTimeInterval(3600)),
+            "一小时内不应重复备份"
+        )
+        XCTAssertNotNil(
+            manager.autoBackupIfNeeded(now: now.addingTimeInterval(25 * 3600)),
+            "超过 24 小时应当再备份一次"
+        )
+    }
+
+    func testAutoBackupRespectsToggle() {
+        manager.setAutoEnabled(false)
+        XCTAssertFalse(manager.autoEnabled)
+        XCTAssertNil(manager.autoBackupIfNeeded(now: Date(timeIntervalSince1970: 1_766_000_000)))
+        XCTAssertTrue(manager.list().isEmpty)
+
+        manager.setAutoEnabled(true)
+        XCTAssertNotNil(manager.autoBackupIfNeeded(now: Date(timeIntervalSince1970: 1_766_000_000)))
+    }
+
+    func testMetaIsPersistedAcrossInstances() {
+        manager.setAutoEnabled(false)
+        let another = BackupManager(container: container, appVersion: "2.1.64")
+        XCTAssertFalse(another.autoEnabled, "开关要落盘，而不是只存在内存里")
+    }
 }

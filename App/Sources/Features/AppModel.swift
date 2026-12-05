@@ -224,6 +224,19 @@ final class AppModel {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// App 回到前台时要做的事。
+    ///
+    /// iOS 与 Android 的关键差异：
+    ///  · 通知排期只有 7 天有效，不重排就会「某天开始收不到提醒」；
+    ///  · 没有后台定时任务，自动备份只能挂在进前台这个时机。
+    func handleForeground() {
+        refreshWidgetSnapshot()
+        Task { await rescheduleReminders() }
+        DispatchQueue.global(qos: .utility).async {
+            _ = BackupManager().autoBackupIfNeeded()
+        }
+    }
+
     /// 重排上课提醒。iOS 没有「到点现算」，只能在进前台/同步成功后重排未来 7 天。
     func rescheduleReminders() async {
         guard let schedule else { return }

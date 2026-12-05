@@ -4,6 +4,7 @@ import UIKit
 /// 顶层容器：未登录显示登录页，已登录显示课表；验证码用 sheet 呈现。
 struct RootView: View {
     @State private var model = AppModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var model = model
@@ -36,6 +37,9 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: model.phase)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.handleForeground() }
+        }
     }
 }
 
