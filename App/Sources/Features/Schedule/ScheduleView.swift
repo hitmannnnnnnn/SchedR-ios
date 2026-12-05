@@ -23,7 +23,8 @@ struct ScheduleView: View {
                             days: model.visibleDays,
                             rows: model.periodRows,
                             periodTimes: model.periodTimes,
-                            onSelect: { selectedCourse = $0 }
+                            onSelect: { selectedCourse = $0 },
+                            highlightDay: todayColumn
                         )
                         .padding(.horizontal, 8)
                         .padding(.bottom, 24)
@@ -52,6 +53,13 @@ struct ScheduleView: View {
     private var isSyncing: Bool {
         if case .syncing = model.phase { return true }
         return false
+    }
+
+    /// 今天的列号；只有「正在看的确实是本周」时才高亮，翻到别的周就不该标今天
+    private var todayColumn: Int? {
+        let current = EffectiveCourses.currentWeek(model.settings)
+        guard current > 0, model.week == current else { return nil }
+        return WeekdayIndex.mondayBased()
     }
 
     private var title: String {
@@ -101,6 +109,8 @@ struct TimetableGrid: View {
     let periodTimes: [PeriodTime]
     /// 点某一节课时回调（弹详情）
     var onSelect: ((CourseBlock) -> Void)?
+    /// 需要高亮的列（1=周一 … 7=周日）。只在「看的就是本周」时传值。
+    var highlightDay: Int?
 
     private let cellHeight: CGFloat = 64
     private let timeColumnWidth: CGFloat = 36
@@ -113,6 +123,19 @@ struct TimetableGrid: View {
             ZStack(alignment: .topLeading) {
                 header(days: days, dayWidth: dayWidth)
                 gridBackground(days: days, dayWidth: dayWidth)
+
+                // 今天那一列淡色底：一眼看出今天在哪
+                if let highlightDay, highlightDay <= days {
+                    Rectangle()
+                        .fill(Color.accentColor.opacity(0.07))
+                        .frame(width: dayWidth, height: CGFloat(rows) * cellHeight)
+                        .offset(
+                            x: timeColumnWidth + CGFloat(highlightDay - 1) * dayWidth,
+                            y: headerHeight
+                        )
+                        .allowsHitTesting(false)
+                }
+
                 timeLabels
 
                 ForEach(Array(courses.enumerated()), id: \.offset) { _, course in
@@ -131,9 +154,11 @@ struct TimetableGrid: View {
         HStack(spacing: 0) {
             Color.clear.frame(width: timeColumnWidth, height: headerHeight)
             ForEach(1...max(days, 1), id: \.self) { day in
-                Text(Self.weekdaySymbol(day))
+                let isToday = highlightDay == day
+                Text(isToday ? "今天" : Self.weekdaySymbol(day))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .fontWeight(isToday ? .semibold : .regular)
+                    .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
                     .frame(width: dayWidth, height: headerHeight)
             }
         }
