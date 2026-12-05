@@ -65,6 +65,9 @@ struct UJingView: View {
 
     // MARK: - 登录
 
+    /// ★ 只有 `body` 自动带 `@ViewBuilder`；这个计算属性返回两个 Section，
+    ///   必须显式标注，否则报 "opaque return type ... no return statements"。
+    @ViewBuilder
     private var loginSection: some View {
         Section {
             TextField("手机号", text: $mobile)
