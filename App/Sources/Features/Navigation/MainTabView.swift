@@ -254,6 +254,14 @@ struct ProfileView: View {
                             value: "\(model.settings.hiddenCourses.count) 门"
                         )
                     }
+                    NavigationLink {
+                        BusyBlocksView()
+                    } label: {
+                        LabeledContent(
+                            "每周固定事务",
+                            value: "\(model.settings.busyBlocks.count) 项"
+                        )
+                    }
                 }
 
                 Section("外观") {
