@@ -189,6 +189,11 @@ enum UJingAPI {
         try await call(method: "GET", path: "captchaHasLogin", appCode: codeLogin, token: token)
     }
 
+    /// 用户信息
+    ///
+    /// ⚠️ **已失效**：2026-12-05 用真实 token 实测，`users/` 返回 HTTP 404
+    /// （`404 page not found`）。上游移植过来的这条路径在服务端已经不存在。
+    /// 用户信息改为从 `login` 的 `data` 里取（nickName / college / serviceSubjectId / userId）。
     static func userInfo(token: String) async throws -> UJingResult {
         try await call(method: "GET", path: "users/", appCode: codeLogin, token: token)
     }

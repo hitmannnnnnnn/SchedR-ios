@@ -1,0 +1,24 @@
+{
+ "code": 0,
+ "message": "success",
+ "data": {
+  "deviceId": "",
+  "status": 0,
+  "ttl": 0,
+  "orderId": 0,
+  "storeRealtime": {
+   "activated": 0,
+   "storeId": "",
+   "busy": 0,
+   "free": 0,
+   "fault": 0
+  },
+  "storeName": "",
+  "longTerm": false,
+  "codeMinHours": 1,
+  "codeDefaultHours": 2,
+  "codeMaxHours": 6,
+  "showerForceSmartCard": 0,
+  "showerForceSmartCardAccount": ""
+ }
+}

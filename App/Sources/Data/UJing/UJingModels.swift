@@ -1,0 +1,189 @@
+import Foundation
+
+/// U净 各接口的数据模型与解析。
+///
+/// 结构**来自真实响应**（2026-12-05 用一个真实账号登录后逐个调用得到，
+/// 脱敏后存为 `Tests/Fixtures/ujing_*.json`），不是从代码推测的。
+enum UJingModels {
+
+    // MARK: - 洗浴门店
+
+    struct ShowerStore: Hashable, Identifiable {
+        var id: String
+        var name: String
+        var businessStart: String
+        var businessEnd: String
+        var free: Int
+        var busy: Int
+        var fault: Int
+        var serviceSubjectID: Int
+
+        var openText: String {
+            if businessStart.isEmpty || businessEnd.isEmpty { return "" }
+            return "\(businessStart)-\(businessEnd)"
+        }
+    }
+
+    struct ShowerStoresPage: Equatable {
+        var latestStoreID: String
+        var stores: [ShowerStore]
+
+        static let empty = ShowerStoresPage(latestStoreID: "", stores: [])
+    }
+
+    // MARK: - 洗浴状态
+
+    struct ShowerRealtime: Equatable {
+        var activated: Int = 0
+        var storeID: String = ""
+        var busy: Int = 0
+        var free: Int = 0
+        var fault: Int = 0
+    }
+
+    struct ShowerStatus: Equatable {
+        var deviceID: String = ""
+        /// 0/3 表示未激活
+        var status: Int = 0
+        /// 剩余秒数
+        var ttl: Int = 0
+        var orderID: Int64 = 0
+        var storeName: String = ""
+        var realtime = ShowerRealtime()
+        var codeMinHours: Int = 1
+        var codeDefaultHours: Int = 2
+        var codeMaxHours: Int = 6
+        /// 是否强制刷卡（非 0 表示要刷卡才能用）
+        var forceSmartCard: Int = 0
+        var smartCardAccount: String = ""
+
+        var active: Bool { status != 0 && status != 3 }
+
+        /// 剩余时间的可读文案
+        var ttlText: String {
+            guard ttl > 0 else { return "" }
+            let minutes = ttl / 60
+            if minutes < 1 { return "不到 1 分钟" }
+            return "\(minutes) 分钟"
+        }
+    }
+
+    // MARK: - 饮水
+
+    struct WaterFixCode: Equatable {
+        /// 非 0 表示取水码被停用
+        var disable: Int = 0
+        var code: String = ""
+
+        var enabled: Bool { disable == 0 }
+        var displayCode: String { code.isEmpty ? "未设置" : code }
+    }
+
+    struct WaterOrder: Hashable, Identifiable {
+        var id: Int64
+        var storeName: String
+        /// 实付金额（元）
+        var payPrice: Double
+        var payMode: Int
+        var payModeName: String
+        var no: String
+        var createAt: String
+        var paidAt: String
+        var payFlag: Int
+
+        var priceText: String { String(format: "%.2f 元", payPrice) }
+    }
+
+    // MARK: - 解析
+
+    static func showerStores(_ result: UJingAPI.UJingResult) -> ShowerStoresPage {
+        guard result.ok, let data = result.object else { return .empty }
+        let latest = (data["latestStoreId"] as? String) ?? ""
+        let raw = (data["stores"] as? [Any]) ?? []
+
+        var stores: [ShowerStore] = []
+        stores.reserveCapacity(raw.count)
+        for case let item as [String: Any] in raw {
+            guard let id = item["id"] as? String, !id.isEmpty else { continue }
+            stores.append(
+                ShowerStore(
+                    id: id,
+                    name: (item["name"] as? String) ?? "",
+                    businessStart: (item["businessStartTime"] as? String) ?? "",
+                    businessEnd: (item["businessEndTime"] as? String) ?? "",
+                    free: int(item["free"]),
+                    busy: int(item["busy"]),
+                    fault: int(item["fault"]),
+                    serviceSubjectID: int(item["serviceSubjectId"])
+                )
+            )
+        }
+        return ShowerStoresPage(latestStoreID: latest, stores: stores)
+    }
+
+    static func showerStatus(_ result: UJingAPI.UJingResult) -> ShowerStatus {
+        guard result.ok, let data = result.object else { return ShowerStatus() }
+        var status = ShowerStatus()
+        status.deviceID = (data["deviceId"] as? String) ?? ""
+        status.status = int(data["status"])
+        status.ttl = int(data["ttl"])
+        status.orderID = Int64((data["orderId"] as? NSNumber)?.int64Value ?? 0)
+        status.storeName = (data["storeName"] as? String) ?? ""
+        status.codeMinHours = int(data["codeMinHours"], fallback: 1)
+        status.codeDefaultHours = int(data["codeDefaultHours"], fallback: 2)
+        status.codeMaxHours = int(data["codeMaxHours"], fallback: 6)
+        status.forceSmartCard = int(data["showerForceSmartCard"])
+        status.smartCardAccount = (data["showerForceSmartCardAccount"] as? String) ?? ""
+
+        if let realtime = data["storeRealtime"] as? [String: Any] {
+            status.realtime = ShowerRealtime(
+                activated: int(realtime["activated"]),
+                storeID: (realtime["storeId"] as? String) ?? "",
+                busy: int(realtime["busy"]),
+                free: int(realtime["free"]),
+                fault: int(realtime["fault"])
+            )
+        }
+        return status
+    }
+
+    static func waterFixCode(_ result: UJingAPI.UJingResult) -> WaterFixCode {
+        guard result.ok, let data = result.object else { return WaterFixCode() }
+        return WaterFixCode(
+            disable: int(data["disable"]),
+            code: (data["fixCode"] as? String) ?? ""
+        )
+    }
+
+    /// 订单列表的 `data` 是**顶层数组**，不是对象。
+    static func waterOrders(_ result: UJingAPI.UJingResult) -> [WaterOrder] {
+        guard result.ok, let list = result.array else { return [] }
+        var orders: [WaterOrder] = []
+        orders.reserveCapacity(list.count)
+        for case let item as [String: Any] in list {
+            guard let id = (item["id"] as? NSNumber)?.int64Value else { continue }
+            orders.append(
+                WaterOrder(
+                    id: id,
+                    storeName: (item["storeName"] as? String) ?? "",
+                    payPrice: (item["payPrice"] as? NSNumber)?.doubleValue ?? 0,
+                    payMode: int(item["payMode"]),
+                    payModeName: (item["payModeName"] as? String) ?? "",
+                    no: (item["no"] as? String) ?? "",
+                    createAt: (item["createAt"] as? String) ?? "",
+                    paidAt: (item["paidAt"] as? String) ?? "",
+                    payFlag: int(item["payFlag"])
+                )
+            )
+        }
+        return orders
+    }
+
+    // MARK: - 私有
+
+    private static func int(_ any: Any?, fallback: Int = 0) -> Int {
+        if let number = any as? NSNumber { return number.intValue }
+        if let text = any as? String, let value = Int(text) { return value }
+        return fallback
+    }
+}
