@@ -122,12 +122,12 @@ enum UJingAPI {
         let message = (object["message"] as? String) ?? ""
 
         // ★ JSONSerialization 把 JSON 的 null 解析成 NSNull，不是 nil。
-        //   短信验证码接口真实返回 {"data":null}，不归一会让 `data == nil` 判断失效
-        //   （虽然 `as? [String: Any]` 仍会失败，但语义上不该留一个 NSNull 给上层）。
+        //   短信验证码接口真实返回 {"data":null}，不归一会让 `data == nil` 判断失效。
+        //   变量名用 payload：上面的 guard 已经绑定了 data（UTF-8 字节），不能重名。
         let rawData = object["data"]
-        let data: Any? = (rawData is NSNull) ? nil : rawData
+        let payload: Any? = (rawData is NSNull) ? nil : rawData
 
-        return UJingResult(code: code, message: message, data: data)
+        return UJingResult(code: code, message: message, data: payload)
     }
 
     // MARK: - 底层请求
