@@ -74,6 +74,22 @@ enum EffectiveCourses {
         return afterAdjust.filter { !settings.hiddenCourses.contains($0.stableKey) }
     }
 
+    /// 「这一周实际显示在课表上的课」。
+    ///
+    /// `forWeek` 只负责套停课/调课/隐藏规则，**不按周过滤** —— 上游
+    /// `applyAdjustments` 也没过滤，过滤责任在调用方。这里是唯一补上
+    /// `coversWeek` 的地方，课表页和通知都应当走它，避免两边口径不一致。
+    static func visibleCourses(
+        _ settings: AppSettings,
+        week: Int,
+        cache: ScheduleCache = ScheduleCache(),
+        adjustments store: CourseAdjustmentStore = CourseAdjustmentStore()
+    ) -> [CourseBlock] {
+        let base = forWeek(settings, week: week, cache: cache, adjustments: store)
+        if week <= 0 { return base }
+        return base.filter { $0.coversWeek(week) }
+    }
+
     /// 某一节具体的课是否已被本周停课 / 调走。
     ///
     /// 用于「已经排出去的闹钟」在响之前二次校验：

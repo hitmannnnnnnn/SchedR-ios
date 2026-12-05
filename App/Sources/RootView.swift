@@ -10,7 +10,7 @@ struct RootView: View {
 
         Group {
             if model.isLoggedIn {
-                ScheduleView()
+                MainTabView()
             } else {
                 LoginView()
             }

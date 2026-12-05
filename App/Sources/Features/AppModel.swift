@@ -71,14 +71,9 @@ final class AppModel {
 
     var weekCount: Int { settings.termWeeks }
 
-    /// 某周要显示的课程（已套用停课/调课/隐藏规则）。
-    ///
-    /// 注意 `EffectiveCourses.forWeek` 只负责套规则，**不按周过滤** ——
-    /// 上游 `applyAdjustments` 也没过滤，过滤责任在调用方。这里补上这一步。
+    /// 某周要显示的课程（已套用停课/调课/隐藏规则，并按周过滤）。
     func courses(forWeek week: Int) -> [CourseBlock] {
-        let all = EffectiveCourses.forWeek(settings, week: week)
-        if week <= 0 { return all }
-        return all.filter { $0.coversWeek(week) }
+        EffectiveCourses.visibleCourses(settings, week: week)
     }
 
     var currentCourses: [CourseBlock] { courses(forWeek: week) }
@@ -202,6 +197,12 @@ final class AppModel {
                 self.isCaptchaPresented = true
             }
         }
+    }
+
+    /// 修改设置并立即持久化，同时刷新内存里的副本。
+    func updateSettings(_ transform: (inout AppSettings) -> Void) {
+        settingsStore.update(transform)
+        settings = settingsStore.current
     }
 
     func signOut() {
