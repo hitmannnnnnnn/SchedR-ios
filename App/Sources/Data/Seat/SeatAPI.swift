@@ -78,9 +78,9 @@ enum SeatAPI {
         let check = calendar.dateComponents([.year, .month, .day], from: parsed)
         guard check.year == year, check.month == month, check.day == date else { return nil }
 
-        // Calendar.weekday: 1=周日 … 7=周六
-        let weekday = calendar.component(.weekday, from: parsed)
-        return (weekday + 5) % 7
+        // 学习通的 weekday 参数是 0=周一，与课表的 1=周一不同；
+        // 走 zeroBasedMonday 以免两套约定混用
+        return WeekdayIndex.zeroBasedMonday(from: parsed, calendar: calendar)
     }
 
     /// 解析房间列表。

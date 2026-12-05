@@ -102,8 +102,7 @@ enum ReminderPlanner {
 
     /// 1=周一 … 7=周日。`Calendar.weekday` 是 1=周日 … 7=周六，需要换算。
     static func isoWeekday(_ date: Date, calendar: Calendar) -> Int {
-        let weekday = calendar.component(.weekday, from: date)
-        return ((weekday + 5) % 7) + 1
+        return WeekdayIndex.mondayBased(from: date, calendar: calendar)
     }
 
     /// 某天某一节的开始/结束时刻。

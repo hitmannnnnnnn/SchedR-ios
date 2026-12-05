@@ -8,8 +8,6 @@ struct CustomCourseEditorView: View {
     @State private var draft = CustomCourseDraft()
     @State private var errorText: String?
 
-    private let weekdayNames = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-
     var body: some View {
         Form {
             Section("课程") {
@@ -21,7 +19,7 @@ struct CustomCourseEditorView: View {
             Section("时间") {
                 Picker("星期", selection: $draft.dayOfWeek) {
                     ForEach(1...7, id: \.self) { day in
-                        Text(weekdayNames[day - 1]).tag(day)
+                        Text(WeekdayIndex.shortName(day)).tag(day)
                     }
                 }
                 Stepper("开始节：\(draft.startPeriod)", value: $draft.startPeriod, in: 1...12)

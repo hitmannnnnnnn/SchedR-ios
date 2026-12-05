@@ -101,8 +101,6 @@ struct ScheduleSlot: Identifiable {
     }
 }
 
-private let dayNamesSchedule = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-
 /// 把调课 / 停课规则套到课程列表上，得到「某一周实际该上的课」。
 ///
 /// 不改原始 `CourseBlock`：教务缓存每次同步会全量覆盖，改进去等于白改；
@@ -144,7 +142,7 @@ func applyAdjustments(
         }
         if let mv = moves.first(where: { $0.courseKey == c.stableKey }) {
             let dayName = (1...7).contains(mv.targetDayOfWeek)
-                ? dayNamesSchedule[mv.targetDayOfWeek - 1]
+                ? WeekdayIndex.shortName(mv.targetDayOfWeek)
                 : "?"
             result.append(
                 ScheduleSlot(

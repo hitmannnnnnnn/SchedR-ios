@@ -53,7 +53,6 @@ enum WidgetSnapshotBuilder {
 
     /// 1=周一 … 7=周日
     static func isoWeekday(_ date: Date, calendar: Calendar) -> Int {
-        let weekday = calendar.component(.weekday, from: date)
-        return ((weekday + 5) % 7) + 1
+        return WeekdayIndex.mondayBased(from: date, calendar: calendar)
     }
 }

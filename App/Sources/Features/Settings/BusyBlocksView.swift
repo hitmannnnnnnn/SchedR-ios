@@ -9,8 +9,6 @@ struct BusyBlocksView: View {
     @State private var showingAdd = false
     @State private var errorText: String?
 
-    private let weekdayNames = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-
     private var blocks: [BusyBlock] {
         model.settings.busyBlocks.sorted { lhs, rhs in
             if lhs.dayOfWeek != rhs.dayOfWeek { return lhs.dayOfWeek < rhs.dayOfWeek }
@@ -74,7 +72,7 @@ struct BusyBlocksView: View {
 
     private func weekdayName(_ day: Int) -> String {
         guard (1...7).contains(day) else { return "—" }
-        return weekdayNames[day - 1]
+        return WeekdayIndex.shortName(day)
     }
 
     private func remove(_ block: BusyBlock) {
@@ -92,8 +90,6 @@ struct BusyBlockEditorView: View {
     @State private var draft = BusyBlockDraft()
     @State private var errorText: String?
 
-    private let weekdayNames = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-
     var body: some View {
         NavigationStack {
             Form {
@@ -101,7 +97,7 @@ struct BusyBlockEditorView: View {
                     TextField("名称，例如「组会」", text: $draft.title)
                     Picker("星期", selection: $draft.dayOfWeek) {
                         ForEach(1...7, id: \.self) { day in
-                            Text(weekdayNames[day - 1]).tag(day)
+                            Text(WeekdayIndex.shortName(day)).tag(day)
                         }
                     }
                 }

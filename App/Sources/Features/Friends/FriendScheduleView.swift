@@ -146,8 +146,7 @@ private struct FriendCourseSheet: View {
     }
 
     private var timeText: String {
-        let names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-        let day = (1...7).contains(course.dayOfWeek) ? names[course.dayOfWeek - 1] : "—"
+        let day = WeekdayIndex.shortName(course.dayOfWeek)
         if course.startPeriod == course.endPeriod {
             return "\(day) 第 \(course.startPeriod) 节"
         }

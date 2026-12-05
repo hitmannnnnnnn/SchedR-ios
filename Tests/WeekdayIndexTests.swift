@@ -51,4 +51,57 @@ final class WeekdayIndexTests: XCTestCase {
         XCTAssertEqual(WeekdayIndex.shortName(0), "—")
         XCTAssertEqual(WeekdayIndex.shortName(8), "—")
     }
+
+    // MARK: - 学习通约定：0=周一
+
+    func testZeroBasedMonday() {
+        // Calendar：1=周日 … 7=周六
+        XCTAssertEqual(WeekdayIndex.zeroBasedMonday(calendarWeekday: 2), 0, "周一 → 0")
+        XCTAssertEqual(WeekdayIndex.zeroBasedMonday(calendarWeekday: 3), 1)
+        XCTAssertEqual(WeekdayIndex.zeroBasedMonday(calendarWeekday: 7), 5, "周六 → 5")
+        XCTAssertEqual(WeekdayIndex.zeroBasedMonday(calendarWeekday: 1), 6, "周日 → 6")
+    }
+
+    /// 两套约定必须严格差 1：这是「课表 1=周一」与「学习通 0=周一」之间
+    /// 唯一允许的关系，写死在这里防止有人改动其中一套。
+    func testTwoConventionsDifferByExactlyOne() {
+        for weekday in 1...7 {
+            XCTAssertEqual(
+                WeekdayIndex.mondayBased(calendarWeekday: weekday),
+                WeekdayIndex.zeroBasedMonday(calendarWeekday: weekday) + 1,
+                "calendarWeekday=\(weekday) 时两套约定应差 1"
+            )
+        }
+    }
+
+    func testZeroBasedMondayFromDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+
+        var components = DateComponents()
+        components.year = 2026
+        components.month = 12
+        components.day = 7  // 周一
+        let monday = calendar.date(from: components)!
+        XCTAssertEqual(WeekdayIndex.zeroBasedMonday(from: monday, calendar: calendar), 0)
+
+        components.day = 13  // 周日
+        let sunday = calendar.date(from: components)!
+        XCTAssertEqual(WeekdayIndex.zeroBasedMonday(from: sunday, calendar: calendar), 6)
+    }
+
+    // MARK: - 名称表
+
+    func testNamesTable() {
+        XCTAssertEqual(WeekdayIndex.names.count, 7)
+        XCTAssertEqual(WeekdayIndex.names.first, "周一")
+        XCTAssertEqual(WeekdayIndex.names.last, "周日")
+        XCTAssertEqual(Set(WeekdayIndex.names).count, 7, "名称不能重复")
+    }
+
+    func testShortNameMatchesNamesTable() {
+        for day in 1...7 {
+            XCTAssertEqual(WeekdayIndex.shortName(day), WeekdayIndex.names[day - 1])
+        }
+    }
 }
