@@ -52,40 +52,28 @@ struct FriendsView: View {
             } else {
                 Section("好友（\(friends.count)）") {
                     ForEach(friends) { friend in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(friend.nickname.isEmpty ? friend.account : friend.nickname)
-                                    .font(.subheadline.weight(.medium))
-                                if !friend.code.isEmpty {
-                                    Text(friend.code)
-                                        .font(.system(size: 9).monospaced())
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 1)
-                                        .background(.quaternary, in: Capsule())
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if friend.hasSchedule {
-                                    Text("\(friend.courses.count) 节课")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    Text("未抓取")
-                                        .font(.caption2)
-                                        .foregroundStyle(.orange)
-                                }
-                            }
-                            Text(friend.account)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 2)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                delete(friend)
+                        if friend.hasSchedule {
+                            NavigationLink {
+                                FriendScheduleView(friend: friend)
                             } label: {
-                                Label("删除", systemImage: "trash")
+                                friendRow(friend)
                             }
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    delete(friend)
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                        } else {
+                            friendRow(friend)
+                                .swipeActions(edge: .trailing) {
+                                    Button(role: .destructive) {
+                                        delete(friend)
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
+                                }
                         }
                     }
                 }
@@ -120,6 +108,37 @@ struct FriendsView: View {
     private func delete(_ friend: Friend) {
         store.remove(id: friend.id)
         reload()
+    }
+
+    private func friendRow(_ friend: Friend) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(friend.nickname.isEmpty ? friend.account : friend.nickname)
+                    .font(.subheadline.weight(.medium))
+                if !friend.code.isEmpty {
+                    Text(friend.code)
+                        .font(.system(size: 9).monospaced())
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(.quaternary, in: Capsule())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if friend.hasSchedule {
+                    Text("\(friend.courses.count) 节")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("未抓取")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            }
+            Text(friend.account)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }
 
