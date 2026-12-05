@@ -123,25 +123,10 @@ final class SeatAPITests: XCTestCase {
         )
     }
 
-    // MARK: - 占座判定
-
-    func testSeatBusyOverlapSemantics() {
-        var plan = DayPlan.empty
-        plan.reserves = [7: [SeatBusyInterval(startMs: 1_000, endMs: 2_000)]]
-
-        XCTAssertTrue(plan.seatBusy(seatNum: 7, startMs: 1_500, endMs: 1_600), "完全落在占用区间内")
-        XCTAssertTrue(plan.seatBusy(seatNum: 7, startMs: 500, endMs: 1_500), "前半段相交")
-        XCTAssertFalse(plan.seatBusy(seatNum: 7, startMs: 2_000, endMs: 3_000),
-                       "半开区间：结束点相等不算相交")
-        XCTAssertFalse(plan.seatBusy(seatNum: 7, startMs: 0, endMs: 1_000),
-                       "结束点相等不算相交")
-        XCTAssertFalse(plan.seatBusy(seatNum: 8, startMs: 1_500, endMs: 1_600), "别的座位不影响")
-    }
-
-    func testSlotFullFlag() {
-        XCTAssertTrue(SeatSlot(start: "08:00", end: "08:30", freeSeats: 0).full)
-        XCTAssertTrue(SeatSlot(start: "08:00", end: "08:30", freeSeats: -1).full)
-        XCTAssertFalse(SeatSlot(start: "08:00", end: "08:30", freeSeats: 3).full)
-        XCTAssertEqual(SeatSlot(start: "08:00", end: "08:30", freeSeats: 3).label, "08:00-08:30")
-    }
+    // 这里原有 testSeatBusyOverlapSemantics 与 testSlotFullFlag 两个测试，
+    // 它们验证的是 DayPlan / SeatBusyInterval / SeatSlot —— 那三个类型是从上游
+    // 照抄过来、**从未被任何界面或接口使用**的空脚手架。
+    //
+    // 为没有调用方的类型写测试，会让测试数量好看，却给人一种「选座已经实现」的错觉。
+    // 类型已删除，对应的测试也一并删除；真正的选座能力见 SeatModels.swift 里的说明。
 }

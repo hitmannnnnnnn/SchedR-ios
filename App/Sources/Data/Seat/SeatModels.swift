@@ -10,43 +10,21 @@ struct SeatRoom: Identifiable, Equatable, Hashable {
     var available: Int
 }
 
-/// 一个可预约时段。
-struct SeatInterval: Equatable, Hashable {
-    var start: String
-    var end: String
-    var label: String { "\(start)-\(end)" }
-}
-
-/// 一个 30 分钟格子的情况；`freeSeats <= 0` 表示这一格已经约满。
-struct SeatSlot: Equatable, Hashable {
-    var start: String
-    var end: String
-    var freeSeats: Int
-    var label: String { "\(start)-\(end)" }
-    var full: Bool { freeSeats <= 0 }
-}
-
-/// 某个座位已被占用的区间。
-///
-/// 上游用 `Pair<Long, Long>`，Swift 的元组不满足 Equatable，这里换成结构体，
-/// 语义完全一致（毫秒时间戳）。
-struct SeatBusyInterval: Equatable, Hashable {
-    var startMs: Int64
-    var endMs: Int64
-}
-
-/// 选座页需要的全部数据：时段切片 + 每个座位已被占用的区间。
-struct DayPlan: Equatable {
-    var slots: [SeatSlot]
-    var capacity: Int
-    var startSeatNum: Int
-    var reserves: [Int: [SeatBusyInterval]]
-
-    static let empty = DayPlan(slots: [], capacity: 0, startSeatNum: 1, reserves: [:])
-
-    /// 该座位在 [startMs, endMs) 内是否已被占。
-    /// 半开区间相交判定与上游一致：`s < end && e > start`。
-    func seatBusy(seatNum: Int, startMs: Int64, endMs: Int64) -> Bool {
-        reserves[seatNum]?.contains { $0.startMs < endMs && $0.endMs > startMs } ?? false
-    }
-}
+// ⚠️ 关于「选座」的边界（别被模型误导）
+//
+// 上游 `SeatRepository` 还有三块能力，iOS 版**有意不实现**：
+//   · 时段切片 `slots(roomId:day:)` / `intervals(...)`
+//   · 每个座位的占用区间 `usedTimes(...)`
+//   · 真正的选座提交 `reserve(...)`
+//
+// 原因：
+//   1. 这些接口要学习通 Cookie，我没有可用账号，拿不到一条真实响应；
+//      上游对时段的解析还是从 HTML/文本里正则抠出来的，服务端一改就废。
+//   2. 选座是**会产生真实占座的行为**，我无法验证副作用，宁可不做。
+//
+// 所以这里只保留「列出房间与空闲数」——它由 `SeatAPI.parseRooms` 解析，
+// 并且有真实的未登录响应样本（Tests/Fixtures/seat_not_logged_in.json）。
+//
+// 之前这里还有 SeatInterval / SeatSlot / SeatBusyInterval / DayPlan 四个类型，
+// 是从上游照抄过来但从未被任何代码引用的空脚手架 —— 留着只会让人以为
+// 「选座已经实现了」。已删除。
