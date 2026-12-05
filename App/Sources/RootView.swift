@@ -10,7 +10,9 @@ struct RootView: View {
         @Bindable var model = model
 
         Group {
-            if model.isLoggedIn {
+            if !model.welcome.completed {
+                WelcomeView()
+            } else if model.isLoggedIn {
                 MainTabView()
             } else {
                 LoginView()

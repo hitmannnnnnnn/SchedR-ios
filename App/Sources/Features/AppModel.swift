@@ -36,6 +36,9 @@ final class AppModel {
     /// 节假日安排，按 `yyyy-MM-dd` 索引。为空时表头不标注。
     var holidays: [String: HolidayDay] = [:]
 
+    /// 新手引导进度。`completed == false` 时顶层显示引导页。
+    var welcome: WelcomeProgress = WelcomeProgress(completed: true, step: 0)
+
     // MARK: - 依赖
 
     private let settingsStore: SettingsStore
@@ -65,6 +68,16 @@ final class AppModel {
             let start = loaded.termStart(for: term)
             self.week = TermCalculator.weekOf(termStart: start)
         }
+
+        // 新手引导：老用户沿用存档；新装但已有账号/课表数据的（比如重装），
+        // 视为已完成，别让人再看一遍欢迎页。
+        let hasExistingProfile = !loaded.account.isEmpty || self.schedule != nil
+        self.welcome = WelcomeProgress.resolve(
+            initialized: loaded.welcomeInitialized,
+            completed: loaded.welcomeCompleted,
+            step: loaded.welcomeStep,
+            hasExistingProfile: hasExistingProfile
+        )
     }
 
     // MARK: - 派生状态
@@ -212,6 +225,25 @@ final class AppModel {
             return "会话里没有有效验证码：先点「立即重新同步」完成一次登录，再回来导出。"
         }
         return Diagnostics.trim(dump)
+    }
+
+    /// 新手引导：走完一步、回退、直接结束。
+    ///
+    /// 进度落盘用的是既有的 `welcomeStep` / `welcomeCompleted` 字段，
+    /// 所以杀进程再进来能从断点继续。
+    func setWelcomeStep(_ step: Int) {
+        welcome.step = min(max(step, 0), WelcomeProgress.lastStep)
+        updateSettings { $0.welcomeStep = welcome.step }
+    }
+
+    func completeWelcome() {
+        welcome.completed = true
+        welcome.step = WelcomeProgress.lastStep
+        updateSettings { settings in
+            settings.welcomeCompleted = true
+            settings.welcomeInitialized = true
+            settings.welcomeStep = WelcomeProgress.lastStep
+        }
     }
 
     /// 供 `.refreshable` 使用：发起同步并**等到结束**再返回。    ///
