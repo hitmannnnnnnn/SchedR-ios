@@ -13,6 +13,10 @@ DerivedData/
 __pycache__/
 *.py[cod]
 
+# 由 scripts/fetch-python.sh 生成，体积大且可重建
+Frameworks/
+App/Resources/pyhome/lib/
+
 # macOS
 .DS_Store
 

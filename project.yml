@@ -24,6 +24,10 @@ targets:
       - path: App/Resources/python
         type: folder
         buildPhase: resources
+      # 由 scripts/fetch-python.sh 生成：PYTHONHOME 指向这里（lib/python3.12）
+      - path: App/Resources/pyhome
+        type: folder
+        buildPhase: resources
       - path: App/Resources/kaoyan
         type: folder
         buildPhase: resources
@@ -36,8 +40,13 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "2.1.64"
         CURRENT_PROJECT_VERSION: "220"
+        # Swift 通过这层桥看到 PyBridgeC.h，不直接依赖 CPython 头文件
+        SWIFT_OBJC_BRIDGING_HEADER: App/Sources/PyBridge/SchedR-Bridging-Header.h
     dependencies:
       - target: SchedRWidget
+        embed: true
+      # 由 scripts/fetch-python.sh 下载，动态库，需嵌入并签名
+      - framework: Frameworks/Python.xcframework
         embed: true
     scheme:
       testTargets:

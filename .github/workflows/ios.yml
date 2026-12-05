@@ -15,14 +15,25 @@ jobs:
   build:
     name: Build & Test
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain info
         run: |
           xcodebuild -version
+          uname -m
           xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -5
+
+      # CPython 运行时约 30 MB，缓存住避免每次重新下载
+      - name: Cache CPython runtime
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/python-ios-support-3.12-b13.tar.gz
+          key: python-ios-support-3.12-b13
+
+      - name: Prepare CPython runtime
+        run: bash scripts/fetch-python.sh
 
       - name: Install XcodeGen
         run: brew install xcodegen
