@@ -131,4 +131,39 @@ final class ReminderPlannerTests: XCTestCase {
         let names = Set(planned.map(\.courseName))
         XCTAssertEqual(names, ["周一课", "周日课"], "7 天窗口应覆盖到周日")
     }
+
+    /// 排期窗口从 7 天放宽到 21 天（预算仍按 60 条截断）后的关键性质：
+    /// 课少的人能覆盖更久，课多的人也只会被截到最近的那些。
+    func testWideHorizonCoversMoreWeeksWhenFewClasses() {
+        // 只有周一、周二各一节课 → 每周 2 门 × 2 条提醒 = 4 条，
+        // 60 条预算远没用完，21 天窗口应当真的排到第三周
+        let now = date(2026, 9, 21, 6, 0)
+        let courses = [
+            course(name: "周一课", day: 1),
+            course(name: "周二课", day: 2),
+        ]
+        let planned = ReminderPlanner.plan(
+            settings: makeSettings(), courses: courses,
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 21, now: now, calendar: calendar
+        )
+
+        XCTAssertEqual(planned.count, 12, "3 周 × 2 门 × 2 条")
+        let last = planned.last
+        let days = calendar.dateComponents([.day], from: now, to: last?.fireDate ?? now).day ?? 0
+        XCTAssertGreaterThanOrEqual(days, 14, "最后一条应当落在两周之后")
+    }
+
+    func testPlanIsSortedByFireDate() {
+        // 截断是按「最近 60 条」来的，前提是计划本身有序 —— 这条性质不能被改坏
+        let now = date(2026, 9, 21, 6, 0)
+        let courses = (1...5).map { course(name: "课\($0)", day: $0) }
+        let planned = ReminderPlanner.plan(
+            settings: makeSettings(), courses: courses,
+            term: TermSpec(xnm: 2026, term: 1),
+            horizonDays: 14, now: now, calendar: calendar
+        )
+        let dates = planned.map(\.fireDate)
+        XCTAssertEqual(dates, dates.sorted(), "必须按触发时间升序")
+    }
 }

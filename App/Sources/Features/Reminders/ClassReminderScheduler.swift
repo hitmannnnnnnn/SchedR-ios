@@ -4,9 +4,13 @@ import UserNotifications
 /// 把 `ReminderPlanner` 排出来的计划落成系统本地通知。
 ///
 /// iOS 的约束：
-///  · 待发通知上限 64 条，所以只排未来 7 天并截断到 60 条；
+///  · 待发通知上限 64 条，所以留 60 条预算给课表提醒；
 ///  · 没有「到点现算」的能力，App 每次进前台 / 同步成功后都要重排；
 ///  · 全部用非重复的日历触发器，日期是算好的绝对时间。
+///
+/// 计划窗口给到 21 天，再按触发时间截断到 60 条：
+/// 课多的人自然被截到一周左右（和以前一样），课少的人则能覆盖两三周 ——
+/// 反正预算是按条数算的，不是按天数算的，没必要把窗口写死在 7 天。
 enum ClassReminderScheduler {
 
     static let identifierPrefix = "class-reminder|"
@@ -49,9 +53,10 @@ enum ClassReminderScheduler {
 
         let planned = ReminderPlanner.plan(
             settings: settings, courses: courses, term: term,
-            horizonDays: 7, now: now
+            horizonDays: 21, now: now
         )
-        // 留一点余量给其它通知，避免撞上 64 条上限
+        // planner 已按触发时间升序返回，截断保留的是最近的 60 条。
+        // 留 4 条余量给其它通知（如笔记提醒），避免撞上 64 条上限。
         let budget = Array(planned.prefix(60))
 
         var scheduled = 0
