@@ -32,7 +32,10 @@ final class ScheduleCache {
             }
         }
 
-        let latest = load()
+        // ★ 这里必须用 loadUnlocked()，不能调 load()。
+        //   load() 会再拿一次同一把 NSLock —— 而 NSLock 不可重入，
+        //   Kotlin 的 @Synchronized 是可重入的，逐行直译就会死锁（CI 实测卡死）。
+        let latest = loadUnlocked()
         let newerOrSame = TermCalculator.shouldReplaceLatest(
             existing: latest.map { TermSpec(xnm: $0.xnm, term: $0.term) },
             incoming: TermSpec(xnm: schedule.xnm, term: schedule.term)
