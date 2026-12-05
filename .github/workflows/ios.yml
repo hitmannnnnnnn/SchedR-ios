@@ -3,7 +3,14 @@ name: iOS
 on:
   push:
     branches: ["**"]
+    # 纯文档改动不跑 macOS runner：一次 run 按 10 倍计费，别浪费在 README 上
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
 
 concurrency:
