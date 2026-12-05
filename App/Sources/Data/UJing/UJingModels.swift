@@ -183,21 +183,26 @@ enum UJingModels {
 
     /// 账户余额，三个字段单位都是**分**。
     ///
-    /// ⚠️ 结构取自上游注释（`data.{rechargeBalance, giftBalance, channelBalance}`），
-    /// **没有真实样本**，所以解析时对每个字段都做了缺省兜底。
+    /// ★ 真实数据（`ujing_balance.json`）证明了字段之间的关系：
+    ///   `rechargeBalance=1366`、`giftBalance=0`、`channelBalance=1366`，
+    ///   即 **recharge + gift == channel**。
+    ///   `channelBalance` 是「该渠道可见的总额」，不是第三笔钱 ——
+    ///   早先按三者相加会算出 2732 分（27.32 元），正好是真实余额的两倍。
     struct Balance: Equatable {
         /// 充值余额（分）
         var rechargeFen: Int64 = 0
         /// 赠送余额（分）
         var giftFen: Int64 = 0
-        /// 渠道余额（分）
+        /// 渠道余额（分）—— 与 recharge+gift 相等，仅作参考，不参与合计
         var channelFen: Int64 = 0
 
-        var totalFen: Int64 { rechargeFen + giftFen + channelFen }
+        /// 实际可用总额（分）
+        var totalFen: Int64 { rechargeFen + giftFen }
 
         var totalText: String { Self.money(totalFen) }
         var rechargeText: String { Self.money(rechargeFen) }
         var giftText: String { Self.money(giftFen) }
+        var channelText: String { Self.money(channelFen) }
 
         /// 分 → 元。负数按 0 显示，避免出现「-0.50 元」这种吓人的东西
         static func money(_ fen: Int64) -> String {
@@ -213,6 +218,92 @@ enum UJingModels {
         balance.giftFen = int64(data["giftBalance"])
         balance.channelFen = int64(data["channelBalance"])
         return balance
+    }
+
+    // MARK: - 洗衣机订单
+
+    /// 洗衣机 / 烘干机的历史订单。
+    ///
+    /// 字段来自真实响应 `ujing_washer_history.json`（该账号有 10 条已完成订单）。
+    struct WasherOrder: Hashable, Identifiable {
+        var id: Int64
+        /// 「波轮机」「滚筒机」等
+        var deviceTypeName: String
+        var deviceNo: String
+        var storeName: String
+        /// ISO 时间字符串
+        var createAt: String
+        /// 50 完成 / 51 超时 / 53 取消（与饮水订单同一套状态码）
+        var status: String
+        var statusRemark: String
+        var payFlag: Int
+        /// 剩余秒数（进行中的订单才有意义）
+        var remainTime: Int
+
+        var finished: Bool { status == "50" }
+        var statusText: String { statusRemark.isEmpty ? status : statusRemark }
+
+        /// 「示例苑1号楼-5楼 · 2 号机」
+        var deviceText: String {
+            let machine = deviceNo.isEmpty ? "" : "\(deviceNo) 号机"
+            if storeName.isEmpty { return machine }
+            if machine.isEmpty { return storeName }
+            return "\(storeName) · \(machine)"
+        }
+    }
+
+    /// 订单历史的 `data` 是**顶层数组**。
+    static func washerOrders(_ result: UJingAPI.UJingResult) -> [WasherOrder] {
+        guard result.ok, let list = result.array else { return [] }
+        var orders: [WasherOrder] = []
+        orders.reserveCapacity(list.count)
+        for case let item as [String: Any] in list {
+            guard let id = (item["orderId"] as? NSNumber)?.int64Value else { continue }
+            orders.append(
+                WasherOrder(
+                    id: id,
+                    deviceTypeName: (item["deviceTypeName"] as? String) ?? "",
+                    deviceNo: (item["deviceNo"] as? String) ?? "",
+                    storeName: (item["storeName"] as? String) ?? "",
+                    createAt: (item["createAt"] as? String) ?? "",
+                    status: (item["status"] as? String) ?? "",
+                    statusRemark: (item["statusRemark"] as? String) ?? "",
+                    payFlag: int(item["payFlag"]),
+                    remainTime: int(item["remainTime"])
+                )
+            )
+        }
+        return orders
+    }
+
+    // MARK: - 充值档位
+
+    /// 小票充值档位，`price` 与 `giftAmount` 单位都是**分**。
+    struct RechargeItem: Hashable, Identifiable {
+        var id: Int
+        var priceFen: Int64
+        var giftFen: Int64
+
+        var priceText: String { Balance.money(priceFen) }
+        var giftText: String { giftFen > 0 ? "送 \(Balance.money(giftFen))" : "" }
+    }
+
+    /// `data.list[]`。**只读档位，不涉及花钱**；充值本身没有实现。
+    static func rechargeItems(_ result: UJingAPI.UJingResult) -> [RechargeItem] {
+        guard result.ok, let data = result.object,
+              let list = data["list"] as? [Any] else { return [] }
+        var items: [RechargeItem] = []
+        items.reserveCapacity(list.count)
+        for case let item as [String: Any] in list {
+            items.append(
+                RechargeItem(
+                    id: int(item["id"]),
+                    priceFen: int64(item["price"]),
+                    giftFen: int64(item["giftAmount"])
+                )
+            )
+        }
+        return items
     }
 
     // MARK: - 私有

@@ -19,6 +19,7 @@ struct UJingView: View {
     @State private var showerStatus = UJingModels.ShowerStatus()
     @State private var fixCode = UJingModels.WaterFixCode()
     @State private var orders: [UJingModels.WaterOrder] = []
+    @State private var washerOrders: [UJingModels.WasherOrder] = []
     @State private var balance: UJingModels.Balance?
     @State private var loadingData = false
 
@@ -27,6 +28,7 @@ struct UJingView: View {
             if account.loggedIn {
                 accountSection
                 showerSection
+                washerSection
                 waterSection
                 orderSection
                 Section {
@@ -212,8 +214,11 @@ struct UJingView: View {
             }
             LabeledContent("服务主体", value: "\(account.serviceSubjectID)")
             LabeledContent("余额", value: balance?.totalText ?? "—")
+            if let balance, balance.giftFen > 0 {
+                LabeledContent("其中赠送", value: balance.giftText)
+            }
             if balance == nil {
-                Text("余额接口未验证：需要重新登录才能取样本，当前显示为空而不是编一个数。")
+                Text("余额读取失败：显示「—」而不是编一个 0 元。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -278,6 +283,35 @@ struct UJingView: View {
     }
 
     @ViewBuilder
+    private var washerSection: some View {
+        if !washerOrders.isEmpty {
+            Section("最近的洗衣订单") {
+                ForEach(washerOrders.prefix(5)) { order in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(order.deviceTypeName.isEmpty ? "洗衣机" : order.deviceTypeName)
+                                .font(.subheadline)
+                            Text(order.deviceText)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(order.statusText)
+                                .font(.caption2)
+                                .foregroundStyle(order.finished ? Color.secondary : Color.orange)
+                            Text(order.createAt.prefix(10))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private var waterSection: some View {
         Section("饮水") {
             LabeledContent("取水码", value: fixCode.displayCode)
@@ -324,6 +358,7 @@ struct UJingView: View {
             )
             let codeResult = try? await UJingAPI.waterFixCode(token: token, subjectID: subject)
             let ordersResult = try? await UJingAPI.waterOrderList(token: token, limit: 5)
+            let washerResult = try? await UJingAPI.washerHistory(token: token)
             let balanceResult = try? await UJingAPI.balance(token: token, subjectID: subject)
 
             await MainActor.run {
@@ -331,6 +366,7 @@ struct UJingView: View {
                 if let statusResult { showerStatus = UJingModels.showerStatus(statusResult) }
                 if let codeResult { fixCode = UJingModels.waterFixCode(codeResult) }
                 if let ordersResult { orders = UJingModels.waterOrders(ordersResult) }
+                if let washerResult { washerOrders = UJingModels.washerOrders(washerResult) }
                 if let balanceResult, let parsed = UJingModels.balance(balanceResult) {
                     balance = parsed
                     store.updateAccount { account in
@@ -348,6 +384,8 @@ struct UJingView: View {
         showerStatus = UJingModels.ShowerStatus()
         fixCode = UJingModels.WaterFixCode()
         orders = []
+        washerOrders = []
+        balance = nil
         message = nil
     }
 }

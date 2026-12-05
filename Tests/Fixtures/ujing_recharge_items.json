@@ -1,0 +1,40 @@
+{
+ "code": 0,
+ "message": "success",
+ "data": {
+  "list": [
+   {
+    "id": 1,
+    "price": 200,
+    "giftAmount": 0
+   },
+   {
+    "id": 2,
+    "price": 1000,
+    "giftAmount": 0
+   },
+   {
+    "id": 3,
+    "price": 2000,
+    "giftAmount": 0
+   },
+   {
+    "id": 4,
+    "price": 5000,
+    "giftAmount": 0
+   },
+   {
+    "id": 5,
+    "price": 10000,
+    "giftAmount": 0
+   },
+   {
+    "id": 6,
+    "price": 15000,
+    "giftAmount": 0
+   }
+  ],
+  "mobile": "",
+  "isSpecialAlipay": false
+ }
+}

@@ -99,10 +99,24 @@ final class UJingModelsTests: XCTestCase {
         XCTAssertFalse(first.priceText.isEmpty)
     }
 
-    // MARK: - 余额（⚠️ 无真实样本，只测纯计算）
+    // MARK: - 余额（真实样本）
 
-    /// `Balance` 的结构取自上游注释，**没有真实响应**，所以这里不构造假的响应 JSON，
-    /// 只测 分→元 的换算与兜底，这些逻辑与响应形状无关。
+    /// `ujing_balance.json` 是真实响应：
+    /// rechargeBalance=1366、giftBalance=0、channelBalance=1366。
+    /// 关键结论：**recharge + gift == channel**，channel 不是第三笔钱。
+    func testParseBalanceFromRealResponse() throws {
+        let balance = try XCTUnwrap(
+            UJingModels.balance(try result("ujing_balance"))
+        )
+        XCTAssertEqual(balance.rechargeFen, 1366)
+        XCTAssertEqual(balance.giftFen, 0)
+        XCTAssertEqual(balance.channelFen, 1366)
+        XCTAssertEqual(balance.channelFen, balance.rechargeFen + balance.giftFen,
+                       "渠道余额等于充值+赠送，不是独立的一笔")
+        XCTAssertEqual(balance.totalFen, 1366, "合计只算 recharge + gift")
+        XCTAssertEqual(balance.totalText, "13.66 元")
+    }
+
     func testBalanceMoneyFormatting() {
         XCTAssertEqual(UJingModels.Balance.money(0), "0.00 元")
         XCTAssertEqual(UJingModels.Balance.money(1), "0.01 元")
@@ -111,21 +125,54 @@ final class UJingModelsTests: XCTestCase {
                        "负数按 0 显示，避免出现 -5.00 元")
     }
 
-    func testBalanceTotals() {
-        var balance = UJingModels.Balance()
-        balance.rechargeFen = 1000
-        balance.giftFen = 250
-        balance.channelFen = 0
-        XCTAssertEqual(balance.totalFen, 1250)
-        XCTAssertEqual(balance.totalText, "12.50 元")
-        XCTAssertEqual(balance.giftText, "2.50 元")
-    }
-
     func testBalanceParserReturnsNilOnError() throws {
         let failed = try UJingAPI.parseResponse(
             status: 200, body: #"{"code":1002,"message":"请求参数验证失败","data":null}"#
         )
         XCTAssertNil(UJingModels.balance(failed), "参数错了要返回 nil，不能编一个 0 元")
+    }
+
+    // MARK: - 洗衣机订单（真实样本）
+
+    func testParseWasherOrdersFromRealResponse() throws {
+        let orders = UJingModels.washerOrders(try result("ujing_washer_history"))
+
+        XCTAssertFalse(orders.isEmpty, "该账号有历史订单")
+        let first = try XCTUnwrap(orders.first)
+        XCTAssertGreaterThan(first.id, 0)
+        XCTAssertEqual(first.deviceTypeName, "波轮机")
+        XCTAssertEqual(first.storeName, "示例苑1号楼-5楼")
+        XCTAssertEqual(first.status, "50")
+        XCTAssertEqual(first.statusText, "订单完成")
+        XCTAssertTrue(first.finished)
+        XCTAssertTrue(first.deviceText.contains("号机"))
+    }
+
+    func testWasherOrderDeviceTextHandlesMissingParts() {
+        var order = UJingModels.WasherOrder(
+            id: 1, deviceTypeName: "波轮机", deviceNo: "2", storeName: "示例苑",
+            createAt: "", status: "50", statusRemark: "", payFlag: 1, remainTime: 0
+        )
+        XCTAssertEqual(order.deviceText, "示例苑 · 2 号机")
+
+        order.storeName = ""
+        XCTAssertEqual(order.deviceText, "2 号机")
+
+        order.deviceNo = ""
+        XCTAssertEqual(order.deviceText, "", "两者都空时不要拼出「 · 」")
+    }
+
+    // MARK: - 充值档位（真实样本）
+
+    func testParseRechargeItemsFromRealResponse() throws {
+        let items = UJingModels.rechargeItems(try result("ujing_recharge_items"))
+
+        XCTAssertEqual(items.count, 6, "真实响应里有 6 个档位")
+        let first = try XCTUnwrap(items.first)
+        XCTAssertEqual(first.priceFen, 200, "单位是分：200 = 2 元")
+        XCTAssertEqual(first.priceText, "2.00 元")
+        XCTAssertEqual(first.giftText, "", "giftAmount 为 0 时不显示赠送")
+        XCTAssertEqual(items.map(\.priceFen), [200, 1000, 2000, 5000, 10000, 15000])
     }
 
     // MARK: - 失败路径
