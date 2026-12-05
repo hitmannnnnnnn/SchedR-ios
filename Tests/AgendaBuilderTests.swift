@@ -1,0 +1,269 @@
+import XCTest
+@testable import SchedR
+
+/// 日程页（今日时间轴）。默认作息：第 1 节 08:00–08:40，第 2 节 08:45–09:25，
+/// 第 3 节 09:35–10:15，第 4 节 10:25–11:05，第 6 节 14:30–15:10。
+final class AgendaBuilderTests: XCTestCase {
+
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        return calendar
+    }()
+
+    private let periods = defaultPeriodTimes()
+
+    private func at(_ hour: Int, _ minute: Int) -> Date {
+        var components = DateComponents()
+        components.year = 2026
+        components.month = 9
+        components.day = 21  // 周一
+        components.hour = hour
+        components.minute = minute
+        return calendar.date(from: components)!
+    }
+
+    private func course(
+        _ name: String = "高等数学", day: Int = 1, start: Int, end: Int,
+        weeks: [Int] = Array(1...16)
+    ) -> CourseBlock {
+        CourseBlock(
+            name: name, place: "明理楼101", teacher: "李四", campus: "",
+            dayOfWeek: day, startPeriod: start, endPeriod: end,
+            weeks: weeks, weeksText: ""
+        )
+    }
+
+    // MARK: - 时间轴
+
+    func testEmptyInputsProduceNoRows() {
+        XCTAssertTrue(AgendaBuilder.buildRows(
+            courses: [], periodTimes: periods, now: at(9, 0), calendar: calendar
+        ).isEmpty)
+        XCTAssertTrue(AgendaBuilder.buildRows(
+            courses: [course(start: 1, end: 2)], periodTimes: [],
+            now: at(9, 0), calendar: calendar
+        ).isEmpty)
+    }
+
+    func testNowRowIsInsertedBeforeFirstUpcomingCourse() {
+        // 08:30 时：第 1 节进行中（08:00–08:40），第 2 节未开始 → 「现在」线插在第 2 节前
+        let rows = AgendaBuilder.buildRows(
+            courses: [course(start: 1, end: 1), course(name: "英语", start: 2, end: 2)],
+            periodTimes: periods, now: at(8, 30), calendar: calendar
+        )
+
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows[0].courseRow?.state, .ongoing)
+        XCTAssertEqual(rows[1], .now, "「现在」线要插在还没上的第一节课之前")
+        XCTAssertEqual(rows[2].courseRow?.state, .next)
+    }
+
+    func testNowRowBeforeAnyCourse() {
+        let rows = AgendaBuilder.buildRows(
+            courses: [course(start: 3, end: 4)],
+            periodTimes: periods, now: at(7, 0), calendar: calendar
+        )
+        XCTAssertEqual(rows.first, .now)
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows[1].courseRow?.state, .next)
+    }
+
+    func testAfterAllCoursesNoNowRow() {
+        let rows = AgendaBuilder.buildRows(
+            courses: [course(start: 1, end: 2)],
+            periodTimes: periods, now: at(23, 0), calendar: calendar
+        )
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows[0].courseRow?.state, .done)
+        XCTAssertFalse(rows.contains(.now), "课都上完了就不该再画「现在」线在末尾之外")
+    }
+
+    func testStatesAndProgress() {
+        // 09:00 时：第 1 节已结束（08:40），第 2 节进行中（08:45–09:25）
+        let rows = AgendaBuilder.buildRows(
+            courses: [
+                course(name: "第一节", start: 1, end: 1),
+                course(name: "第二节", start: 2, end: 2),
+                course(name: "第三节", start: 3, end: 3),
+            ],
+            periodTimes: periods, now: at(9, 0), calendar: calendar
+        )
+
+        let states = rows.compactMap { $0.courseRow?.state }
+        XCTAssertEqual(states, [.done, .ongoing, .next])
+
+        // 第 2 节 08:45–09:25 共 40 分钟，09:00 时已过 15 分钟 → 0.375
+        let ongoingRow = rows.compactMap { $0.courseRow }.first { $0.state == .ongoing }
+        XCTAssertEqual(ongoingRow?.progress ?? -1, 0.375, accuracy: 0.001)
+    }
+
+    func testProgressIsClamped() {
+        let rows = AgendaBuilder.buildRows(
+            courses: [course(start: 1, end: 1)],
+            periodTimes: periods, now: at(23, 0), calendar: calendar
+        )
+        XCTAssertEqual(rows[0].courseRow?.progress, 1.0, accuracy: 0.0001,
+                       "早已结束的课进度封顶 1")
+    }
+
+    func testTimeTexts() {
+        let rows = AgendaBuilder.buildRows(
+            courses: [course(start: 3, end: 4)],
+            periodTimes: periods, now: at(7, 0), calendar: calendar
+        )
+        let row = rows.compactMap { $0.courseRow }.first
+        XCTAssertEqual(row?.startText, "09:35")
+        XCTAssertEqual(row?.endText, "11:05")
+    }
+
+    func testCoursesAreSortedByStartPeriod() {
+        let rows = AgendaBuilder.buildRows(
+            courses: [
+                course(name: "晚的", start: 6, end: 6),
+                course(name: "早的", start: 1, end: 1),
+            ],
+            periodTimes: periods, now: at(7, 0), calendar: calendar
+        )
+        let names = rows.compactMap { $0.courseRow?.course.name }
+        XCTAssertEqual(names, ["早的", "晚的"])
+    }
+
+    // MARK: - 派生
+
+    func testActivePeriod() {
+        XCTAssertEqual(AgendaBuilder.activePeriod(periodTimes: periods, now: at(8, 10),
+                                                  calendar: calendar), 1)
+        XCTAssertEqual(AgendaBuilder.activePeriod(periodTimes: periods, now: at(9, 0),
+                                                  calendar: calendar), 2)
+        // 08:41 在第 1 节之后、第 2 节之前 → 课间
+        XCTAssertEqual(AgendaBuilder.activePeriod(periodTimes: periods, now: at(8, 41),
+                                                  calendar: calendar), 0)
+        XCTAssertEqual(AgendaBuilder.activePeriod(periodTimes: periods, now: at(3, 0),
+                                                  calendar: calendar), 0)
+    }
+
+    func testTimeRangeText() {
+        let courses = [course(start: 1, end: 2), course(start: 6, end: 6)]
+        XCTAssertEqual(
+            AgendaBuilder.timeRangeText(courses: courses, periodTimes: periods),
+            "08:00 – 15:10"
+        )
+        XCTAssertNil(AgendaBuilder.timeRangeText(courses: [], periodTimes: periods))
+    }
+
+    func testPeriodDots() {
+        let courses = [course(start: 1, end: 2), course(name: "英语", start: 6, end: 6)]
+        let dots = AgendaBuilder.periodDots(courses: courses)
+        XCTAssertEqual(dots.count, 8, "至少 8 个点")
+        XCTAssertEqual(dots[0], "高等数学")
+        XCTAssertEqual(dots[1], "高等数学")
+        XCTAssertNil(dots[2])
+        XCTAssertEqual(dots[5], "英语")
+
+        // 有课到第 10 节时点数跟着变
+        let late = [course(start: 1, end: 10)]
+        XCTAssertEqual(AgendaBuilder.periodDots(courses: late).count, 10)
+
+        // 超过 12 节封顶
+        let extra = [course(start: 1, end: 16)]
+        XCTAssertEqual(AgendaBuilder.periodDots(courses: extra).count, 12)
+    }
+
+    // MARK: - 今日课程（含调课）
+
+    func testTodayCoursesFiltersByDayAndWeek() {
+        let courses = [course(start: 1, end: 2), course(day: 2, start: 1, end: 2)]
+        let today = AgendaBuilder.todayCourses(
+            courses: courses, adjustments: [], hidden: [], week: 3, dayOfWeek: 1
+        )
+        XCTAssertEqual(today.count, 1)
+        XCTAssertEqual(today.first?.dayOfWeek, 1)
+    }
+
+    func testHiddenCourseIsExcluded() {
+        let target = course(start: 1, end: 2)
+        let today = AgendaBuilder.todayCourses(
+            courses: [target], adjustments: [], hidden: [target.stableKey],
+            week: 3, dayOfWeek: 1
+        )
+        XCTAssertTrue(today.isEmpty)
+    }
+
+    /// 上游注释里点名的 bug：先按「今天」过滤再套调课规则，会让
+    /// 「从周三调到今天」的课凭空消失，因为源课程不在传进去的列表里。
+    func testCourseMovedFromAnotherDayAppearsToday() {
+        let wednesday = course(name: "调过来的课", day: 3, start: 1, end: 2)
+        let move = CourseAdjustment(
+            courseKey: wednesday.stableKey, courseName: wednesday.name,
+            week: 3, kind: CourseAdjustment.kindMove,
+            targetDayOfWeek: 1, targetStartPeriod: 6, targetEndPeriod: 6
+        )
+
+        let today = AgendaBuilder.todayCourses(
+            courses: [wednesday], adjustments: [move], hidden: [],
+            week: 3, dayOfWeek: 1
+        )
+        XCTAssertEqual(today.count, 1, "周三的课被调到周一 6 节，应当出现在今天")
+        XCTAssertEqual(today.first?.dayOfWeek, 1)
+        XCTAssertEqual(today.first?.startPeriod, 6)
+    }
+
+    func testSuspendedCourseDisappears() {
+        let target = course(start: 1, end: 2)
+        let suspend = CourseAdjustment(
+            courseKey: target.stableKey, courseName: target.name,
+            week: 3, kind: CourseAdjustment.kindSuspend
+        )
+        let today = AgendaBuilder.todayCourses(
+            courses: [target], adjustments: [suspend], hidden: [],
+            week: 3, dayOfWeek: 1
+        )
+        XCTAssertTrue(today.isEmpty, "停课的这次不该出现在日程里")
+    }
+
+    func testAdjustmentOnlyAppliesToItsWeek() {
+        let wednesday = course(name: "调过来的课", day: 3, start: 1, end: 2)
+        let move = CourseAdjustment(
+            courseKey: wednesday.stableKey, courseName: wednesday.name,
+            week: 4, kind: CourseAdjustment.kindMove,
+            targetDayOfWeek: 1, targetStartPeriod: 6, targetEndPeriod: 6
+        )
+        let today = AgendaBuilder.todayCourses(
+            courses: [wednesday], adjustments: [move], hidden: [],
+            week: 3, dayOfWeek: 1
+        )
+        XCTAssertTrue(today.isEmpty, "第 4 周的调课不该影响第 3 周")
+    }
+
+    // MARK: - 学期内判定
+
+    func testIsInTerm() throws {
+        let termStart = EpochDay.day(from: at(0, 0))  // 2026-09-21 当周周一
+        XCTAssertTrue(AgendaBuilder.isInTerm(
+            termStartEpochDay: termStart, today: at(9, 0), termWeeks: 16, calendar: calendar
+        ))
+
+        // 没设开学日期 → 不在学期内
+        XCTAssertFalse(AgendaBuilder.isInTerm(
+            termStartEpochDay: 0, today: at(9, 0), termWeeks: 16, calendar: calendar
+        ))
+
+        // 开学前一天
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: at(9, 0))!
+        XCTAssertFalse(AgendaBuilder.isInTerm(
+            termStartEpochDay: termStart, today: yesterday, termWeeks: 16, calendar: calendar
+        ))
+
+        // 超出学期周数
+        let farFuture = calendar.date(byAdding: .day, value: 16 * 7, to: at(9, 0))!
+        XCTAssertFalse(AgendaBuilder.isInTerm(
+            termStartEpochDay: termStart, today: farFuture, termWeeks: 16, calendar: calendar
+        ))
+    }
+
+    func testClockFormatting() {
+        XCTAssertEqual(AgendaBuilder.clock(8 * 60), "08:00")
+        XCTAssertEqual(AgendaBuilder.clock(14 * 60 + 5), "14:05")
+    }
+}
