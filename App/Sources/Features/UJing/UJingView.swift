@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// U净：登录 + 账号信息 + 只读查询。
+/// U净：登录 + 已用真实账号验证过的只读数据。
 ///
-/// ⚠️ 这一块**未在真机验证**：登录需要短信验证码，我无法代收短信。
-/// 界面里明确标出这一点，下单/激活这类花钱操作故意没有做。
+/// 验证范围（2026-12-05 实测）：发送验证码、登录、洗浴门店、洗浴状态、
+/// 饮水取水码、饮水订单列表。**下单/激活/取消没有做**——会花钱，且无法验证结果。
 struct UJingView: View {
     @State private var store = UJingStore()
     @State private var account = UJingAccount()
@@ -15,25 +15,31 @@ struct UJingView: View {
     @State private var isError = false
     @State private var countdown = 0
 
+    @State private var stores: UJingModels.ShowerStoresPage = .empty
+    @State private var showerStatus = UJingModels.ShowerStatus()
+    @State private var fixCode = UJingModels.WaterFixCode()
+    @State private var orders: [UJingModels.WaterOrder] = []
+    @State private var loadingData = false
+
     var body: some View {
         List {
-            Section {
-                Label(
-                    "未在真机验证：登录需要短信验证码，当前只实现了登录与只读查询",
-                    systemImage: "exclamationmark.triangle"
-                )
-                .font(.footnote)
-                .foregroundStyle(.orange)
-            }
-
             if account.loggedIn {
                 accountSection
-                readOnlySection
+                showerSection
+                waterSection
+                orderSection
                 Section {
+                    Button {
+                        reloadAll()
+                    } label: {
+                        Label("刷新数据", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(loadingData)
+
                     Button(role: .destructive) {
                         store.logout()
                         account = store.account()
-                        message = nil
+                        clearData()
                     } label: {
                         Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
                     }
@@ -54,12 +60,19 @@ struct UJingView: View {
                     .foregroundStyle(isError ? Color.red : Color.secondary)
                 }
             }
+
+            Section {
+                Text("只读数据已用真实账号验证；下单、激活用水码等会花钱的操作没有实现。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             account = store.account()
             if mobile.isEmpty { mobile = account.mobile }
+            if account.loggedIn { reloadAll() }
         }
     }
 
@@ -84,7 +97,7 @@ struct UJingView: View {
         } header: {
             Text("登录")
         } footer: {
-            Text("验证码会发到你填的这个手机号。注意：我没有真机可验证，登录成功与否取决于服务端是否仍接受这套参数。")
+            Text("验证码发到上面填的手机号。发送与登录接口已用真实账号验证通过。")
         }
 
         Section {
@@ -168,7 +181,7 @@ struct UJingView: View {
                     account.mobile = number
                     account.nick = (payload["nickName"] as? String) ?? ""
                     account.college = (payload["college"] as? String) ?? ""
-                    account.userID = Int64((payload["userId"] as? NSNumber)?.int64Value ?? 0)
+                    account.userID = (payload["userId"] as? NSNumber)?.int64Value ?? 0
                     account.serviceSubjectID =
                         (payload["serviceSubjectId"] as? NSNumber)?.intValue
                         ?? UJingAPI.defaultSubjectID
@@ -178,6 +191,7 @@ struct UJingView: View {
                 captcha = ""
                 isError = false
                 message = "登录成功"
+                reloadAll()
             } catch {
                 working = false
                 isError = true
@@ -186,7 +200,7 @@ struct UJingView: View {
         }
     }
 
-    // MARK: - 已登录
+    // MARK: - 已登录的数据
 
     private var accountSection: some View {
         Section("账号") {
@@ -195,21 +209,130 @@ struct UJingView: View {
             if !account.college.isEmpty {
                 LabeledContent("学院", value: account.college)
             }
-            LabeledContent("余额", value: account.balanceText)
-            if account.balanceFen < 0 {
-                Text("余额接口未实现：上游要带 serviceSubjectId，且属于消费类操作，暂不拉取。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            LabeledContent("服务主体", value: "\(account.serviceSubjectID)")
+            if loadingData {
+                HStack {
+                    ProgressView()
+                    Text("读取中…").font(.footnote)
+                }
             }
         }
     }
 
-    private var readOnlySection: some View {
-        Section("只读查询") {
-            LabeledContent("服务主体", value: "\(account.serviceSubjectID)")
-            Text("饮水取水码、洗浴门店状态等接口已移植，但需要真实账号才能验证返回结构；当前版本先不展示，避免显示「看起来对」的假数据。")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+    @ViewBuilder
+    private var showerSection: some View {
+        if !stores.stores.isEmpty {
+            Section("洗浴门店（\(stores.stores.count)）") {
+                ForEach(stores.stores.prefix(6)) { shower in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text(shower.name).font(.subheadline)
+                                if shower.id == stores.latestStoreID {
+                                    Text("最近")
+                                        .font(.system(size: 9))
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .background(.quaternary, in: Capsule())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            if !shower.openText.isEmpty {
+                                Text(shower.openText)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Text("空闲 \(shower.free)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(shower.free > 0 ? Color.green : Color.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
         }
+
+        Section("洗浴状态") {
+            LabeledContent(
+                "当前",
+                value: showerStatus.active
+                    ? "使用中 · 剩余 \(showerStatus.ttlText)"
+                    : "未激活"
+            )
+            if !showerStatus.storeName.isEmpty {
+                LabeledContent("位置", value: showerStatus.storeName)
+            }
+            LabeledContent(
+                "可选时长",
+                value: "\(showerStatus.codeMinHours)-\(showerStatus.codeMaxHours) 小时（默认 \(showerStatus.codeDefaultHours)）"
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var waterSection: some View {
+        Section("饮水") {
+            LabeledContent("取水码", value: fixCode.displayCode)
+            LabeledContent("状态", value: fixCode.enabled ? "启用" : "已停用")
+        }
+    }
+
+    @ViewBuilder
+    private var orderSection: some View {
+        if !orders.isEmpty {
+            Section("最近的饮水订单") {
+                ForEach(orders) { order in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(order.storeName).font(.subheadline)
+                            Text("\(order.createAt) · \(order.payModeName)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(order.priceText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
+    // MARK: - 数据加载
+
+    private func reloadAll() {
+        guard !loadingData, account.loggedIn else { return }
+        loadingData = true
+        let token = account.token
+        let subject = account.serviceSubjectID
+
+        Task {
+            // 顺序取四个只读接口：都是毫秒级，换并发不值得多担一份并发错误的类型麻烦
+            let storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
+            let statusResult = try? await UJingAPI.showerUserStatus(
+                token: token, subjectID: subject
+            )
+            let codeResult = try? await UJingAPI.waterFixCode(token: token, subjectID: subject)
+            let ordersResult = try? await UJingAPI.waterOrderList(token: token, limit: 5)
+
+            await MainActor.run {
+                if let storesResult { stores = UJingModels.showerStores(storesResult) }
+                if let statusResult { showerStatus = UJingModels.showerStatus(statusResult) }
+                if let codeResult { fixCode = UJingModels.waterFixCode(codeResult) }
+                if let ordersResult { orders = UJingModels.waterOrders(ordersResult) }
+                loadingData = false
+            }
+        }
+    }
+
+    private func clearData() {
+        stores = .empty
+        showerStatus = UJingModels.ShowerStatus()
+        fixCode = UJingModels.WaterFixCode()
+        orders = []
+        message = nil
     }
 }
