@@ -55,7 +55,8 @@ final class BackupManager {
             case .nothingToBackUp: return "没有可备份的数据"
             case .manifestMissing: return "这不是本 App 的备份（缺 manifest）"
             case .schemaTooNew(let version):
-                return "备份来自更新的版本（schema \(version)），当前只支持到 \(Self.schemaVersion)"
+                // 注意：这里的 Self 指 BackupError 自身，取外层常量必须写全名
+                return "备份来自更新的版本（schema \(version)），当前只支持到 \(BackupManager.schemaVersion)"
             case .unsafePath(let path): return "备份里含有不安全的路径：\(path)"
             case .io(let text): return text
             }
@@ -181,7 +182,7 @@ final class BackupManager {
         }
 
         // 安全网：先把现在的内容备份一份
-        try? create(auto: true, includeAccounts: true, now: now)
+        _ = try? create(auto: true, includeAccounts: true, now: now)
 
         for entry in entries where entry.path != "manifest.json" {
             let target = try safeURL(for: entry.path)
