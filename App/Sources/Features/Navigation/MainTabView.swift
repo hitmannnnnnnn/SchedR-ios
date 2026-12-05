@@ -52,8 +52,12 @@ struct DiscoverView: View {
                 }
 
                 Section("学习") {
-                    DiscoverRow(icon: "books.vertical", title: "考研院校库",
-                                subtitle: "院校、专业、招生计划", ready: false)
+                    NavigationLink {
+                        KaoyanView()
+                    } label: {
+                        DiscoverRow(icon: "books.vertical", title: "考研院校库",
+                                    subtitle: "院校、专业、招生计划", ready: true)
+                    }
                 }
             }
             .navigationTitle("发现")

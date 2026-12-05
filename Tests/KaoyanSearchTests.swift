@@ -1,0 +1,124 @@
+import XCTest
+@testable import SchedR
+
+/// 择校查询：关键词命中与排序规则。
+final class KaoyanSearchTests: XCTestCase {
+
+    private func school(
+        _ name: String, region: String = "北京",
+        doubleFirst: Bool = false, selfMarking: Bool = false, graduate: Bool = false
+    ) -> KaoyanSchool {
+        KaoyanSchool(
+            name: name, region: region, department: "教育部",
+            doubleFirstClass: doubleFirst, selfMarking: selfMarking,
+            hasGraduateSchool: graduate
+        )
+    }
+
+    private func offering(
+        school: String, college: String = "计算机学院", code: String = "081200",
+        major: String = "计算机科学与技术", enrollment: String = "50",
+        region: String = "北京"
+    ) -> KaoyanOffering {
+        KaoyanOffering(
+            school: school, college: college, majorCode: code, majorName: major,
+            degreeType: "学术学位", region: region, enrollment: enrollment, planned: ""
+        )
+    }
+
+    private func catalog() -> KaoyanCatalog {
+        KaoyanCatalog(
+            schools: [
+                school("清华大学", doubleFirst: true, selfMarking: true, graduate: true),
+                school("北京科技大学", graduate: true),
+                school("天津工业大学", region: "天津"),
+            ],
+            offerings: [
+                offering(school: "清华大学", enrollment: "20"),
+                offering(school: "北京科技大学", enrollment: "80"),
+                offering(school: "天津工业大学", code: "085400", major: "电子信息",
+                         enrollment: "120", region: "天津"),
+            ]
+        )
+    }
+
+    // MARK: - 关键词
+
+    func testSearchBySchoolName() {
+        let results = catalog().search("清华")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.school, "清华大学")
+    }
+
+    func testSearchByMajorCode() {
+        let results = catalog().search("0854")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.majorName, "电子信息")
+    }
+
+    func testSearchByRegion() {
+        let results = catalog().search("天津")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.school, "天津工业大学")
+    }
+
+    func testEmptyKeywordReturnsAll() {
+        XCTAssertEqual(catalog().search("").count, 3)
+        XCTAssertEqual(catalog().search("   ").count, 3, "空白关键词等同于不筛选")
+    }
+
+    func testOnlyDoubleFirstFilter() {
+        let results = catalog().search("", onlyDoubleFirst: true)
+        XCTAssertEqual(results.map(\.school), ["清华大学"])
+    }
+
+    // MARK: - 排序
+
+    func testSortPutsSelfMarkingFirstThenEnrollment() {
+        let results = catalog().search("")
+        // 自划线院校优先，其余按招生人数从多到少
+        XCTAssertEqual(results.map(\.school), ["清华大学", "天津工业大学", "北京科技大学"])
+    }
+
+    // MARK: - 院校维度
+
+    func testSearchSchools() {
+        XCTAssertEqual(catalog().searchSchools("北京").map(\.name).first, "北京科技大学")
+        XCTAssertEqual(catalog().searchSchools("").count, 3)
+        XCTAssertEqual(catalog().searchSchools("", onlyDoubleFirst: true).map(\.name), ["清华大学"])
+    }
+
+    func testSchoolInfoLookup() {
+        XCTAssertEqual(catalog().schoolInfo("清华大学")?.selfMarking, true)
+        XCTAssertNil(catalog().schoolInfo("不存在的学校"))
+    }
+
+    // MARK: - 解析
+
+    func testParseSchoolsFromCompressedKeys() {
+        let json = """
+        [{"n":"北京大学","r":"北京","d":"教育部","f":1,"z":1,"g":1},
+         {"n":"","r":"北京"},
+         {"n":"某学院","r":"天津","d":"天津市","f":0,"z":0,"g":1}]
+        """
+        let schools = KaoyanRepository.parseSchools(Data(json.utf8))
+        XCTAssertEqual(schools.count, 2, "空校名应被丢弃")
+        XCTAssertEqual(schools[0].name, "北京大学")
+        XCTAssertTrue(schools[0].doubleFirstClass)
+        XCTAssertTrue(schools[0].selfMarking)
+        XCTAssertFalse(schools[1].doubleFirstClass)
+        XCTAssertTrue(schools[1].hasGraduateSchool)
+    }
+
+    func testParseOfferings() {
+        let json = """
+        [{"s":"北京大学","c":"信息科学技术学院","mc":"081200","m":"计算机科学与技术",
+          "d":"学术学位","r":"北京","e":56,"p":"专业：56(不含推免)"},
+         {"s":""}]
+        """
+        let offerings = KaoyanRepository.parseOfferings(Data(json.utf8))
+        XCTAssertEqual(offerings.count, 1)
+        XCTAssertEqual(offerings[0].enrollment, "56", "数字字段也应转成字符串")
+        XCTAssertEqual(offerings[0].enrollmentCount, 56)
+    }
+}
