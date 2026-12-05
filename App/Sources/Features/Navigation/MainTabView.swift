@@ -39,6 +39,12 @@ struct DiscoverView: View {
                         DiscoverRow(icon: "calendar.badge.clock", title: "考试安排",
                                     subtitle: "考场、座位、倒计时", ready: true)
                     }
+                    NavigationLink {
+                        StatsView()
+                    } label: {
+                        DiscoverRow(icon: "chart.pie", title: "学业统计",
+                                    subtitle: "类型构成、学分、含金量", ready: true)
+                    }
                     DiscoverRow(icon: "graduationcap", title: "学习通",
                                 subtitle: "通知中心、作业提交", ready: false)                }
 

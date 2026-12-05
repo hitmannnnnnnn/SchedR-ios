@@ -82,6 +82,12 @@ final class AppModel {
 
     var currentCourses: [CourseBlock] { courses(forWeek: week) }
 
+    /// 全学期课程（教务 + 手动添加），不做周过滤。统计、画像这类功能用它。
+    var allCourses: [CourseBlock] {
+        guard let schedule else { return [] }
+        return mergedCourses(schedule, settings)
+    }
+
     /// 网格需要多少行：至少 8，最多到实际最大节次
     var periodRows: Int {
         let maxPeriod = currentCourses.map(\.endPeriod).max() ?? 0
