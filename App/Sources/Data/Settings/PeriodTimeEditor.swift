@@ -105,8 +105,4 @@ enum PeriodTimeEditor {
         return periods
     }
 
-    /// 对比两组作息是否一致（保存按钮据此决定是否可点）。
-    static func isUnchanged(_ entries: [Entry], comparedTo periods: [PeriodTime]) -> Bool {
-        entries == self.entries(from: periods)
-    }
 }

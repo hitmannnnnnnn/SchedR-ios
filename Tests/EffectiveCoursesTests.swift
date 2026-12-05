@@ -143,27 +143,4 @@ final class EffectiveCoursesTests: XCTestCase {
         XCTAssertEqual(visible.count, 2, "周次未知时应全部显示，而不是全空")
     }
 
-    func testIsCancelledDetectsSuspendAndMove() {
-        let target = course()
-        save([target])
-        store.upsert(
-            CourseAdjustment(
-                courseKey: target.stableKey, courseName: target.name,
-                week: 3, kind: CourseAdjustment.kindSuspend
-            )
-        )
-        let settings = AppSettings()
-
-        XCTAssertTrue(
-            EffectiveCourses.isCancelled(
-                settings, course: target, week: 3, adjustments: store
-            ),
-            "已被本周停课的课，闹钟响之前必须能被拦下"
-        )
-        XCTAssertFalse(
-            EffectiveCourses.isCancelled(
-                settings, course: target, week: 4, adjustments: store
-            )
-        )
-    }
 }

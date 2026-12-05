@@ -183,26 +183,14 @@ final class FriendTests: XCTestCase {
         XCTAssertEqual(decoded, friend)
     }
 
+
     func testFriendDecodesWithMissingOptionalFields() throws {
         let json = #"{"id":"f1"}"#
         let friend = try JSONDecoder().decode(Friend.self, from: Data(json.utf8))
         XCTAssertEqual(friend.id, "f1")
         XCTAssertEqual(friend.term, 1, "缺字段时按上游默认值")
         XCTAssertFalse(friend.hasSchedule)
-        XCTAssertEqual(friend.toSchedule().courses.count, 0)
+        XCTAssertTrue(friend.courses.isEmpty)
     }
 
-    func testToScheduleMapsFields() {
-        var friend = Friend(id: "f1")
-        friend.xnm = 2026
-        friend.term = 2
-        friend.cachedAt = 1_700_000_000_000
-        friend.student = StudentInfo(name: "李四")
-
-        let schedule = friend.toSchedule()
-        XCTAssertEqual(schedule.xnm, 2026)
-        XCTAssertEqual(schedule.term, 2)
-        XCTAssertEqual(schedule.fetchedAt, 1_700_000_000_000)
-        XCTAssertEqual(schedule.student.name, "李四")
-    }
 }

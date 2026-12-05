@@ -123,22 +123,4 @@ enum EffectiveCourses {
         return visibleCourses(settings, courses: merged, week: week, adjustments: store)
     }
 
-    /// 某一节具体的课是否已被本周停课 / 调走。
-    ///
-    /// 用于「已经排出去的闹钟」在响之前二次校验：
-    /// 用户可能在上课前一分钟把课停了，那时通知已经排好，必须能拦住。
-    static func isCancelled(
-        _ settings: AppSettings,
-        course: CourseBlock,
-        week: Int? = nil,
-        adjustments store: CourseAdjustmentStore = CourseAdjustmentStore()
-    ) -> Bool {
-        let w = week ?? currentWeek(settings)
-        if w <= 0 { return false }
-        let adjustments = store.load()
-        if adjustments.isEmpty { return false }
-        return adjustments.contains {
-            $0.week == w && $0.courseKey == course.stableKey && ($0.isSuspend || $0.isMove)
-        }
-    }
 }

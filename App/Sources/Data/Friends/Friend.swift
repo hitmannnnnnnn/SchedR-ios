@@ -28,12 +28,6 @@ struct Friend: Codable, Equatable, Identifiable {
 
     var hasSchedule: Bool { !courses.isEmpty }
 
-    func toSchedule() -> CachedSchedule {
-        CachedSchedule(
-            xnm: xnm, term: term, fetchedAt: cachedAt,
-            student: student, courses: courses
-        )
-    }
 
     init(
         id: String, code: String = "", nickname: String = "", baseUrl: String = "",

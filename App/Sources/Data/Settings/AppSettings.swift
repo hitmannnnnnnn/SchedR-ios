@@ -204,18 +204,6 @@ struct AppSettings: Codable, Equatable {
     var pollStartMinute: Int { parseMinuteOfDay(pollWindowStart, fallback: 6 * 60) }
     var pollEndMinute: Int { parseMinuteOfDay(pollWindowEnd, fallback: 24 * 60) }
 
-    /// 现在是否应该轮询。
-    ///  · 总开关关着 → 一律不轮询（时段设置不能覆盖手动关闭）
-    ///  · 起止相同 → 视为全天
-    ///  · start > end 时按跨午夜区间处理
-    func shouldPollAt(nowMinuteOfDay: Int) -> Bool {
-        guard urpHeartbeatServiceEnabled else { return false }
-        let s = pollStartMinute
-        let e = pollEndMinute
-        if s == e { return true }
-        if s < e { return nowMinuteOfDay >= s && nowMinuteOfDay < e }
-        return nowMinuteOfDay >= s || nowMinuteOfDay < e
-    }
 
     var pollWindowText: String { "\(pollWindowStart) – \(pollWindowEnd)" }
 

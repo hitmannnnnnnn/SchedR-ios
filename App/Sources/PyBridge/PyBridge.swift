@@ -75,7 +75,12 @@ final class PyBridge {
         return String(cString: raw)
     }
 
+
     /// 自检：尝试 import 一批 stdlib 模块。
+    ///
+    /// 表面上没有调用方，实际由 `PythonBridgeTests.testStandardLibraryIsImportable`
+    /// 使用 —— 这是「Python 运行时是否正常」的第一个报警器，
+    /// 不能因为源码里搜不到就删掉。
     func selftest() throws {
         try start()
         guard schedr_py_selftest() == 0 else {

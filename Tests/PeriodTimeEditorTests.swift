@@ -99,15 +99,6 @@ final class PeriodTimeEditorTests: XCTestCase {
 
     // MARK: - 往返
 
-    func testEntriesRoundTrip() throws {
-        let original = defaultPeriodTimes()
-        let entries = PeriodTimeEditor.entries(from: original)
-        let rebuilt = try PeriodTimeEditor.build(entries)
-
-        XCTAssertEqual(rebuilt.count, original.count)
-        XCTAssertEqual(rebuilt, original, "默认作息表应能无损往返")
-        XCTAssertTrue(PeriodTimeEditor.isUnchanged(entries, comparedTo: original))
-    }
 
     func testEntriesSortedByPeriod() {
         let shuffled = [
@@ -117,4 +108,13 @@ final class PeriodTimeEditorTests: XCTestCase {
         let entries = PeriodTimeEditor.entries(from: shuffled)
         XCTAssertEqual(entries.first?.start, "08:00", "应按节次排序")
     }
+    func testEntriesRoundTrip() throws {
+        let original = defaultPeriodTimes()
+        let entries = PeriodTimeEditor.entries(from: original)
+        let rebuilt = try PeriodTimeEditor.build(entries)
+
+        XCTAssertEqual(rebuilt.count, original.count)
+        XCTAssertEqual(rebuilt, original, "默认作息表应能无损往返")
+    }
+
 }

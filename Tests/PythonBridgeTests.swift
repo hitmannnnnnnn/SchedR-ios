@@ -16,9 +16,6 @@ final class PythonBridgeTests: XCTestCase {
         )
     }
 
-    func testStandardLibraryIsImportable() throws {
-        try PyBridge.shared.selftest()
-    }
 
     func testCallingAppModule() throws {
         let backend = try PyBridge.shared.call("schedule_bridge", "backend_of", ["s:"])
@@ -32,4 +29,9 @@ final class PythonBridgeTests: XCTestCase {
         )
         XCTAssertEqual(text, "\"{}\"")
     }
+    func testStandardLibraryIsImportable() throws {
+        // Python 运行时冒烟测试：stdlib 都 import 不了，后面全都白搭
+        try PyBridge.shared.selftest()
+    }
+
 }
