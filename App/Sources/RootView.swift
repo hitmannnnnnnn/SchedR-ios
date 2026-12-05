@@ -16,6 +16,7 @@ struct RootView: View {
             }
         }
         .environment(model)
+        .preferredColorScheme(AppTheme.resolve(model.settings.themeMode).colorScheme)
         .sheet(isPresented: $model.isCaptchaPresented) {
             CaptchaSheet()
                 .environment(model)

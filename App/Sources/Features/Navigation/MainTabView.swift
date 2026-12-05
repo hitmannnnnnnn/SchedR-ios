@@ -214,6 +214,30 @@ struct ProfileView: View {
                     .disabled(!model.settings.classReminderEnabled)
                 }
 
+                Section("外观") {
+                    Picker(
+                        "主题",
+                        selection: Binding(
+                            get: { AppTheme.resolve(model.settings.themeMode) },
+                            set: { theme in
+                                model.updateSettings { $0.themeMode = theme.rawValue }
+                            }
+                        )
+                    ) {
+                        ForEach(AppTheme.allCases) { theme in
+                            Text(theme.label).tag(theme)
+                        }
+                    }
+                }
+
+                Section("数据") {
+                    NavigationLink {
+                        BackupView()
+                    } label: {
+                        Label("备份与恢复", systemImage: "externaldrive")
+                    }
+                }
+
                 Section {
                     Button(role: .destructive) {
                         model.signOut()
