@@ -74,16 +74,27 @@ final class KaoyanSearchTests: XCTestCase {
 
     // MARK: - 排序
 
-    func testSortPutsSelfMarkingFirstThenEnrollment() {
+    func testSortChainMatchesUpstream() {
         let results = catalog().search("")
-        // 自划线院校优先，其余按招生人数从多到少
-        XCTAssertEqual(results.map(\.school), ["清华大学", "天津工业大学", "北京科技大学"])
+        // 排序链条（与 Kotlin 一致）：
+        //   自划线 ↓ > 双一流 ↓ > 有研究生院 ↓ > 招生人数 ↓ > 校名 ↑
+        // 清华：自划线 → 第一
+        // 北科大：有研究生院、招生 80 → 第二
+        // 天工大：无研究生院、招生 120 → 第三（招生多但研究生院优先级更高）
+        XCTAssertEqual(results.map(\.school), ["清华大学", "北京科技大学", "天津工业大学"])
     }
 
     // MARK: - 院校维度
 
     func testSearchSchools() {
-        XCTAssertEqual(catalog().searchSchools("北京").map(\.name).first, "北京科技大学")
+        // 只命中一个
+        XCTAssertEqual(catalog().searchSchools("科技").map(\.name), ["北京科技大学"])
+
+        // 校名或地区命中，仍按自划线优先排序
+        let beijing = catalog().searchSchools("北京")
+        XCTAssertEqual(beijing.count, 2)
+        XCTAssertEqual(beijing.first?.name, "清华大学", "清华地区是北京，且自划线优先")
+
         XCTAssertEqual(catalog().searchSchools("").count, 3)
         XCTAssertEqual(catalog().searchSchools("", onlyDoubleFirst: true).map(\.name), ["清华大学"])
     }
