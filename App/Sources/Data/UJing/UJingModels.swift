@@ -278,34 +278,6 @@ enum UJingModels {
 
     // MARK: - 充值档位
 
-    /// 小票充值档位，`price` 与 `giftAmount` 单位都是**分**。
-    struct RechargeItem: Hashable, Identifiable {
-        var id: Int
-        var priceFen: Int64
-        var giftFen: Int64
-
-        var priceText: String { Balance.money(priceFen) }
-        var giftText: String { giftFen > 0 ? "送 \(Balance.money(giftFen))" : "" }
-    }
-
-    /// `data.list[]`。**只读档位，不涉及花钱**；充值本身没有实现。
-    static func rechargeItems(_ result: UJingAPI.UJingResult) -> [RechargeItem] {
-        guard result.ok, let data = result.object,
-              let list = data["list"] as? [Any] else { return [] }
-        var items: [RechargeItem] = []
-        items.reserveCapacity(list.count)
-        for case let item as [String: Any] in list {
-            items.append(
-                RechargeItem(
-                    id: int(item["id"]),
-                    priceFen: int64(item["price"]),
-                    giftFen: int64(item["giftAmount"])
-                )
-            )
-        }
-        return items
-    }
-
     // MARK: - 私有
 
     private static func int64(_ any: Any?) -> Int64 {

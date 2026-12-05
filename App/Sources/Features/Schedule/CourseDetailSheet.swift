@@ -11,6 +11,18 @@ struct CourseDetailSheet: View {
         CourseVisibility.isHidden(model.settings.hiddenCourses, course: course)
     }
 
+    /// 「3 条作业 · 2 条笔记」；没有记录时显示「暂无」
+    private var notesSummary: String {
+        let notes = CourseNotesStore().notes(forCourse: course.name)
+        guard !notes.isEmpty else { return "暂无" }
+        let counts = CourseNotesStore.counts(notes)
+        let parts = NoteKind.allCases.compactMap { kind -> String? in
+            guard let count = counts[kind], count > 0 else { return nil }
+            return "\(count) 条\(kind.label)"
+        }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -36,7 +48,7 @@ struct CourseDetailSheet: View {
                     NavigationLink {
                         CourseNotesView(courseName: course.name)
                     } label: {
-                        Label("笔记 / 作业 / 考点", systemImage: "text.book.closed")
+                        LabeledContent("笔记 / 作业 / 考点", value: notesSummary)
                     }
                 }
 

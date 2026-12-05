@@ -217,12 +217,6 @@ struct AppSettings: Codable, Equatable {
         return nowMinuteOfDay >= s || nowMinuteOfDay < e
     }
 
-    func shouldPollNow(calendar: Calendar = .current) -> Bool {
-        let comps = calendar.dateComponents([.hour, .minute], from: Date())
-        let minute = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-        return shouldPollAt(nowMinuteOfDay: minute)
-    }
-
     var pollWindowText: String { "\(pollWindowStart) – \(pollWindowEnd)" }
 
     // MARK: - 作息表

@@ -185,19 +185,6 @@ enum UJingAPI {
         )
     }
 
-    static func checkLogin(token: String) async throws -> UJingResult {
-        try await call(method: "GET", path: "captchaHasLogin", appCode: codeLogin, token: token)
-    }
-
-    /// 用户信息
-    ///
-    /// ⚠️ **已失效**：2026-12-05 用真实 token 实测，`users/` 返回 HTTP 404
-    /// （`404 page not found`）。上游移植过来的这条路径在服务端已经不存在。
-    /// 用户信息改为从 `login` 的 `data` 里取（nickName / college / serviceSubjectId / userId）。
-    static func userInfo(token: String) async throws -> UJingResult {
-        try await call(method: "GET", path: "users/", appCode: codeLogin, token: token)
-    }
-
     // MARK: - 饮水（只读）
 
     /// 取水码查询（只读，不改状态）
@@ -225,14 +212,6 @@ enum UJingAPI {
         try await call(
             method: "GET",
             path: "shower/serviceSubject/store?serviceSubjectId=\(subjectID)",
-            appCode: codeShower, token: token
-        )
-    }
-
-    /// 浴位实时状态：free / busy / fault
-    static func showerRealtime(token: String, storeID: String) async throws -> UJingResult {
-        try await call(
-            method: "GET", path: "shower/store/realtime?storeId=\(storeID)",
             appCode: codeShower, token: token
         )
     }
@@ -274,13 +253,4 @@ enum UJingAPI {
         try await call(method: "GET", path: "orders/history", appCode: codeWasher, token: token)
     }
 
-    /// 小票充值档位：`data.list[].{id, price(分), giftAmount(分)}`
-    ///
-    /// ⚠️ 未验证。充值属于消费操作，只读档位列表本身不花钱，但结构同样没有样本。
-    static func rechargeItems(token: String) async throws -> UJingResult {
-        try await call(
-            method: "GET", path: "app/bill/recharge/itemV2",
-            appCode: codeWasher, token: token
-        )
-    }
 }

@@ -224,6 +224,10 @@ final class AppModel {
         if dump.contains("NEED_CAPTCHA") {
             return "会话里没有有效验证码：先点「立即重新同步」完成一次登录，再回来导出。"
         }
+        // 不是 JSON 就直说，别让用户把一段错误页当课表发出去
+        if !Diagnostics.looksLikeJSON(dump) {
+            return "返回的不是 JSON（可能是登录页或错误页）：\n" + Diagnostics.trim(dump)
+        }
         return Diagnostics.trim(dump)
     }
 

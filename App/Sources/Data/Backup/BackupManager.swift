@@ -272,12 +272,6 @@ final class BackupManager {
         return (try? FileManager.default.removeItem(at: url)) != nil
     }
 
-    func prune(keep: Int = keepCount) {
-        lock.lock()
-        defer { lock.unlock() }
-        pruneUnlocked(keep: keep)
-    }
-
     private func pruneUnlocked(keep: Int) {
         let entries = listUnlocked()
         guard entries.count > keep else { return }

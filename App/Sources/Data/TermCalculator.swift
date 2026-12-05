@@ -65,13 +65,6 @@ enum TermCalculator {
         return days / 7 + 1
     }
 
-    static func weekStart(
-        termStart: Date, week: Int, calendar: Calendar = .current
-    ) -> Date {
-        let days = max(week - 1, 0) * 7
-        return calendar.date(byAdding: .day, value: days, to: termStart) ?? termStart
-    }
-
     static func shouldReplaceLatest(existing: TermSpec?, incoming: TermSpec) -> Bool {
         guard let existing else { return true }
         return incoming.rank >= existing.rank
@@ -80,16 +73,6 @@ enum TermCalculator {
     static func automaticTarget(cal: TermSpec, cached: TermSpec?) -> TermSpec {
         if let cached, cached.rank > cal.rank { return cached }
         return cal
-    }
-
-    /// 学年学期下拉可选项：以中心学期为准，前后各推一年。
-    static func selectableTerms(center: TermSpec) -> [TermSpec] {
-        var out: [TermSpec] = []
-        for xnm in (center.xnm - 1)...(center.xnm + 1) {
-            out.append(TermSpec(xnm: xnm, term: 1))
-            out.append(TermSpec(xnm: xnm, term: 2))
-        }
-        return out
     }
 
     /// Calendar 的 weekday：1 = 周日，2 = 周一 …… 7 = 周六。

@@ -73,7 +73,7 @@ struct AgendaView: View {
     // MARK: - 顶部
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(WeekdayIndex.shortName(todayWeekday) + " · 今天")
                 .font(.title2.weight(.semibold))
             HStack(spacing: 8) {
@@ -89,9 +89,35 @@ struct AgendaView: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
+
+            periodDots
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
+    }
+
+    /// 今天第几节有课：每节一个小方块，有课的点亮。
+    /// 数据来自 `AgendaBuilder.periodDots`，与时间轴同源。
+    @ViewBuilder
+    private var periodDots: some View {
+        let dots = AgendaBuilder.periodDots(courses: todaysCourses)
+        let active = AgendaBuilder.activePeriod(periodTimes: model.periodTimes, now: now)
+        if !todaysCourses.isEmpty {
+            HStack(spacing: 3) {
+                ForEach(Array(dots.enumerated()), id: \.offset) { index, name in
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(
+                            name == nil
+                                ? Color.secondary.opacity(0.18)
+                                : (index + 1 == active ? Color.accentColor
+                                                       : Color.accentColor.opacity(0.45))
+                        )
+                        .frame(width: 12, height: 4)
+                }
+                Spacer()
+            }
+            .padding(.top, 2)
+        }
     }
 
     private var dateText: String {

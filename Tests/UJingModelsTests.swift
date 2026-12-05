@@ -162,19 +162,6 @@ final class UJingModelsTests: XCTestCase {
         XCTAssertEqual(order.deviceText, "", "两者都空时不要拼出「 · 」")
     }
 
-    // MARK: - 充值档位（真实样本）
-
-    func testParseRechargeItemsFromRealResponse() throws {
-        let items = UJingModels.rechargeItems(try result("ujing_recharge_items"))
-
-        XCTAssertEqual(items.count, 6, "真实响应里有 6 个档位")
-        let first = try XCTUnwrap(items.first)
-        XCTAssertEqual(first.priceFen, 200, "单位是分：200 = 2 元")
-        XCTAssertEqual(first.priceText, "2.00 元")
-        XCTAssertEqual(first.giftText, "", "giftAmount 为 0 时不显示赠送")
-        XCTAssertEqual(items.map(\.priceFen), [200, 1000, 2000, 5000, 10000, 15000])
-    }
-
     // MARK: - 失败路径
 
     func testParsersReturnEmptyOnErrorEnvelope() throws {

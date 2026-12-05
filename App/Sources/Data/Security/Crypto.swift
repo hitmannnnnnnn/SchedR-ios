@@ -53,19 +53,6 @@ enum Crypto {
         return text
     }
 
-    /// 清掉密钥（「退出登录并清除本机凭据」时用）。
-    static func destroyKey() {
-        keyLock.lock()
-        cachedKey = nil
-        keyLock.unlock()
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
-    }
-
     // MARK: - 密钥管理
 
     private static func masterKey() throws -> SymmetricKey {

@@ -70,19 +70,6 @@ struct CourseAdjustment: Codable, Hashable, Identifiable {
         createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? 0
     }
 
-    /// 内容是否相同（忽略 createdAt）。
-    /// 用于「表单没改就别再写一条」：再写一次会覆盖 createdAt，
-    /// 也会让「同一周同一门课」看起来像又加了一条。
-    func sameContent(as other: CourseAdjustment) -> Bool {
-        courseKey == other.courseKey
-            && week == other.week
-            && kind == other.kind
-            && targetDayOfWeek == other.targetDayOfWeek
-            && targetStartPeriod == other.targetStartPeriod
-            && targetEndPeriod == other.targetEndPeriod
-            && targetPlace == other.targetPlace
-            && note == other.note
-    }
 }
 
 /// 课表格子的一项：正常课程，或被停课 / 被调走的占位。

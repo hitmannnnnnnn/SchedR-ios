@@ -51,16 +51,10 @@ struct UJingAccount: Codable, Equatable {
 /// U净 的本地存储。
 final class UJingStore {
     private let accountFile: URL
-    private let favFile: URL
-    private let devicesFile: URL
-    private let storesFile: URL
     private let lock = NSLock()
 
     init(directory: URL = AppPaths.container) {
         accountFile = directory.appendingPathComponent("ujing_account.json")
-        favFile = directory.appendingPathComponent("ujing_washer_favs.json")
-        devicesFile = directory.appendingPathComponent("ujing_devices.json")
-        storesFile = directory.appendingPathComponent("ujing_washer_stores.json")
     }
 
     // MARK: - 登录态
@@ -89,35 +83,4 @@ final class UJingStore {
         }
     }
 
-    // MARK: - 收藏与绑定
-
-    func favourites() -> Set<String> {
-        lock.lock()
-        defer { lock.unlock() }
-        return Set(JsonFileStore.read([String].self, from: favFile) ?? [])
-    }
-
-    func saveFavourites(_ ids: Set<String>) {
-        lock.lock()
-        defer { lock.unlock() }
-        JsonFileStore.write(ids.sorted(), to: favFile)
-    }
-
-    /// 设备绑定关系（结构由界面决定，这里只做原样读写）
-    func devicesRaw() -> String {
-        (try? String(contentsOf: devicesFile, encoding: .utf8)) ?? ""
-    }
-
-    func saveDevicesRaw(_ raw: String) {
-        try? Data(raw.utf8).write(to: devicesFile, options: .atomic)
-    }
-
-    /// 洗衣房列表缓存（原始 JSON，字段改了不用两边同步改）
-    func storesCacheRaw() -> String {
-        (try? String(contentsOf: storesFile, encoding: .utf8)) ?? ""
-    }
-
-    func saveStoresCacheRaw(_ raw: String) {
-        try? Data(raw.utf8).write(to: storesFile, options: .atomic)
-    }
 }

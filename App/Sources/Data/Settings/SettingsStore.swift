@@ -76,13 +76,6 @@ final class SettingsStore {
         lock.unlock()
     }
 
-    func reset() {
-        lock.lock()
-        cached = AppSettings()
-        JsonFileStore.remove(file)
-        lock.unlock()
-    }
-
     // MARK: - 内部
 
     private func currentLocked() -> AppSettings {

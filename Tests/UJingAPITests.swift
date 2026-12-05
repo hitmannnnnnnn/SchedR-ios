@@ -199,10 +199,4 @@ final class UJingAPITests: XCTestCase {
         XCTAssertEqual(account.balanceFen, 900)
         XCTAssertEqual(account.balanceText, "9.00 元")
     }
-
-    func testFavouritesRoundTrip() {
-        XCTAssertTrue(store.favourites().isEmpty)
-        store.saveFavourites(["a", "b"])
-        XCTAssertEqual(store.favourites(), ["a", "b"])
-    }
 }
