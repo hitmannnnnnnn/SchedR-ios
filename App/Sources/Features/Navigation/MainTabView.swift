@@ -214,6 +214,22 @@ struct ProfileView: View {
                     .disabled(!model.settings.classReminderEnabled)
                 }
 
+                Section("课程显示") {
+                    NavigationLink {
+                        CustomCourseEditorView()
+                    } label: {
+                        Label("添加自定义课程", systemImage: "plus.circle")
+                    }
+                    NavigationLink {
+                        HiddenCoursesView()
+                    } label: {
+                        LabeledContent(
+                            "隐藏的课程",
+                            value: "\(model.settings.hiddenCourses.count) 门"
+                        )
+                    }
+                }
+
                 Section("外观") {
                     Picker(
                         "主题",

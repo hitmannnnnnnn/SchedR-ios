@@ -1,7 +1,8 @@
-﻿import SwiftUI
+import SwiftUI
 
 struct ScheduleView: View {
     @Environment(AppModel.self) private var model
+    @State private var selectedCourse: CourseBlock?
 
     var body: some View {
         NavigationStack {
@@ -21,7 +22,8 @@ struct ScheduleView: View {
                             courses: model.currentCourses,
                             days: model.visibleDays,
                             rows: model.periodRows,
-                            periodTimes: model.periodTimes
+                            periodTimes: model.periodTimes,
+                            onSelect: { selectedCourse = $0 }
                         )
                         .padding(.horizontal, 8)
                         .padding(.bottom, 24)
@@ -30,6 +32,10 @@ struct ScheduleView: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $selectedCourse) { course in
+                CourseDetailSheet(course: course)
+                    .environment(model)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -93,6 +99,8 @@ struct TimetableGrid: View {
     let days: Int
     let rows: Int
     let periodTimes: [PeriodTime]
+    /// 点某一节课时回调（弹详情）
+    var onSelect: ((CourseBlock) -> Void)?
 
     private let cellHeight: CGFloat = 64
     private let timeColumnWidth: CGFloat = 36
@@ -195,6 +203,7 @@ struct TimetableGrid: View {
                 .strokeBorder(CoursePalette.color(for: course.name).opacity(0.55), lineWidth: 0.75)
         )
         .clipShape(RoundedRectangle(cornerRadius: 6))
+        .onTapGesture { onSelect?(course) }
         .offset(
             x: timeColumnWidth + CGFloat(course.dayOfWeek - 1) * dayWidth + 2,
             y: headerHeight + CGFloat(course.startPeriod - 1) * cellHeight + 2
