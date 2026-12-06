@@ -9,6 +9,8 @@ struct CourseDetailSheet: View {
 
     /// 点「停课 / 调课」后弹出的表单种类
     @State private var adjustKind: CourseAdjustmentDraft.Kind?
+    /// 撤销失败时的提示
+    @State private var adjustError: String?
 
     /// 「本周调整」：停课 / 调课。
     ///
@@ -48,7 +50,9 @@ struct CourseDetailSheet: View {
                             }
                             Spacer()
                             Button("撤销") {
-                                model.removeAdjustment(item)
+                                if !model.removeAdjustment(item) {
+                                    adjustError = "撤销失败：本地写入出错（可能磁盘空间不足）"
+                                }
                             }
                             .buttonStyle(.borderless)
                             .foregroundStyle(.red)
@@ -152,6 +156,14 @@ struct CourseDetailSheet: View {
                 initialKind: kind
             )
             .environment(model)
+        }
+        .alert("操作失败", isPresented: Binding(
+            get: { adjustError != nil },
+            set: { if !$0 { adjustError = nil } }
+        )) {
+            Button("好", role: .cancel) { adjustError = nil }
+        } message: {
+            Text(adjustError ?? "")
         }
         .presentationDetents([.medium, .large])
     }

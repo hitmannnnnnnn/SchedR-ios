@@ -28,7 +28,10 @@ final class CourseNotesStore {
             }
     }
 
-    func upsert(_ note: CourseNote) {
+    /// - Returns: 是否真的写成功。调用方要据此提示「没保存上」——
+    ///   否则用户以为笔记记下了，重启后发现没了。
+    @discardableResult
+    func upsert(_ note: CourseNote) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         var current = JsonFileStore.read([CourseNote].self, from: file) ?? []
@@ -37,14 +40,15 @@ final class CourseNotesStore {
         } else {
             current.append(note)
         }
-        JsonFileStore.write(current, to: file)
+        return JsonFileStore.write(current, to: file)
     }
 
-    func remove(id: String) {
+    @discardableResult
+    func remove(id: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         let current = JsonFileStore.read([CourseNote].self, from: file) ?? []
-        JsonFileStore.write(current.filter { $0.id != id }, to: file)
+        return JsonFileStore.write(current.filter { $0.id != id }, to: file)
     }
 
     func clear() {

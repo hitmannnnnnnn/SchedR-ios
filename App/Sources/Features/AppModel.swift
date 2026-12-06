@@ -250,18 +250,23 @@ final class AppModel {
     // MARK: - 调课 / 停课
 
     /// 新增或覆盖一条规则，并立刻刷新内存副本（SwiftUI 需要状态变化才会重算）。
-    func upsertAdjustment(_ item: CourseAdjustment) {
-        adjustmentStore.upsert(item)
+    /// - Returns: 是否写盘成功。失败时界面要提示，不能假装生效。
+    @discardableResult
+    func upsertAdjustment(_ item: CourseAdjustment) -> Bool {
+        let ok = adjustmentStore.upsert(item)
         adjustments = adjustmentStore.load()
         refreshWidgetSnapshot()
         Task { await rescheduleReminders() }
+        return ok
     }
 
-    func removeAdjustment(_ item: CourseAdjustment) {
-        adjustmentStore.remove(item)
+    @discardableResult
+    func removeAdjustment(_ item: CourseAdjustment) -> Bool {
+        let ok = adjustmentStore.remove(item)
         adjustments = adjustmentStore.load()
         refreshWidgetSnapshot()
         Task { await rescheduleReminders() }
+        return ok
     }
 
     /// 某门课在某一周已有的规则（详情页据此显示「撤销」）

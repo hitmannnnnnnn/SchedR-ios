@@ -73,7 +73,15 @@ enum JsonFileStore {
         }
     }
 
-    static func remove(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
+    /// - Returns: 文件不存在也算成功（目标状态已达成）。
+    @discardableResult
+    static func remove(_ url: URL) -> Bool {
+        if !FileManager.default.fileExists(atPath: url.path) { return true }
+        do {
+            try FileManager.default.removeItem(at: url)
+            return true
+        } catch {
+            return false
+        }
     }
 }

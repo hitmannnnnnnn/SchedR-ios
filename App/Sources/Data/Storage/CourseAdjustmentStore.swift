@@ -20,14 +20,19 @@ final class CourseAdjustmentStore {
         return JsonFileStore.read([CourseAdjustment].self, from: file) ?? []
     }
 
-    func save(_ list: [CourseAdjustment]) {
+    /// - Returns: 是否真的写成功。空列表视为「删掉文件」，删失败也算失败。
+    ///
+    /// ★ 必须返回结果：调用方（详情页）要据此告诉用户「没保存上」。
+    ///   之前写失败只会静默丢失 —— 用户设了停课，界面看起来生效，
+    ///   下次进来又变回原样，没人知道发生了什么。
+    @discardableResult
+    func save(_ list: [CourseAdjustment]) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if list.isEmpty {
-            JsonFileStore.remove(file)
-        } else {
-            JsonFileStore.write(list, to: file)
+            return JsonFileStore.remove(file)
         }
+        return JsonFileStore.write(list, to: file)
     }
 
     /// 新增或替换一条规则。
@@ -36,15 +41,17 @@ final class CourseAdjustmentStore {
     ///  · 同一周对同一门课再设一次停课 → 覆盖（不叠加）
     ///  · 同一周对同一门课再设一次调课 → 覆盖（改主意换地点 / 时间）
     ///  · 停课和调课可以同时存在（先调一次，后又决定停掉，后者优先）
-    func upsert(_ item: CourseAdjustment) {
+    @discardableResult
+    func upsert(_ item: CourseAdjustment) -> Bool {
         let current = load()
         let next = current.filter {
             !($0.courseKey == item.courseKey && $0.week == item.week && $0.kind == item.kind)
         } + [item]
-        save(next)
+        return save(next)
     }
 
-    func remove(_ item: CourseAdjustment) {
+    @discardableResult
+    func remove(_ item: CourseAdjustment) -> Bool {
         save(load().filter {
             !($0.courseKey == item.courseKey && $0.week == item.week && $0.kind == item.kind)
         })

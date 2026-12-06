@@ -98,7 +98,11 @@ struct CourseAdjustSheet: View {
     private func save() {
         do {
             let item = try draft.build(course: course)
-            model.upsertAdjustment(item)
+            guard model.upsertAdjustment(item) else {
+                // 写盘失败：不能 dismiss，否则用户以为设上了
+                errorText = "保存失败：本地写入出错（可能磁盘空间不足）"
+                return
+            }
             dismiss()
         } catch {
             errorText = (error as? LocalizedError)?.errorDescription ?? "保存失败"

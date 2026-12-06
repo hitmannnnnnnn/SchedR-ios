@@ -8,6 +8,7 @@ struct CourseNotesView: View {
     @State private var notes: [CourseNote] = []
     @State private var editing: CourseNote?
     @State private var showingNew = false
+    @State private var errorText: String?
 
     var body: some View {
         List {
@@ -58,15 +59,29 @@ struct CourseNotesView: View {
             }
         }
         .task { reload() }
+        .alert("操作失败", isPresented: Binding(
+            get: { errorText != nil },
+            set: { if !$0 { errorText = nil } }
+        )) {
+            Button("好", role: .cancel) { errorText = nil }
+        } message: {
+            Text(errorText ?? "")
+        }
         .sheet(isPresented: $showingNew) {
             NoteEditorView(courseName: courseName, existing: nil) { saved in
-                store.upsert(saved)
+                guard store.upsert(saved) else {
+                    errorText = "保存失败：本地写入出错（可能磁盘空间不足）"
+                    return
+                }
                 reload()
             }
         }
         .sheet(item: $editing) { note in
             NoteEditorView(courseName: courseName, existing: note) { saved in
-                store.upsert(saved)
+                guard store.upsert(saved) else {
+                    errorText = "保存失败：本地写入出错（可能磁盘空间不足）"
+                    return
+                }
                 reload()
             }
         }
@@ -108,13 +123,19 @@ struct CourseNotesView: View {
         var copy = note
         copy.done.toggle()
         copy.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
-        store.upsert(copy)
+        guard store.upsert(copy) else {
+            errorText = "保存失败：本地写入出错（可能磁盘空间不足）"
+            return
+        }
         if copy.done { NoteReminderScheduler.cancel(noteID: copy.id) }
         reload()
     }
 
     private func delete(_ note: CourseNote) {
-        store.remove(id: note.id)
+        guard store.remove(id: note.id) else {
+            errorText = "删除失败：本地写入出错（可能磁盘空间不足）"
+            return
+        }
         NoteReminderScheduler.cancel(noteID: note.id)
         reload()
     }
