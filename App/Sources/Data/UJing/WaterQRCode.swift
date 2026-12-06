@@ -33,7 +33,14 @@ enum WaterQRCode {
         }
 
         var params: [String: String] = [:]
-        let query = text.contains("?") ? String(text.split(separator: "?", maxSplits: 1)[1]) : text
+        // 注意：不能用 split(maxSplits:)，它默认省略空子串，
+        // 对 "?cd=xxx" 这种以 ? 开头的码会返回单元素数组，取 [1] 直接越界崩溃。
+        let query: String
+        if let mark = text.firstIndex(of: "?") {
+            query = String(text[text.index(after: mark)...])
+        } else {
+            query = text
+        }
         for segment in query.split(separator: "&") {
             let parts = segment.split(separator: "=", maxSplits: 1)
             if parts.count == 2 {
