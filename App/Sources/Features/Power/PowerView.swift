@@ -243,7 +243,6 @@ struct PowerView: View {
                 Text("缴费页需要用缴费平台自己的账号登录一次（Safari 会记住登录态）。第一次打开若显示「请求未授权」，请先用下面的「先登录缴费平台」登录，再回到缴费页。")
                     .font(.caption2)
             }
-            }
 
             Section {
                 LabeledContent("账户", value: model.config.account)
