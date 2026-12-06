@@ -259,22 +259,20 @@ struct UJingView: View {
             NavigationLink {
                 WaterTakeView()
             } label: {
-                Label("取水（付费）", systemImage: "drop.fill")
+                Label("取水", systemImage: "drop.fill")
             }
             NavigationLink {
                 WasherOrderView()
             } label: {
-                Label("洗衣下单（付费）", systemImage: "washer")
+                Label("洗衣下单", systemImage: "washer")
             }
             NavigationLink {
                 DryerOrderView()
             } label: {
-                Label("吹风机（付费）", systemImage: "wind")
+                Label("吹风机", systemImage: "wind")
             }
-        } header: {
-            Text("常用操作")
         } footer: {
-            Text("取水与洗衣走余额（小票）支付；吹风机下单可做，支付需支付宝（iOS 受限）。洗浴激活在下面的「用水码与激活」。")
+            Text("取水与洗衣走余额（小票）支付；吹风机下单可做，支付需支付宝（iOS 受限）。")
         }
     }
 
@@ -296,52 +294,24 @@ struct UJingView: View {
     @ViewBuilder
     private var showerSection: some View {
         Section {
-            if !stores.stores.isEmpty {
-                ForEach(stores.stores.prefix(6)) { shower in
-                    Button {
-                        selectedShowerStore = shower
-                    } label: {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 4) {
-                                    Text(shower.name).font(.subheadline)
-                                    if shower.id == stores.latestStoreID {
-                                        Text("最近")
-                                            .font(.system(size: 9))
-                                            .padding(.horizontal, 4)
-                                            .padding(.vertical, 1)
-                                            .background(.quaternary, in: Capsule())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    if selectedShowerStore?.id == shower.id {
-                                        Text("已选")
-                                            .font(.system(size: 9))
-                                            .padding(.horizontal, 4)
-                                            .padding(.vertical, 1)
-                                            .background(Color.accentColor.opacity(0.18), in: Capsule())
-                                            .foregroundStyle(Color.accentColor)
-                                    }
-                                }
-                                if !shower.openText.isEmpty {
-                                    Text(shower.openText)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            Text("空闲 \(shower.free)")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(shower.free > 0 ? Color.green : Color.secondary)
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .buttonStyle(.plain)
+            LabeledContent("已选澡堂", value: selectedShowerStore?.name ?? "未选择")
+            if let store = selectedShowerStore {
+                LabeledContent("空闲", value: ShowerStoreGrouping.freeText(store))
+            }
+            NavigationLink {
+                ShowerStorePickerView(
+                    stores: stores.stores,
+                    selectedID: selectedShowerStore?.id ?? stores.latestStoreID
+                ) { picked in
+                    selectedShowerStore = picked
                 }
+            } label: {
+                Label("选择澡堂（\(stores.stores.count)）", systemImage: "building.2")
             }
         } header: {
-            Text("洗浴门店（\(stores.stores.count)）")
+            Text("澡堂")
         } footer: {
-            Text("点一行选中浴室，再用下面的用水码激活。激活会按小时从余额扣费。")
+            Text("选澡堂后用下面的用水码激活；激活按小时从余额扣费。")
         }
 
         Section("用水码与激活") {
@@ -477,9 +447,21 @@ struct UJingView: View {
 
         let api = LiveShowerAPI()
         do {
-            let result = try await api.setCode(
-                account.token, account.serviceSubjectID, code6, update: !showerCode8.isEmpty
+            let hasExisting = !showerCode8.isEmpty
+            var result = try await api.setCode(
+                account.token, account.serviceSubjectID, code6, update: hasExisting
             )
+            // 兜底：服务端认为「还没有码」或「已经有码」的判定与我们不一致时，
+            // 换另一个动作再试一次，而不是把一句「创建异常」丢给用户。
+            if !result.ok && !hasExisting {
+                result = try await api.setCode(
+                    account.token, account.serviceSubjectID, code6, update: true
+                )
+            } else if !result.ok && hasExisting {
+                result = try await api.setCode(
+                    account.token, account.serviceSubjectID, code6, update: false
+                )
+            }
             if result.ok {
                 let data = result.object
                 showerCode8 = (data?["code"] as? String) ?? ""
@@ -605,7 +587,17 @@ struct UJingView: View {
                 try await UJingAPI.balance(token: token, subjectID: subject)
             } parse: { UJingModels.balance($0) }
 
+            // 洗浴已有用水码时要用 update，不能一律 create
+            // （否则服务端报「用水码创建异常」—— 这个坑真机上踩到过）
+            let codeResult = try? await UJingAPI.showerCodeGet(
+                token: token, subjectID: subject
+            )
+
             await MainActor.run {
+                if let result = codeResult, result.ok,
+                   let existing = result.object?["code"] as? String, !existing.isEmpty {
+                    showerCode8 = existing
+                }
                 if let value = storesLoad.value { stores = value }
                 if let value = statusLoad.value { showerStatus = value }
                 if let value = codeLoad.value { fixCode = value }
