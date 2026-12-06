@@ -137,9 +137,25 @@ struct WasherOrderView: View {
                     }
                     .disabled(state.busy || state.selected == nil || !(state.device?.orderEnabled ?? false))
 
-                    if let url = state.alipayURL {
+                    if state.channels.count > 1 {
+                        ForEach(state.channels) { channel in
+                            Button {
+                                Task { await state.prepareAlipay(channel: channel.channel) }
+                            } label: {
+                                Label("用\(channel.name)支付", systemImage: "creditcard")
+                            }
+                            .disabled(state.busy)
+                        }
+                    }
+
+                    if state.alipayURL != nil {
                         Button {
-                            UIApplication.shared.open(url)
+                            AlipayLauncher.openFirstAvailable(state.alipayTargets) { ok in
+                                if !ok {
+                                    state.message = "打不开支付宝。可能没安装，或系统拦了这个跳转。"
+                                    state.failed = true
+                                }
+                            }
                             Task { await state.pollPaid() }
                         } label: {
                             HStack {
@@ -269,6 +285,8 @@ final class WasherOrderState: ObservableObject {
     @Published var payRaw = ""
     /// 最近的洗衣订单（从 U净 主页搬过来）
     @Published var history: [UJingModels.WasherOrder] = []
+    /// 这一单可用的支付渠道（服务端给不出就退回已知候选）
+    @Published var channels: [WasherOrder.PayChannel] = []
     @Published var copiedPay = false
     @Published var busy = false
     @Published var stepText = ""
@@ -392,12 +410,30 @@ final class WasherOrderState: ObservableObject {
             failed = true
             return
         }
-        // 洗衣机只走支付宝：下单成功后立刻取支付参数并准备唤起
-        await prepareAlipay()
+        // 洗衣机只走支付宝：下单成功后先问可用渠道，再按第一个渠道取参数
+        await loadChannels()
+        if let first = channels.first {
+            await prepareAlipay(channel: first.channel)
+        }
+    }
+
+    /// 下拉：这一单可用哪些支付渠道
+    func loadChannels() async {
+        guard let account, !orderID.isEmpty else { return }
+        guard let result = try? await UJingAPI.payMethods(
+            token: account.token, orderID: orderID,
+            subjectID: account.serviceSubjectID,
+            deviceID: device?.deviceID ?? ""
+        ) else {
+            channels = WasherOrder.fallbackChannels
+            return
+        }
+        let parsed = WasherOrder.payChannels(result)
+        channels = parsed.isEmpty ? WasherOrder.fallbackChannels : parsed
     }
 
     /// 下单后直接取支付宝支付参数（洗衣机只走支付宝，没有小票余额这条路）
-    func prepareAlipay() async {
+    func prepareAlipay(channel: String = "alipay") async {
         guard let account, !orderID.isEmpty else { return }
         busy = true
         failed = false
@@ -406,7 +442,7 @@ final class WasherOrderState: ObservableObject {
 
         do {
             let result = try await UJingAPI.washerPayArguments(
-                token: account.token, orderID: orderID, channel: "alipay"
+                token: account.token, orderID: orderID, channel: channel
             )
             payRaw = WasherOrder.describe(result)
             switch WasherOrder.payOutcome(result) {

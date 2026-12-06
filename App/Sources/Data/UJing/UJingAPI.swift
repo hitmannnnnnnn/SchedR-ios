@@ -327,6 +327,20 @@ enum UJingAPI {
         )
     }
 
+    /// 这一单可用的支付渠道。
+    ///
+    /// 官方收银台是「按这一单」拉渠道的（带上 orderId / serviceSubjectId / deviceId）。
+    /// 不同账户可用渠道不同，所以先问服务端，而不是写死 alipay。
+    static func payMethods(
+        token: String, orderID: String, subjectID: Int, deviceID: String = ""
+    ) async throws -> UJingResult {
+        var path = "payment/methods?orderId=\(orderID)&serviceSubjectId=\(subjectID)"
+        if !deviceID.isEmpty { path += "&deviceId=\(deviceID)" }
+        return try await call(
+            method: "GET", path: path, appCode: codeWasher, token: token, h5: false
+        )
+    }
+
     /// 店铺小票充值档位。`data.list[].{id, price(分), giftAmount(分)}`
     static func rechargeItems(token: String) async throws -> UJingResult {
         try await call(

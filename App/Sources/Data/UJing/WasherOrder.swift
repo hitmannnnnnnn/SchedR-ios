@@ -150,6 +150,50 @@ struct WasherOrder {
         return first.isEmpty ? string(data["id"]) : first
     }
 
+    /// 一个可用的支付渠道
+    struct PayChannel: Identifiable, Equatable {
+        var channel: String
+        var name: String
+        var id: String { channel }
+    }
+
+    /// 从 `payment/methods` 的响应里解析渠道。
+    ///
+    /// 真实结构我没有样本，所以按常见字段名容错（channel/code/payChannel/type + name/title），
+    /// 解析不出来时返回空数组，由调用方退回「已知候选」。
+    static func payChannels(_ result: UJingAPI.UJingResult) -> [PayChannel] {
+        guard result.ok, let data = result.data else { return [] }
+        let array: [Any]
+        if let list = data as? [Any] {
+            array = list
+        } else if let object = data as? [String: Any] {
+            array = (object["list"] as? [Any])
+                ?? (object["methods"] as? [Any])
+                ?? (object["paymentMethods"] as? [Any])
+                ?? []
+        } else {
+            array = []
+        }
+        return array.compactMap { element in
+            guard let item = element as? [String: Any] else { return nil }
+            let channel = firstNonEmpty(
+                string(item["channel"]), string(item["code"]),
+                string(item["payChannel"]), string(item["type"])
+            )
+            guard !channel.isEmpty else { return nil }
+            let name = firstNonEmpty(
+                string(item["name"]), string(item["title"]), string(item["channelName"])
+            )
+            return PayChannel(channel: channel, name: name.isEmpty ? channel : name)
+        }
+    }
+
+    /// 服务端没给渠道时的候选（都是上游出现过的真实渠道名）
+    static let fallbackChannels: [PayChannel] = [
+        PayChannel(channel: "alipay", name: "支付宝"),
+        PayChannel(channel: "alipayF2F", name: "支付宝当面付"),
+    ]
+
     /// 支付参数解读
     static func payOutcome(_ result: UJingAPI.UJingResult) -> PayOutcome {
         guard result.ok else {

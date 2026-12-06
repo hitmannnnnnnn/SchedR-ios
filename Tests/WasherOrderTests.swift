@@ -312,4 +312,44 @@ final class WasherOrderTests: XCTestCase {
         let result = UJingAPI.UJingResult(code: 0, message: "ok", data: ["orderId": "1"])
         XCTAssertTrue(WasherOrder.describe(result).contains("orderId"))
     }
+
+    // MARK: - 支付渠道
+
+    func testParsesChannelList() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "list": [
+                ["channel": "alipay", "name": "支付宝"],
+                ["channel": "alipayF2F", "name": "支付宝当面付"],
+            ],
+        ])
+        let channels = WasherOrder.payChannels(result)
+        XCTAssertEqual(channels.map(\.channel), ["alipay", "alipayF2F"])
+        XCTAssertEqual(channels[1].name, "支付宝当面付")
+    }
+
+    /// 字段名不同也能解析（code/payChannel/type + title）
+    func testParsesAlternativeChannelFields() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            ["code": "alipay", "title": "支付宝"],
+            ["payChannel": "unionPay", "channelName": "银联"],
+            ["type": "wechatPay"],
+        ])
+        let channels = WasherOrder.payChannels(result)
+        XCTAssertEqual(channels.map(\.channel), ["alipay", "unionPay", "wechatPay"])
+        XCTAssertEqual(channels[2].name, "wechatPay", "没有名称时用渠道名")
+    }
+
+    /// 解析不出来时返回空，交由调用方退回候选
+    func testEmptyWhenUnrecognised() {
+        XCTAssertTrue(WasherOrder.payChannels(
+            UJingAPI.UJingResult(code: 0, message: "", data: ["foo": 1])
+        ).isEmpty)
+        XCTAssertTrue(WasherOrder.payChannels(
+            UJingAPI.UJingResult(code: 500, message: "err", data: nil)
+        ).isEmpty)
+    }
+
+    func testFallbackChannelsExist() {
+        XCTAssertEqual(WasherOrder.fallbackChannels.map(\.channel), ["alipay", "alipayF2F"])
+    }
 }
