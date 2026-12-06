@@ -108,6 +108,48 @@ enum SeatBooking {
         return result
     }
 
+    /// 当天已经过去（或正在进行）的时段不可约。
+    ///
+    /// 判定用「时段结束时间 <= 现在」：正在进行的时段也约不了，
+    /// 服务端同样会拒，所以直接从列表里删掉，免得用户白点。
+    static func availableSlots(
+        _ slots: [(start: String, end: String)],
+        now: Date,
+        isToday: Bool,
+        calendar: Calendar = .current
+    ) -> [(start: String, end: String)] {
+        guard isToday else { return slots }
+        let comps = calendar.dateComponents([.hour, .minute], from: now)
+        let nowMinutes = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        return slots.filter { slot in
+            guard let end = minutes(slot.end) else { return true }
+            return end > nowMinutes
+        }
+    }
+
+    /// 多段预约：把选中的若干段合成一次预约。
+    ///
+    /// 与上游一致 —— `start` 取第一段开始，`end` 取最后一段结束
+    /// （中间有间隔也照传，服务端自己会校验）。
+    static func mergeSelection(
+        _ slots: [(start: String, end: String)], indices: Set<Int>
+    ) -> (start: String, end: String)? {
+        let picked = indices.filter { $0 >= 0 && $0 < slots.count }.sorted()
+        guard let first = picked.first, let last = picked.last else { return nil }
+        return (slots[first].start, slots[last].end)
+    }
+
+    /// 选中了几段、总时长（分钟），用于界面提示
+    static func selectionSummary(
+        _ slots: [(start: String, end: String)], indices: Set<Int>
+    ) -> (segments: Int, minutes: Int)? {
+        let picked = indices.filter { $0 >= 0 && $0 < slots.count }.sorted()
+        guard let first = picked.first, let last = picked.last,
+              let start = minutes(slots[first].start),
+              let end = minutes(slots[last].end) else { return nil }
+        return (picked.count, max(end - start, 0))
+    }
+
     private static func minutes(_ text: String) -> Int? {
         let parts = text.split(separator: ":")
         guard parts.count >= 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else {

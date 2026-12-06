@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// 座位预约：选时段 → 选座位号 → 提交。
+/// 预约座位：可选多段（一次约连续几个小时）、当天的过去时段自动隐藏、
+/// 也可以打开座位图挑位置。
 ///
-/// 提交流程完全照页面来：先 prepareSession（room/info → captcha/type → risk/check → 取盐），
-/// 再用「参数排序 + 盐」的 md5 签名提交。少任何一步都会被服务端当成「页面会话对不上」，
-/// 回 303「页面停留过久」。
+/// 提交流程照页面来：先 prepareSession（room/info → captcha/type → risk/check → 取盐），
+/// 再用「参数排序 + 盐」的 md5 签名提交。
 struct SeatBookingSheet: View {
     let room: SeatRoom
     let day: String
@@ -13,14 +13,20 @@ struct SeatBookingSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    @State private var allSlots: [(start: String, end: String)] = []
     @State private var slots: [(start: String, end: String)] = []
-    @State private var slotIndex = 0
+    @State private var selected: Set<Int> = []
     @State private var seatNumber = ""
     @State private var busy = false
     @State private var message = ""
     @State private var failed = false
+    @State private var showSeatMap = false
 
     private var capacity: Int { max(room.capacity, 0) }
+
+    private var summary: (segments: Int, minutes: Int)? {
+        SeatBooking.selectionSummary(slots, indices: selected)
+    }
 
     var body: some View {
         NavigationStack {
@@ -35,27 +41,48 @@ struct SeatBookingSheet: View {
 
                 Section {
                     if slots.isEmpty {
-                        Text("这个房间没有可约时段")
+                        Text("这一天已经没有可约时段了")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Picker("时段", selection: $slotIndex) {
-                            ForEach(slots.indices, id: \.self) { index in
-                                Text("\(slots[index].start) – \(slots[index].end)").tag(index)
+                        ForEach(slots.indices, id: \.self) { index in
+                            Button {
+                                toggle(index)
+                            } label: {
+                                HStack {
+                                    Text("\(slots[index].start) – \(slots[index].end)")
+                                        .font(.subheadline.monospacedDigit())
+                                    Spacer()
+                                    if selected.contains(index) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 } header: {
-                    Text("时段")
+                    Text("时段（可多选）")
                 } footer: {
-                    Text("按 30 分钟切片。每天 22:00 之后才放次日的号，太早提交会被服务端拒绝。")
+                    if let summary {
+                        Text("已选 \(summary.segments) 段，共 \(summary.minutes) 分钟；提交时按第一段开始到最后一段结束一起约。")
+                    } else {
+                        Text("点第一段是开始，再点后面任意一段即可约成一段跨多小时的预约。当天的过去时段已隐藏。")
+                    }
                 }
 
                 Section {
-                    TextField("座位号", text: $seatNumber)
-                        .keyboardType(.numberPad)
+                    HStack {
+                        TextField("座位号", text: $seatNumber)
+                            .keyboardType(.numberPad)
+                        if capacity > 0 {
+                            Button("座位图") { showSeatMap = true }
+                                .buttonStyle(.borderless)
+                        }
+                    }
                     if capacity > 0 {
-                        Text("这台房间共 \(capacity) 个座位；已被占用的座位号提交会被拒绝。")
+                        Text("这台房间共 \(capacity) 个座位。也可以打开座位图点位置。")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -74,7 +101,7 @@ struct SeatBookingSheet: View {
                             Spacer()
                         }
                     }
-                    .disabled(busy || slots.isEmpty || seatNumber.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(busy || selected.isEmpty || seatNumber.trimmingCharacters(in: .whitespaces).isEmpty)
                 } footer: {
                     Text("预约成功后可在「我的预约」里签到或退座。")
                 }
@@ -95,19 +122,38 @@ struct SeatBookingSheet: View {
                 }
             }
             .task { prepare() }
+            .sheet(isPresented: $showSeatMap) {
+                SeatMapView(room: room, day: day, usedSeatNumbers: usedSeatNumbers) { number in
+                    seatNumber = number
+                    showSeatMap = false
+                }
+            }
         }
     }
 
     private func prepare() {
         let open = room.openText.split(separator: "-").first.map(String.init) ?? "08:00"
         let close = room.openText.split(separator: "-").last.map(String.init) ?? "22:00"
-        slots = SeatBooking.timeSlots(open: open, close: close)
-        slotIndex = 0
+        allSlots = SeatBooking.timeSlots(open: open, close: close)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let isToday = formatter.string(from: Date()) == day
+        slots = SeatBooking.availableSlots(allSlots, now: Date(), isToday: isToday)
+        selected = []
+    }
+
+    /// 点是选/取消；连续多段由 mergeSelection 合成一次预约
+    private func toggle(_ index: Int) {
+        if selected.contains(index) {
+            selected.remove(index)
+        } else {
+            selected.insert(index)
+        }
     }
 
     private func submit() async {
-        guard slotIndex < slots.count else { return }
-        let slot = slots[slotIndex]
+        guard let range = SeatBooking.mergeSelection(slots, indices: selected) else { return }
         let seat = seatNumber.trimmingCharacters(in: .whitespaces)
         guard !seat.isEmpty else { return }
 
@@ -124,15 +170,18 @@ struct SeatBookingSheet: View {
         do {
             let text = try await SeatAPI.submitSeat(
                 roomID: room.id, day: day,
-                start: slot.start, end: slot.end,
+                start: range.start, end: range.end,
                 seatNum: seat, salt: salt
             )
             switch SeatBooking.parseSubmit(text) {
             case .success:
-                message = "预约成功：\(room.name) \(slot.start)–\(slot.end) · \(seat) 号"
-                failed = false
+                message = "预约成功：\(room.name) \(range.start)–\(range.end) · \(seat) 号"
             case .outsideWindow(let detail):
-                message = "这个时段现在约不了（服务端拒绝了这次提交）。\n常见原因：每天 22:00 之后才放次日号，或该时段已不在可约窗口。\n服务端原文：\(detail)"
+                message = """
+                这个时段现在约不了（服务端拒绝了这次提交）。
+                常见原因：每天 22:00 之后才放次日号，或该时段已不在可约窗口。
+                服务端原文：\(detail)
+                """
                 failed = true
             case .failed(let detail):
                 message = "预约失败：\(detail)"

@@ -200,6 +200,23 @@ enum SeatAPI {
     }
 
     /// 我的预约
+    /// 座位图（布局）。⚠️ 真实响应结构没有样本，解析为容错实现，
+    /// 解析不出来时调用方按容量兜底并把原文显示出来。
+    static func seatGrid(roomID: String) async throws -> (raw: String) {
+        guard var components = URLComponents(
+            url: base.appendingPathComponent("data/apps/seatengine/seatgrid/roomid"),
+            resolvingAgainstBaseURL: false
+        ) else { throw SeatError.message("座位图 URL 拼接失败") }
+        components.queryItems = [
+            URLQueryItem(name: "roomId", value: roomID),
+            URLQueryItem(name: "fidEnc", value: deptIdEnc),
+        ]
+        guard let url = components.url else {
+            throw SeatError.message("座位图 URL 拼接失败")
+        }
+        return (try await getText(url: url))
+    }
+
     /// 我的预约。返回解析结果（而不是空数组），
     /// 这样界面能区分「真的没有记录」和「响应不是列表 / 不是 JSON」。
     static func myReserves() async throws -> (outcome: SeatReserveParser.Outcome, raw: String) {
