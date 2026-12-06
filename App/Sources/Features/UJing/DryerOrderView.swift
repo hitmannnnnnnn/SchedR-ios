@@ -113,6 +113,20 @@ struct DryerOrderView: View {
                 Text("下单后会请求支付参数。若平台返回支付宝参数，iOS 无法完成支付；订单会待支付并按平台规则自动失效。")
             }
 
+            if let url = state.alipayURL {
+                Section {
+                    Button {
+                        UIApplication.shared.open(url)
+                        Task { await state.pollPaid() }
+                    } label: {
+                        Label("用支付宝支付", systemImage: "arrow.up.right.square")
+                            .fontWeight(.semibold)
+                    }
+                } footer: {
+                    Text("会跳到支付宝收银台。付完回到本页，会自动查询支付结果。")
+                }
+            }
+
             if !state.message.isEmpty {
                 Section {
                     Text(state.message)
@@ -155,6 +169,8 @@ final class DryerOrderState: ObservableObject {
     @Published var message = ""
     @Published var failed = false
     @Published var showScanner = false
+    @Published var alipayURL: URL?
+    @Published var orderID = ""
 
     private let store = UJingStore()
 
@@ -221,6 +237,31 @@ final class DryerOrderState: ObservableObject {
         }
     }
 
+    /// 拉起支付宝后轮询支付结果
+    func pollPaid() async {
+        let account = store.account()
+        guard account.loggedIn, !orderID.isEmpty else { return }
+        busy = true
+        failed = false
+        stepText = "等待支付结果…"
+        defer { busy = false; stepText = "" }
+
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let result = try? await UJingAPI.lastPayStatus(
+                token: account.token, orderID: orderID
+            ) else { continue }
+            if AlipayLauncher.isPaid(result) {
+                message = "支付成功（\(orderID)）"
+                failed = false
+                alipayURL = nil
+                return
+            }
+        }
+        message = "还没查到支付结果。如果已经付过，稍后再点一次「用支付宝支付」旁边的查询；未支付订单会按平台规则失效。"
+        failed = true
+    }
+
     func createOrderAndPay() async {
         let account = store.account()
         guard account.loggedIn, let hub, let unit = selectedUnit, let tag = selectedTag else {
@@ -261,13 +302,16 @@ final class DryerOrderState: ObservableObject {
             case .paid:
                 message = "已支付（订单 \(orderID)）"
                 failed = false
-            case .needsAlipay:
-                message = """
-                订单已创建（\(orderID)），但平台要求支付宝支付。
-                iOS 上没有支付宝商户 SDK，这一步无法完成；
-                可在官方 App/小程序里继续支付，未支付的订单会按平台规则自动失效。
-                """
-                failed = true
+            case .needsAlipay(let orderInfo, let url):
+                self.orderID = orderID
+                if let target = AlipayLauncher.resolve(orderInfo: orderInfo, url: url) {
+                    alipayURL = target
+                    message = "订单已创建（\(orderID)），点下面的「用支付宝支付」完成付款。"
+                    failed = false
+                } else {
+                    message = "订单已创建（\(orderID)），但支付参数里没有可用的唤起信息。"
+                    failed = true
+                }
             case .failed(let code, let text):
                 message = "支付参数获取失败（\(code)）：\(text)"
                 failed = true

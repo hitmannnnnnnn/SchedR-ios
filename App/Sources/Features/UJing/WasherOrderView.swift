@@ -137,6 +137,16 @@ struct WasherOrderView: View {
                             Text(state.busy ? state.stepText : "用小票余额支付")
                         }
                         .disabled(state.busy)
+
+                        if let url = state.alipayURL {
+                            Button {
+                                UIApplication.shared.open(url)
+                                Task { await state.pollPaid() }
+                            } label: {
+                                Label("用支付宝支付", systemImage: "arrow.up.right.square")
+                                    .fontWeight(.semibold)
+                            }
+                        }
                     }
                 } header: {
                     Text("下单与支付")
@@ -194,6 +204,8 @@ final class WasherOrderState: ObservableObject {
     /// feature.key → 选中的 optionId
     @Published var addonSelection: [String: Int] = [:]
     @Published var orderID = ""
+    /// 可拉起支付宝的地址（拿到 orderInfo 时生成）
+    @Published var alipayURL: URL?
     @Published var busy = false
     @Published var stepText = ""
     @Published var message = ""
@@ -330,12 +342,18 @@ final class WasherOrderState: ObservableObject {
                 message = "支付成功（小票余额已扣）"
                 failed = false
                 await refreshBalance()
-            case .needsAlipay:
-                message = """
-                平台要求走支付宝支付，iOS 上无法完成（没有商户 SDK 注册）。
-                订单已创建但未支付，可以在官方 App 里继续支付，或稍后到期自动取消。
-                """
-                failed = true
+            case .needsAlipay(let orderInfo, let url):
+                if let target = AlipayLauncher.resolve(orderInfo: orderInfo, url: url) {
+                    alipayURL = target
+                    message = "订单已创建，点下面的「用支付宝支付」完成付款。"
+                    failed = false
+                } else {
+                    message = """
+                    平台要求支付宝支付，但返回的支付参数里没有可用的唤起信息。
+                    订单已创建但未支付，可在官方 App 里继续支付。
+                    """
+                    failed = true
+                }
             case .failed(let code, let text):
                 message = text.isEmpty ? "支付失败（\(code)）" : "支付失败（\(code)）：\(text)"
                 failed = true
@@ -344,6 +362,31 @@ final class WasherOrderState: ObservableObject {
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             failed = true
         }
+    }
+
+    /// 拉起支付宝后轮询 `lastPayStatus`，最多等 60 秒
+    func pollPaid() async {
+        guard let account, !orderID.isEmpty else { return }
+        busy = true
+        failed = false
+        stepText = "等待支付结果…"
+        defer { busy = false; stepText = "" }
+
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let result = try? await UJingAPI.lastPayStatus(
+                token: account.token, orderID: orderID
+            ) else { continue }
+            if AlipayLauncher.isPaid(result) {
+                message = "支付成功"
+                failed = false
+                alipayURL = nil
+                await refreshBalance()
+                return
+            }
+        }
+        message = "还没查到支付结果。如果已经付过，稍后点「用小票余额支付」再查一次；未支付的订单会按平台规则失效。"
+        failed = true
     }
 
     private func refreshBalance() async {
