@@ -212,6 +212,79 @@ enum UJingAPI {
     // MARK: - 洗浴（只读）
 
     /// 门店列表
+    // MARK: - 吹风机（付费：扫码下单；启动需蓝牙，见 DryerOrder 注释）
+
+    /// 扫吹风机二维码。★ 二维码是 URL，必须整条传（只传 cd 会报 1002）。
+    static func dryerScan(token: String, qrCode: String) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "controlBox/devices/scan",
+            appCode: codeDryer, token: token,
+            body: ["qrCode": qrCode], h5: false
+        )
+    }
+
+    /// 机柜下的子设备（左右两台）
+    static func dryerDevices(token: String, hubID: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "controlBox/devices/\(hubID)/info",
+            appCode: codeDryer, token: token, h5: false
+        )
+    }
+
+    /// 子设备状态：status 1=空闲 3=使用中
+    static func dryerStatus(token: String, subDeviceID: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "controlBox/devices/\(subDeviceID)/status",
+            appCode: codeDryer, token: token, h5: false
+        )
+    }
+
+    /// 档位与门店：`data.{device, store, workModelId, workModels[]}`
+    static func dryerModels(token: String, subDeviceID: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "controlBox/devices/\(subDeviceID)/model",
+            appCode: codeDryer, token: token, h5: false
+        )
+    }
+
+    /// 下单。官方 placeOrder.js 的请求体：hubDeviceId / subDeviceId /
+    /// hubDeviceModelId(=1) / hubPriceTagId。
+    static func dryerCreateOrder(
+        token: String, hubDeviceID: String, subDeviceID: String, priceTagID: Int
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "controlBox/orders/create",
+            appCode: codeDryer, token: token,
+            body: [
+                "hubDeviceId": hubDeviceID,
+                "subDeviceId": subDeviceID,
+                "hubDeviceModelId": 1,
+                "hubPriceTagId": priceTagID,
+            ],
+            h5: false
+        )
+    }
+
+    /// 支付参数（上游默认 channel=alipay）
+    static func dryerPayArguments(
+        token: String, orderID: String, channel: String = "alipay"
+    ) async throws -> UJingResult {
+        let path = "payment/arguments?channel=\(channel)&orderId=\(orderID)&couponId="
+            + "&isUseRedPacket=false&redPacketId=0&alipayF2FNoAds=false"
+            + "&branchType=0&jumpToAliMini=false&payVersion=1"
+        return try await call(
+            method: "GET", path: path, appCode: codeDryer, token: token, h5: false
+        )
+    }
+
+    /// 运行中的吹风机订单
+    static func dryerRunningOrders(token: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "controlBox/orders/running",
+            appCode: codeDryer, token: token, h5: false
+        )
+    }
+
     // MARK: - 洗衣（付费：扫码下单 + 小票支付）
 
     /// 扫洗衣机二维码。`data.result` 含 deviceId / deviceTypeId /

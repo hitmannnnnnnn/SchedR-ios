@@ -383,8 +383,13 @@ struct UJingView: View {
             } label: {
                 Label("洗衣下单（付费）", systemImage: "washer")
             }
+            NavigationLink {
+                DryerOrderView()
+            } label: {
+                Label("吹风机（付费）", systemImage: "wind")
+            }
         } footer: {
-            Text("扫码选套餐 → 下单 → 用小票余额支付。")
+            Text("洗衣：扫码选套餐 → 下单 → 小票余额支付。吹风机：下单可做，支付需支付宝（iOS 受限）。")
         }
 
         if !washerOrders.isEmpty {
