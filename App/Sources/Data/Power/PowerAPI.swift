@@ -255,6 +255,24 @@ enum PowerAPI {
         )
     }
 
+    /// 从错误响应体里取出给人看的那句话。
+    ///
+    /// 实测样例（2026-12-06，用明显错误的假凭据请求 /berserker-auth/oauth/token）：
+    ///   HTTP 400 {"status":400,"message":"用户名或密码错误","code":8000,"data":null}
+    /// 也就是说 **400 在这里表示业务失败，不是请求格式错**。
+    static func serverMessage(in data: Data) -> String? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        for key in ["message", "msg", "error_description", "error"] {
+            if let text = root[key] as? String {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return nil
+    }
+
     private static func formEncoded(_ pairs: [(String, String)]) -> String {
         pairs.map { key, value in
             let encoded = value.addingPercentEncoding(
@@ -289,6 +307,12 @@ enum PowerAPI {
 
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            // ★ 服务端对「用户名或密码错误」这类业务失败也返回 400，
+            //   但响应体里有可读的 message。丢掉它只显示「HTTP 400」，
+            //   用户根本分不清是密码错了还是接口坏了。
+            if let detail = serverMessage(in: data) {
+                throw PowerError.message(detail)
+            }
             throw PowerError.badResponse(http.statusCode)
         }
         return data

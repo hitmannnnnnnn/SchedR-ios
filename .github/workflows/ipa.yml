@@ -40,13 +40,18 @@ jobs:
       # 而不是模拟器的 —— 后者会让真机上 import math 直接失败。
       - name: Verify device extension modules
         run: |
-          set -euo pipefail
           DIR="App/Resources/pyhome/lib/python3.12/lib-dynload"
-          DEV=$(ls -1 "$DIR"/*-iphoneos.so 2>/dev/null | wc -l | tr -d ' ')
-          SIM=$(ls -1 "$DIR"/*-iphonesimulator.so 2>/dev/null | wc -l | tr -d ' ')
+          echo "目录内容示例："
+          ls -1 "$DIR" 2>/dev/null | head -5 || echo "（目录不存在）"
+          DEV=$(find "$DIR" -name '*-iphoneos.so' 2>/dev/null | wc -l | tr -d ' ')
+          SIM=$(find "$DIR" -name '*-iphonesimulator.so' 2>/dev/null | wc -l | tr -d ' ')
           echo "iphoneos=$DEV iphonesimulator=$SIM"
-          if [ "$DEV" -lt 10 ] || [ "$SIM" -ne 0 ]; then
-            echo "::error::lib-dynload 不是真机切片（iphoneos=$DEV simulator=$SIM）"
+          if [ "${DEV:-0}" -lt 10 ]; then
+            echo "::error::真机扩展模块太少（iphoneos=${DEV:-0}），包在真机上会 import 失败"
+            exit 1
+          fi
+          if [ "${SIM:-0}" -ne 0 ]; then
+            echo "::error::lib-dynload 里混进了模拟器二进制（${SIM} 个）"
             exit 1
           fi
 

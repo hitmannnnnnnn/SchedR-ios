@@ -215,4 +215,33 @@ final class PowerAPITests: XCTestCase {
         XCTAssertNil(PowerAPI.intValue("abc"))
         XCTAssertNil(PowerAPI.intValue(nil))
     }
+
+    // MARK: - 服务端错误信息（真实抓包）
+
+    /// 实测：登录用错密码时服务端返回的不是 401，而是
+    /// HTTP 400 {"status":400,"message":"用户名或密码错误","code":8000}
+    /// 如果只显示「HTTP 400」，用户会以为接口坏了。
+    func testServerMessageExtractsPasswordError() throws {
+        let json = """
+        {"status":400,"message":"用户名或密码错误","code":8000,"data":null}
+        """
+        XCTAssertEqual(
+            PowerAPI.serverMessage(in: Data(json.utf8)),
+            "用户名或密码错误"
+        )
+    }
+
+    func testServerMessageFallsBackToMsg() {
+        XCTAssertEqual(
+            PowerAPI.serverMessage(in: Data(#"{"msg":"  token expired  "}"#.utf8)),
+            "token expired",
+            "msg 字段同样可用，且要裁掉首尾空白"
+        )
+    }
+
+    func testServerMessageIsNilWhenNoText() {
+        XCTAssertNil(PowerAPI.serverMessage(in: Data(#"{"code":8000}"#.utf8)))
+        XCTAssertNil(PowerAPI.serverMessage(in: Data("not json".utf8)))
+        XCTAssertNil(PowerAPI.serverMessage(in: Data(#"{"message":"   "}"#.utf8)))
+    }
 }
