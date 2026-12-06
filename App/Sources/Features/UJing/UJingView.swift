@@ -38,6 +38,7 @@ struct UJingView: View {
         List {
             if account.loggedIn {
                 accountSection
+                actionSection
                 failureSection
                 showerSection
                 washerSection
@@ -251,6 +252,32 @@ struct UJingView: View {
     }
 
     /// 部分/全部请求失败时，逐条列出是哪一项失败、为什么
+    /// 常用操作：把「能真的做事」的入口集中到最上面，
+    /// 下面各分组只放该业务的详情（门店、订单），避免整页看起来都是摆设。
+    private var actionSection: some View {
+        Section {
+            NavigationLink {
+                WaterTakeView()
+            } label: {
+                Label("取水（付费）", systemImage: "drop.fill")
+            }
+            NavigationLink {
+                WasherOrderView()
+            } label: {
+                Label("洗衣下单（付费）", systemImage: "washer")
+            }
+            NavigationLink {
+                DryerOrderView()
+            } label: {
+                Label("吹风机（付费）", systemImage: "wind")
+            }
+        } header: {
+            Text("常用操作")
+        } footer: {
+            Text("取水与洗衣走余额（小票）支付；吹风机下单可做，支付需支付宝（iOS 受限）。洗浴激活在下面的「用水码与激活」。")
+        }
+    }
+
     @ViewBuilder
     private var failureSection: some View {
         if !loadFailures.isEmpty {
@@ -377,21 +404,6 @@ struct UJingView: View {
 
     @ViewBuilder
     private var washerSection: some View {
-        Section {
-            NavigationLink {
-                WasherOrderView()
-            } label: {
-                Label("洗衣下单（付费）", systemImage: "washer")
-            }
-            NavigationLink {
-                DryerOrderView()
-            } label: {
-                Label("吹风机（付费）", systemImage: "wind")
-            }
-        } footer: {
-            Text("洗衣：扫码选套餐 → 下单 → 小票余额支付。吹风机：下单可做，支付需支付宝（iOS 受限）。")
-        }
-
         if !washerOrders.isEmpty {
             Section("最近的洗衣订单") {
                 ForEach(washerOrders.prefix(5)) { order in
@@ -422,11 +434,6 @@ struct UJingView: View {
     @ViewBuilder
     private var waterSection: some View {
         Section("饮水") {
-            NavigationLink {
-                WaterTakeView()
-            } label: {
-                Label("取水（付费）", systemImage: "drop.fill")
-            }
             LabeledContent("取水码", value: fixCode.displayCode)
             LabeledContent("状态", value: fixCode.enabled ? "启用" : "已停用")
         }
