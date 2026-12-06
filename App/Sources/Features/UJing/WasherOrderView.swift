@@ -13,25 +13,20 @@ struct WasherOrderView: View {
     var body: some View {
         Form {
             Section {
-                TextField("机身二维码内容", text: $state.qrText)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
                 Button {
                     state.showScanner = true
                 } label: {
-                    Label("扫码", systemImage: "qrcode.viewfinder")
+                    HStack {
+                        if state.busy { ProgressView().controlSize(.small) }
+                        Label(state.busy ? state.stepText : "扫码洗衣服", systemImage: "qrcode.viewfinder")
+                            .fontWeight(.semibold)
+                    }
                 }
-                Button {
-                    Task { await state.scan() }
-                } label: {
-                    if state.busy { ProgressView().controlSize(.small) }
-                    Text(state.busy ? state.stepText : "识别设备")
-                }
-                .disabled(state.busy || state.qrText.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(state.busy)
             } header: {
                 Text("设备")
             } footer: {
-                Text("扫洗衣机机身上的二维码。识别成功后会列出可选套餐。")
+                Text("扫洗衣机机身上的二维码，识别成功后会直接列出套餐。")
             }
 
             if let device = state.device {
@@ -186,8 +181,9 @@ struct WasherOrderView: View {
         }
         .sheet(isPresented: $state.showScanner) {
             ScannerView { code in
-                state.qrText = code
                 state.showScanner = false
+                state.qrText = code
+                Task { await state.scan() }
             }
 
         }

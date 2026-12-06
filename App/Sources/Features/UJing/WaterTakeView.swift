@@ -17,15 +17,20 @@ struct WaterTakeView: View {
     var body: some View {
         Form {
             Section {
-                TextField("设备码（二维码里的 cd）", text: $state.deviceCode)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                LabeledContent("服务主体", value: String(state.account?.serviceSubjectID ?? 0))
+                Button {
+                    state.showScanner = true
+                } label: {
+                    Label(state.deviceCode.isEmpty ? "扫码取水" : "重新扫码", systemImage: "qrcode.viewfinder")
+                        .fontWeight(.semibold)
+                }
+                if !state.deviceCode.isEmpty {
+                    LabeledContent("设备", value: state.deviceLabel)
+                }
                 LabeledContent("余额", value: state.account?.balanceText ?? "—")
             } header: {
                 Text("设备")
             } footer: {
-                Text("设备码就在饮水机二维码里，形如 CA 开头的一串。绑过一次后会记住。")
+                Text("扫饮水机上的二维码即可，不需要手输。")
             }
 
             Section {
@@ -78,6 +83,12 @@ struct WaterTakeView: View {
         }
         .navigationTitle("取水")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $state.showScanner) {
+            ScannerView { code in
+                state.showScanner = false
+                state.handleScan(code)
+            }
+        }
         .task { await state.bind(model: model) ; await state.reload() }
         .confirmationDialog(
             "确定下单取水？",
@@ -101,6 +112,8 @@ struct WaterTakeView: View {
 @MainActor
 final class WaterTakeState: ObservableObject {
     @Published var deviceCode: String = ""
+    @Published var deviceLabel: String = ""
+    @Published var showScanner = false
     @Published var newCode: String = ""
     @Published var busy = false
     @Published var stepText = ""
@@ -120,6 +133,23 @@ final class WaterTakeState: ObservableObject {
 
     private var deviceFile: URL {
         AppPaths.container.appendingPathComponent("ujing_water_device.json")
+    }
+
+    /// 扫码结果：解析设备码 → 直接准备下单（页面不再显示二维码内容）
+    func handleScan(_ raw: String) {
+        switch WaterQRCode.parse(raw) {
+        case .success(let parsed):
+            deviceCode = parsed.deviceCode
+            deviceLabel = "已识别（\(parsed.deviceCode)）"
+            saveDeviceCode(parsed.deviceCode)
+            failed = false
+            statusText = ""
+            // 扫到即进入下单确认，不需要再点一次「取水」
+            confirmTake = true
+        case .failure(let error):
+            failed = true
+            statusText = error.errorDescription ?? "无法识别的二维码"
+        }
     }
 
     func bind(model: AppModel) {
