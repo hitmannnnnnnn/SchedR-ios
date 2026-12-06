@@ -189,9 +189,13 @@ enum UJingAPI {
 
     /// 取水码查询（只读，不改状态）
     static func waterFixCode(token: String, subjectID: Int) async throws -> UJingResult {
+        // ★ 这条**不能**加 CA/ 前缀：实测
+        //   GET  /api/v1/water/fixCode?...              → 401（路由存在）
+        //   GET  /api/v1/CA/water/fixCode?...           → 404 page not found
+        //   上游这里写的是 h5 = true（即会加 CA/），本身就 404 —— 所以照抄会一直错。
         try await call(
             method: "GET", path: "water/fixCode?serviceSubjectId=\(subjectID)",
-            appCode: codeWater, token: token, h5: true
+            appCode: codeWater, token: token, h5: false
         )
     }
 
@@ -264,7 +268,7 @@ enum UJingAPI {
             method: "POST", path: "water/fixCode",
             appCode: codeWater, token: token,
             body: ["serviceSubjectId": subjectID, "keyword": keyword],
-            h5: true
+            h5: false   // 同 waterFixCode：不走 CA/ 通道
         )
     }
 
@@ -276,7 +280,7 @@ enum UJingAPI {
             method: "POST", path: "water/fixCodeStatus",
             appCode: codeWater, token: token,
             body: ["serviceSubjectId": subjectID, "disable": disable ? 1 : 0],
-            h5: true
+            h5: false   // 同 waterFixCode
         )
     }
 

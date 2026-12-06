@@ -115,13 +115,17 @@ struct TimetableGrid: View {
         ForEach(0..<layout.safeRows, id: \.self) { row in
             let period = row + 1
             let time = periodTimes.first { $0.period == period }
-            VStack(spacing: 1) {
+            // 与教务作息表一致的排法：节次号在上，开始与结束时间各一行
+            VStack(spacing: 0) {
                 Text("\(period)")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.primary)
                 if let time {
                     Text(time.startText)
-                        .font(.system(size: 8))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Text(time.endText)
+                        .font(.system(size: 9))
                         .foregroundStyle(.tertiary)
                 }
             }
