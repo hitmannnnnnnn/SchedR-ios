@@ -36,6 +36,12 @@ final class AppModel {
     /// 节假日安排，按 `yyyy-MM-dd` 索引。为空时表头不标注。
     var holidays: [String: HolidayDay] = [:]
 
+    /// 调课 / 停课规则（内存副本）。
+    ///
+    /// 之前每次渲染都去读磁盘，而且写盘后没有任何状态变化 → 界面不刷新。
+    /// 现在内存里存一份，改动时先写盘再更新这里，SwiftUI 才会重算。
+    var adjustments: [CourseAdjustment] = []
+
     /// 新手引导进度。`completed == false` 时顶层显示引导页。
     var welcome: WelcomeProgress = WelcomeProgress(completed: true, step: 0)
 
@@ -44,6 +50,7 @@ final class AppModel {
     private let settingsStore: SettingsStore
     private let cache: ScheduleCache
     private let repository: ScheduleRepository
+    private let adjustmentStore: CourseAdjustmentStore
 
     init(
         settingsStore: SettingsStore = SettingsStore(),
@@ -59,6 +66,8 @@ final class AppModel {
         let loaded = settingsStore.current
         self.settings = loaded
         self.schedule = cache.load()
+        self.adjustmentStore = CourseAdjustmentStore()
+        self.adjustments = self.adjustmentStore.load()
 
         // 有缓存就先按缓存推算周次，避免首屏显示「第 0 周」
         if loaded.termStartEpochDay > 0 {
@@ -98,7 +107,9 @@ final class AppModel {
     func courses(forWeek week: Int) -> [CourseBlock] {
         guard let schedule else { return [] }
         let merged = mergedCourses(schedule, settings)
-        return EffectiveCourses.visibleCourses(settings, courses: merged, week: week)
+        return EffectiveCourses.visibleCourses(
+            settings, courses: merged, week: week, adjustments: adjustments
+        )
     }
 
     var currentCourses: [CourseBlock] { courses(forWeek: week) }
@@ -234,6 +245,36 @@ final class AppModel {
             return "返回的不是 JSON（可能是登录页或错误页）：\n" + Diagnostics.trim(dump)
         }
         return Diagnostics.trim(dump)
+    }
+
+    // MARK: - 调课 / 停课
+
+    /// 新增或覆盖一条规则，并立刻刷新内存副本（SwiftUI 需要状态变化才会重算）。
+    func upsertAdjustment(_ item: CourseAdjustment) {
+        adjustmentStore.upsert(item)
+        adjustments = adjustmentStore.load()
+        refreshWidgetSnapshot()
+        Task { await rescheduleReminders() }
+    }
+
+    func removeAdjustment(_ item: CourseAdjustment) {
+        adjustmentStore.remove(item)
+        adjustments = adjustmentStore.load()
+        refreshWidgetSnapshot()
+        Task { await rescheduleReminders() }
+    }
+
+    /// 某门课在某一周已有的规则（详情页据此显示「撤销」）
+    func adjustments(forCourse key: String, week: Int) -> [CourseAdjustment] {
+        adjustments.filter { $0.courseKey == key && $0.week == week }
+    }
+
+    /// 当前课表对应的学期
+    var termSpec: TermSpec {
+        if let schedule {
+            return TermSpec(xnm: schedule.xnm, term: schedule.term)
+        }
+        return TermCalculator.autoTerm()
     }
 
     /// 新手引导：走完一步、回退、直接结束。

@@ -51,7 +51,7 @@ struct AgendaView: View {
         guard inTerm, currentWeek > 0 else { return [] }
         return AgendaBuilder.todayCourses(
             courses: model.allCourses,
-            adjustments: CourseAdjustmentStore().load(),
+            adjustments: model.adjustments,
             hidden: model.settings.hiddenCourses,
             week: currentWeek,
             dayOfWeek: todayWeekday

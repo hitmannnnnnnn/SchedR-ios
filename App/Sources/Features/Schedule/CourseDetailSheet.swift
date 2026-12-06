@@ -7,6 +7,71 @@ struct CourseDetailSheet: View {
 
     let course: CourseBlock
 
+    /// 点「停课 / 调课」后弹出的表单种类
+    @State private var adjustKind: CourseAdjustmentDraft.Kind?
+
+    /// 「本周调整」：停课 / 调课。
+    ///
+    /// 这块之前完全没有入口 —— 模型、存储、叠加逻辑都写好了且有测试，
+    /// 但用户没法创建规则，等于功能不存在。
+    @ViewBuilder
+    private var adjustSection: some View {
+        if currentWeek > 0 {
+            Section {
+                if existing.isEmpty {
+                    Button {
+                        adjustKind = .suspend
+                    } label: {
+                        Label("本周停课", systemImage: "xmark.circle")
+                    }
+                    Button {
+                        adjustKind = .move
+                    } label: {
+                        Label("本周调课…", systemImage: "arrow.left.arrow.right")
+                    }
+                } else {
+                    ForEach(existing) { item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.isSuspend ? "本周停课" : "本周调课")
+                                    .font(.subheadline)
+                                if item.isMove {
+                                    Text("改到 \(WeekdayIndex.shortName(item.targetDayOfWeek)) 第 \(item.targetStartPeriod)-\(item.targetEndPeriod) 节")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if !item.note.isEmpty {
+                                    Text(item.note)
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            Spacer()
+                            Button("撤销") {
+                                model.removeAdjustment(item)
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.red)
+                        }
+                    }
+                }
+            } header: {
+                Text("第 \(currentWeek) 周调整")
+            } footer: {
+                Text("只影响这一周；教务系统不会同步这类改动。")
+            }
+        }
+    }
+
+    private var currentWeek: Int {
+        EffectiveCourses.currentWeek(model.settings)
+    }
+
+    private var existing: [CourseAdjustment] {
+        guard currentWeek > 0 else { return [] }
+        return model.adjustments(forCourse: course.stableKey, week: currentWeek)
+    }
+
     private var isHidden: Bool {
         CourseVisibility.isHidden(model.settings.hiddenCourses, course: course)
     }
@@ -52,6 +117,8 @@ struct CourseDetailSheet: View {
                     }
                 }
 
+                adjustSection
+
                 Section {
                     Button {
                         model.updateSettings { settings in
@@ -77,6 +144,14 @@ struct CourseDetailSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
+        }
+        .sheet(item: $adjustKind) { kind in
+            CourseAdjustSheet(
+                course: course,
+                week: max(currentWeek, 1),
+                initialKind: kind
+            )
+            .environment(model)
         }
         .presentationDetents([.medium, .large])
     }

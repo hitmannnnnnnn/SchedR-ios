@@ -168,10 +168,8 @@ enum EffectiveCourses {
         _ settings: AppSettings,
         courses: [CourseBlock],
         week: Int,
-        adjustments store: CourseAdjustmentStore = CourseAdjustmentStore()
+        adjustments: [CourseAdjustment]
     ) -> [CourseBlock] {
-        let adjustments = store.load()
-
         let adjusted: [CourseBlock]
         if adjustments.isEmpty || week <= 0 {
             adjusted = courses
@@ -187,6 +185,16 @@ enum EffectiveCourses {
 
         if week <= 0 { return afterHidden }
         return afterHidden.filter { $0.coversWeek(week) }
+    }
+
+    /// 从存储读调整规则的版本（给没有内存态的调用方用）。
+    static func visibleCourses(
+        _ settings: AppSettings,
+        courses: [CourseBlock],
+        week: Int,
+        adjustments store: CourseAdjustmentStore = CourseAdjustmentStore()
+    ) -> [CourseBlock] {
+        visibleCourses(settings, courses: courses, week: week, adjustments: store.load())
     }
 
     /// 从磁盘课表缓存读的便利版本（给没有内存态的调用方用）。
