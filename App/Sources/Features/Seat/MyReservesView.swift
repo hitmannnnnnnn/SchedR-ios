@@ -20,9 +20,6 @@ struct MyReservesView: View {
     /// 拼好参数的签到页
     @State private var checkInURL: URL?
     @State private var checkInTitle = "扫码签到"
-    /// 服务端原文（排障用）
-    @State private var rawResponse = ""
-    @State private var copied = false
 
     /// sheet(item:) 需要一个 Identifiable 的目标，URL 本身不是
     struct CheckInTarget: Identifiable {
@@ -40,6 +37,22 @@ struct MyReservesView: View {
         /// 预约起止（epoch 毫秒，服务端给的就是这个）
         var startMs: Int64 = 0
         var endMs: Int64 = 0
+
+        /// 时长（分钟）：endMs - startMs
+        var durationMinutes: Int {
+            guard startMs > 0, endMs > startMs else { return 0 }
+            return Int((endMs - startMs) / 60_000)
+        }
+
+        /// 「1 小时 30 分」/「45 分钟」；没有时间就空
+        var durationText: String {
+            let minutes = durationMinutes
+            guard minutes > 0 else { return "" }
+            if minutes < 60 { return "\(minutes) 分钟" }
+            let hours = minutes / 60
+            let rest = minutes % 60
+            return rest == 0 ? "\(hours) 小时" : "\(hours) 小时 \(rest) 分"
+        }
 
         /// 「12-07 08:00 – 10:00」；没有时间就空
         var timeText: String {
@@ -116,7 +129,10 @@ struct MyReservesView: View {
                         LabeledContent("区域", value: reserve.room)
                     }
                     if !reserve.timeText.isEmpty {
-                        LabeledContent("时间", value: reserve.timeText)
+                        LabeledContent("预约时间", value: reserve.timeText)
+                    }
+                    if !reserve.durationText.isEmpty {
+                        LabeledContent("时长", value: reserve.durationText)
                     }
                     LabeledContent("状态", value: reserve.statusText)
 
@@ -164,18 +180,6 @@ struct MyReservesView: View {
                 }
                 .disabled(loading)
 
-                if !rawResponse.isEmpty {
-                    Button {
-                        UIPasteboard.general.string = rawResponse
-                        copied = true
-                    } label: {
-                        Label(copied ? "已复制原始响应" : "复制原始响应（排障）",
-                              systemImage: "doc.on.doc")
-                    }
-                    Text(rawResponse.prefix(400))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
             }
         }
         .navigationTitle("我的预约")
@@ -201,7 +205,6 @@ struct MyReservesView: View {
         defer { loading = false }
         do {
             let result = try await SeatAPI.myReserves()
-            rawResponse = result.raw
             switch result.outcome {
             case .parsed(let rows):
                 reserves = rows.map {
@@ -212,21 +215,15 @@ struct MyReservesView: View {
                 }
                 failed = false
                 if rows.isEmpty { message = "" }
-            case .noListField(let keys, let snippet):
+            case .noListField:
                 reserves = []
                 failed = true
-                message = """
-                返回里没有预约列表字段。顶层字段：\(keys.joined(separator: ", "))
-                —— 把下面的原文发我，我按真实字段改解析。
-                原文片段：\(snippet)
-                """
-            case .notJSON(let snippet):
+                message = "服务端返回的数据无法识别，请稍后重试。"
+            
+            case .notJSON:
                 reserves = []
                 failed = true
-                message = """
-                返回的不是 JSON（多半是登录页或风控页）。
-                原文片段：\(snippet)
-                """
+                message = "需要重新登录学习通（返回的不是预约数据）。"
             }
         } catch {
             failed = true

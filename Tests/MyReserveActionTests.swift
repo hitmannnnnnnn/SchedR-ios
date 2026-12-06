@@ -7,8 +7,11 @@ import XCTest
 /// 已完成/违约的预约上点「退座」，服务端只会回一句看不懂的错。
 final class MyReserveActionTests: XCTestCase {
 
-    private func reserve(_ status: Int) -> MyReservesView.Reserve {
-        MyReservesView.Reserve(id: "r1", seatNum: "12", room: "三楼 · 社科一借阅区", status: status)
+    private func reserve(_ status: Int, startMs: Int64 = 0, endMs: Int64 = 0) -> MyReservesView.Reserve {
+        MyReservesView.Reserve(
+            id: "r1", seatNum: "12", room: "三楼 · 社科一借阅区",
+            status: status, startMs: startMs, endMs: endMs
+        )
     }
 
     func testStatusText() {
@@ -49,5 +52,45 @@ final class MyReserveActionTests: XCTestCase {
         let names = Set([1, 3, 5].flatMap { reserve($0).actions.map(\.1) })
         XCTAssertTrue(names.isSubset(of: ["signlongback", "signlongout"]))
         XCTAssertTrue(names.contains("signlongout"))
+    }
+
+    // MARK: - 时间与时长
+
+    func testDurationUnderOneHour() {
+        let r = reserve(0, startMs: 1_000, endMs: 1_000 + 30 * 60_000)
+        XCTAssertEqual(r.durationMinutes, 30)
+        XCTAssertEqual(r.durationText, "30 分钟")
+    }
+
+    func testDurationWholeHours() {
+        let r = reserve(0, startMs: 0, endMs: 2 * 60 * 60_000)
+        XCTAssertEqual(r.durationText, "2 小时")
+    }
+
+    func testDurationWithRemainder() {
+        let r = reserve(0, startMs: 0, endMs: 90 * 60_000)
+        XCTAssertEqual(r.durationMinutes, 90)
+        XCTAssertEqual(r.durationText, "1 小时 30 分")
+    }
+
+    /// 没有时间（旧数据/接口没给）时不该显示 0 分钟
+    func testDurationEmptyWithoutTimes() {
+        XCTAssertEqual(reserve(0).durationText, "")
+        XCTAssertEqual(reserve(0).durationMinutes, 0)
+    }
+
+    /// 结束早于开始（数据异常）也不显示负数
+    func testDurationIgnoresReversedRange() {
+        let r = reserve(0, startMs: 2 * 60 * 60_000, endMs: 60 * 60_000)
+        XCTAssertEqual(r.durationMinutes, 0)
+        XCTAssertEqual(r.durationText, "")
+    }
+
+    func testTimeTextFormatsLocalTime() {
+        // 1796563800000 = 2026-12-06 21:30（+08:00），与真机响应里的 startTime 一致；
+        // 1796565600000 = 22:00，正好 30 分钟
+        let r = reserve(0, startMs: 1_796_563_800_000, endMs: 1_796_565_600_000)
+        XCTAssertFalse(r.timeText.isEmpty)
+        XCTAssertTrue(r.timeText.contains("–"))
     }
 }

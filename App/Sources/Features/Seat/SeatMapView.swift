@@ -25,7 +25,6 @@ struct SeatMapView: View {
     @State private var seats: [SeatGrid.Seat] = []
     @State private var loading = true
     @State private var note = ""
-    @State private var rawSnippet = ""
     @State private var hasLayout = false
 
     private let columns = 8
@@ -75,12 +74,6 @@ struct SeatMapView: View {
                         }
                     }
 
-                    if !rawSnippet.isEmpty {
-                        Text("接口原文（排障）：\n\(rawSnippet)")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                            .textSelection(.enabled)
-                    }
                 }
                 .padding()
             }
@@ -103,7 +96,6 @@ struct SeatMapView: View {
         var layout: [SeatGrid.Seat] = []
         do {
             let raw = try await SeatAPI.seatGrid(roomID: room.id)
-            rawSnippet = String(raw.prefix(300))
             layout = SeatGrid.parse(raw) ?? []
             hasLayout = !layout.isEmpty
         } catch {
