@@ -10,6 +10,7 @@ struct ExamView: View {
     @State private var loading = false
 
     private let repository = ScoreRepository()
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         List {
@@ -44,10 +45,23 @@ struct ExamView: View {
                 }
             } else if let page, page.needsLogin {
                 Section {
-                    Label(page.note.isEmpty ? "需要重新登录教务系统" : page.note,
-                          systemImage: "person.badge.key")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
+                    Button {
+                        relogin()
+                    } label: {
+                        HStack {
+                            Label(page.note.isEmpty ? "需要重新登录教务系统" : page.note,
+                                  systemImage: "person.badge.key")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Text("点此登录")
+                                .font(.footnote.weight(.semibold))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } footer: {
+                    Text("点一下会重新登录教务系统；如果需要图形验证码，会弹出验证码框。登录成功后这里会自动刷新。")
                 }
             } else if page != nil && !loading {
                 Section {
@@ -63,6 +77,27 @@ struct ExamView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }
         .refreshable { load() }
+    }
+
+    /// 会话过期时点一下：走主流程重新登录（需要验证码会弹框），
+    /// 登录成功后重查本页。
+    private func relogin() {
+        let started = model.reloginWithSavedCredentials()
+        guard started else {
+            let text = model.phase.message
+            errorMessage = text.isEmpty
+                ? "无法自动重新登录，请到「我的」里重新输入账号密码"
+                : text
+            return
+        }
+        Task {
+            // 等同步结束（最多 90 秒），再重查考试安排
+            let deadline = Date().addingTimeInterval(90)
+            while model.isSyncing, Date() < deadline {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            load()
+        }
     }
 
     private func load() {

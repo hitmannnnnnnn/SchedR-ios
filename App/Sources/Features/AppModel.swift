@@ -14,6 +14,20 @@ final class AppModel {
         case idle
         case syncing(String)
         case failed(String)
+
+        /// 提示文案（同步中/失败时才有）
+        var message: String {
+            switch self {
+            case .idle: return ""
+            case .syncing(let text): return text
+            case .failed(let text): return text
+            }
+        }
+
+        var isSyncing: Bool {
+            if case .syncing = self { return true }
+            return false
+        }
     }
 
     // MARK: - 可观察状态
@@ -148,6 +162,9 @@ final class AppModel {
         week = min(max(value, 1), max(weekCount, 1))
     }
 
+    /// 正在同步中
+    var isSyncing: Bool { phase.isSyncing }
+
     func stepWeek(_ delta: Int) {
         setWeek(week + delta)
     }
@@ -176,6 +193,28 @@ final class AppModel {
         }
         settings = settingsStore.current
         startSync(captcha: nil)
+    }
+
+    /// 重新登录：用已保存的账号与密码重新走一遍同步。
+    ///
+    /// 考试安排、成绩这些页面各自查询时，会话可能已过期（Python 侧抛 NEED_CAPTCHA）。
+    /// 之前界面只写一句「需要重新登录教务系统」，没有任何入口 ——
+    /// 用户只能猜去哪里登录。现在这个入口复用主流程：
+    /// 触发同步 → 教务要验证码就弹验证码框 → 输入后继续同步。
+    @discardableResult
+    func reloginWithSavedCredentials() -> Bool {
+        let account = settings.account.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !account.isEmpty else {
+            phase = .failed("还没有保存教务账号，请先到「我的」里登录一次")
+            return false
+        }
+        guard Crypto.decryptOrNull(settings.passwordEnc) != nil else {
+            phase = .failed("保存的密码无法解密（可能在别的设备上加密过），请重新输入密码")
+            return false
+        }
+        if case .syncing = phase { return false }
+        startSync(captcha: nil)
+        return true
     }
 
     /// 带验证码重试
