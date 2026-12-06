@@ -377,6 +377,16 @@ struct UJingView: View {
 
     @ViewBuilder
     private var washerSection: some View {
+        Section {
+            NavigationLink {
+                WasherOrderView()
+            } label: {
+                Label("洗衣下单（付费）", systemImage: "washer")
+            }
+        } footer: {
+            Text("扫码选套餐 → 下单 → 用小票余额支付。")
+        }
+
         if !washerOrders.isEmpty {
             Section("最近的洗衣订单") {
                 ForEach(washerOrders.prefix(5)) { order in

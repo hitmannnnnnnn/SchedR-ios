@@ -212,6 +212,64 @@ enum UJingAPI {
     // MARK: - 洗浴（只读）
 
     /// 门店列表
+    // MARK: - 洗衣（付费：扫码下单 + 小票支付）
+
+    /// 扫洗衣机二维码。`data.result` 含 deviceId / deviceTypeId /
+    /// createOrderEnabled / reason。
+    static func washerScan(token: String, qrCode: String) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "devices/scanWasherCode",
+            appCode: codeWasher, token: token,
+            body: ["qrCode": qrCode], h5: false
+        )
+    }
+
+    /// 该设备的洗衣套餐：`data.deviceWashModel[]`
+    static func washerPrograms(token: String, deviceID: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "app/washer/devices/program/info?deviceId=\(deviceID)",
+            appCode: codeWasher, token: token, h5: false
+        )
+    }
+
+    /// 下单。字段名与上游一致：type 1=洗衣机 2=烘干机。
+    static func washerCreateOrder(
+        token: String, body: [String: Any]
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "orders/create",
+            appCode: codeWasher, token: token, body: body, h5: false
+        )
+    }
+
+    /// 取支付参数。channel = "ticketPay"（小票余额）或 "alipay"。
+    static func washerPayArguments(
+        token: String, orderID: String, channel: String
+    ) async throws -> UJingResult {
+        let path = "payment/arguments?channel=\(channel)&orderId=\(orderID)"
+            + "&payVersion=1&couponId=&isUseRedPacket=false&redPacketId=0"
+            + "&alipayF2FNoAds=false&branchType=0&jumpToAliMini=false"
+        return try await call(
+            method: "GET", path: path, appCode: codeWasher, token: token, h5: false
+        )
+    }
+
+    /// 轮询支付结果：`data.status == "3"` 表示成功。
+    static func lastPayStatus(token: String, orderID: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "app/payment/\(orderID)/lastPayStatus",
+            appCode: codeWasher, token: token, h5: false
+        )
+    }
+
+    /// 进行中订单
+    static func washerRunning(token: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "orders/running",
+            appCode: codeWasher, token: token, h5: false
+        )
+    }
+
     // MARK: - 洗浴（付费：激活用水码）
 
     /// 设置 / 更新用水码。★ 只传 6 位，服务端返回补齐的 8 位。

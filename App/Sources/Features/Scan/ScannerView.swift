@@ -8,6 +8,13 @@ struct ScannerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var scanned: String?
 
+    /// 扫到内容后的回调（不传时保持原有「复制+提示」行为）
+    var onScanned: ((String) -> Void)?
+
+    init(onScanned: ((String) -> Void)? = nil) {
+        self.onScanned = onScanned
+    }
+
     private var isSupported: Bool {
         DataScannerViewController.isSupported && DataScannerViewController.isAvailable
     }
@@ -60,6 +67,9 @@ struct ScannerView: View {
         guard scanned == nil else { return }
         scanned = code
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if let onScanned {
+            onScanned(code)
+        }
     }
 }
 

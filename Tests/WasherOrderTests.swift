@@ -1,0 +1,139 @@
+import XCTest
+@testable import SchedR
+
+/// 洗衣下单：扫码解析、套餐解析、下单请求体、支付结果判定。
+///
+/// 重点是**支付结果的三分类**：直接扣款成功 / 需要支付宝（iOS 做不到）/
+/// 业务失败。三者混淆就会让用户以为「下单了但没扣钱」或相反。
+final class WasherOrderTests: XCTestCase {
+
+    // MARK: - 扫码
+
+    func testParsesScanResult() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "result": [
+                "deviceId": "dev-1",
+                "deviceTypeId": 12,
+                "storeId": "store-9",
+                "createOrderEnabled": true,
+                "reason": "",
+            ],
+        ])
+        let device = WasherOrder.device(result)
+        XCTAssertEqual(device?.deviceID, "dev-1")
+        XCTAssertEqual(device?.deviceTypeID, 12)
+        XCTAssertEqual(device?.storeID, "store-9")
+        XCTAssertEqual(device?.orderEnabled, true)
+    }
+
+    func testScanDisabledCarriesReason() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "result": [
+                "deviceId": "dev-2",
+                "createOrderEnabled": false,
+                "reason": "设备使用中",
+            ],
+        ])
+        XCTAssertEqual(WasherOrder.device(result)?.orderEnabled, false)
+        XCTAssertEqual(WasherOrder.device(result)?.reason, "设备使用中")
+    }
+
+    func testScanFailureReturnsNil() {
+        XCTAssertNil(WasherOrder.device(UJingAPI.UJingResult(code: 500, message: "boom", data: nil)))
+        XCTAssertNil(WasherOrder.device(UJingAPI.UJingResult(code: 0, message: "", data: [:])))
+    }
+
+    // MARK: - 套餐
+
+    func testParsesProgramsAndSkipsHidden() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "deviceWashModel": [
+                ["workModelId": 101, "workModelName": "标准洗", "basePrice": 300, "time": 40],
+                ["workModelId": 102, "workModelName": "隐藏套餐", "basePrice": 100, "hide": 1],
+                ["workModelId": 0, "workModelName": "无 id"],
+            ],
+        ])
+        let programs = WasherOrder.programs(result)
+        XCTAssertEqual(programs.count, 1, "hide=1 与缺 id 的都应被过滤")
+        XCTAssertEqual(programs[0].name, "标准洗")
+        XCTAssertEqual(programs[0].priceFen, 300)
+        XCTAssertEqual(programs[0].priceText, "3.00 元")
+    }
+
+    // MARK: - 下单请求体
+
+    func testCreatePayloadMatchesUpstreamFields() {
+        var device = WasherOrder.Device()
+        device.deviceID = "dev-1"
+        device.deviceTypeID = 12
+        device.storeID = "store-9"
+        let program = WasherOrder.Program(id: 101, name: "标准洗", priceFen: 300, minutes: 40)
+
+        let payload = WasherOrder.createPayload(device: device, program: program)
+        XCTAssertEqual(payload["type"] as? Int, 1, "1 = 洗衣机")
+        XCTAssertEqual(payload["deviceTypeId"] as? Int, 12)
+        XCTAssertEqual(payload["deviceId"] as? String, "dev-1")
+        XCTAssertEqual(payload["deviceWashModelId"] as? Int64, 101)
+        XCTAssertEqual(payload["storeId"] as? String, "store-9")
+    }
+
+    func testOrderIDFallsBackToID() {
+        let a = UJingAPI.UJingResult(code: 0, message: "", data: ["orderId": "o1"])
+        XCTAssertEqual(WasherOrder.orderID(a), "o1")
+        let b = UJingAPI.UJingResult(code: 0, message: "", data: ["id": "o2"])
+        XCTAssertEqual(WasherOrder.orderID(b), "o2")
+        XCTAssertEqual(WasherOrder.orderID(UJingAPI.UJingResult(code: 0, message: "", data: [:])), "")
+    }
+
+    // MARK: - 支付结果判定
+
+    func testSkipPayMeansPaid() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: ["skipPay": true])
+        XCTAssertEqual(WasherOrder.payOutcome(result), .paid)
+    }
+
+    func testJumpToQueryMeansPaid() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: ["jumpToQuery": true])
+        XCTAssertEqual(WasherOrder.payOutcome(result), .paid)
+    }
+
+    func testOrderInfoMeansNeedsAlipay() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "payInfo": ["orderInfo": "alipay_signed_string"],
+        ])
+        let outcome = WasherOrder.payOutcome(result)
+        guard case .needsAlipay(let orderInfo, _) = outcome else {
+            return XCTFail("应判为需要支付宝，实际：\(outcome)")
+        }
+        XCTAssertEqual(orderInfo, "alipay_signed_string")
+    }
+
+    func testBusinessFailureKeepsCodeAndMessage() {
+        let result = UJingAPI.UJingResult(code: 2317, message: "小票余额不足", data: nil)
+        guard case .failed(let code, let message) = WasherOrder.payOutcome(result) else {
+            return XCTFail("应判为业务失败")
+        }
+        XCTAssertEqual(code, 2317)
+        XCTAssertEqual(message, "小票余额不足")
+    }
+
+    /// 成功但没有 skipPay 也没有支付参数：不能当作已支付
+    func testEmptySuccessIsNotPaid() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [:])
+        guard case .failed = WasherOrder.payOutcome(result) else {
+            return XCTFail("空结果不能当作支付成功")
+        }
+    }
+
+    func testPaidStatusNeedsStringThree() {
+        XCTAssertTrue(WasherOrder.paidFromStatus(
+            UJingAPI.UJingResult(code: 0, message: "", data: ["status": "3"])
+        ))
+        XCTAssertFalse(WasherOrder.paidFromStatus(
+            UJingAPI.UJingResult(code: 0, message: "", data: ["status": "1"])
+        ))
+        XCTAssertFalse(WasherOrder.paidFromStatus(
+            UJingAPI.UJingResult(code: 0, message: "", data: [:])
+        ))
+    }
+}
