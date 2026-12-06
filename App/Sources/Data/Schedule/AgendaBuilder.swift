@@ -175,6 +175,20 @@ enum AgendaBuilder {
         ).isActive
     }
 
+    /// 按设置判定「今天在不在学期内」。
+    ///
+    /// ★ 必须用 `EffectiveCourses.phase(settings:)`：用户没手动设起始日时
+    ///   `settings.termStartEpochDay` 是 0，直接拿 0 去算会把每一天都判成
+    ///   「不在学期内」，日程页于是永远显示「今天没有课」——真机上就是这个现象
+    ///   （课表页用的是推算值，所以两边曾经不一致）。
+    static func isInTerm(
+        settings: AppSettings,
+        today: Date,
+        calendar: Calendar = .current
+    ) -> Bool {
+        EffectiveCourses.phase(settings, now: today, calendar: calendar).isActive
+    }
+
     // MARK: - 工具
 
     static func minutes(of date: Date, calendar: Calendar = .current) -> Int {

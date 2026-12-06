@@ -288,4 +288,49 @@ final class AgendaBuilderTests: XCTestCase {
         XCTAssertEqual(AgendaBuilder.clock(8 * 60), "08:00")
         XCTAssertEqual(AgendaBuilder.clock(14 * 60 + 5), "14:05")
     }
+
+    // MARK: - 学期判定（真机「今天没有课」的根因）
+
+    /// 没手动设起始日（termStartEpochDay == 0）时，必须按推算的校历判定，
+    /// 而不是当成「不在学期内」。
+    func testInTermUsesDerivedStartWhenUnset() {
+        var settings = AppSettings()
+        settings.termStartEpochDay = 0
+        settings.termWeeks = 19
+
+        // 用推算出的起始日往后 3 周的那一天
+        let start = EffectiveCourses.effectiveStart(settings)
+        XCTAssertTrue(start.derived, "没设起始日时应为推算值")
+        let calendar = Calendar.current
+        let startDate = EpochDay.date(from: start.epochDay, calendar: calendar)
+        let thirdWeek = calendar.date(byAdding: .day, value: 20, to: startDate)!
+
+        XCTAssertTrue(
+            AgendaBuilder.isInTerm(settings: settings, today: thirdWeek),
+            "学期第 3 周应在学期内"
+        )
+    }
+
+    /// 显式设了起始日时照旧
+    func testInTermWithExplicitStart() {
+        var settings = AppSettings()
+        settings.termWeeks = 19
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2026, month: 9, day: 7))!
+        settings.termStartEpochDay = EpochDay.day(from: start, calendar: calendar)
+
+        XCTAssertTrue(AgendaBuilder.isInTerm(settings: settings, today: start))
+        let after = calendar.date(byAdding: .day, value: 19 * 7 + 3, to: start)!
+        XCTAssertFalse(AgendaBuilder.isInTerm(settings: settings, today: after),
+                       "超出总周数后不该仍判在学期内")
+    }
+
+    /// 直接用 0 作起始日时，phase 必须给出「非活跃」——
+    /// 这正是旧实现把日程页判空的机制，写成测试防止回退。
+    func testZeroEpochDayIsNotActive() {
+        let phase = EffectiveCourses.phase(
+            termStartEpochDay: 0, termWeeks: 19, now: Date()
+        )
+        XCTAssertFalse(phase.isActive)
+    }
 }

@@ -227,6 +227,11 @@ struct UJingView: View {
 
     private var accountSection: some View {
         Section("账号") {
+            NavigationLink {
+                RechargeView()
+            } label: {
+                LabeledContent("余额", value: balance?.totalText ?? "—")
+            }
             if !account.nickText.isEmpty {
                 LabeledContent("昵称", value: account.nickText)
             }
@@ -235,7 +240,6 @@ struct UJingView: View {
                 LabeledContent("学院", value: account.college)
             }
             LabeledContent("服务主体", value: "\(account.serviceSubjectID)")
-            LabeledContent("余额", value: balance?.totalText ?? "—")
             if let balance, balance.giftFen > 0 {
                 LabeledContent("其中赠送", value: balance.giftText)
             }

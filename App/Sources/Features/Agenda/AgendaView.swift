@@ -40,11 +40,9 @@ struct AgendaView: View {
     private var currentWeek: Int { EffectiveCourses.currentWeek(model.settings, now: now) }
 
     private var inTerm: Bool {
-        AgendaBuilder.isInTerm(
-            termStartEpochDay: model.settings.termStartEpochDay,
-            today: now,
-            termWeeks: model.weekCount
-        )
+        // 用推算后的起始日判定；直接读 termStartEpochDay 会把它当 0（没设过），
+        // 于是整页永远「今天没有课」。
+        AgendaBuilder.isInTerm(settings: model.settings, today: now)
     }
 
     private var todaysCourses: [CourseBlock] {

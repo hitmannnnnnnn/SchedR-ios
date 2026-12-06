@@ -1,0 +1,191 @@
+import SwiftUI
+
+/// 店铺小票充值：选档位 → 建单 → 支付宝付款 → 回本页自动查结果。
+///
+/// 说明两句实话：
+///  · 充值只能用支付宝（平台侧配置），余额够不够都走这条路；
+///  · 支付结果以 `bill/rechargeOrder/lastStatus` 的 `status == 2` 为准，
+///    不靠支付宝回跳，所以付完回来会自动刷新。
+struct RechargeView: View {
+    @Environment(AppModel.self) private var model
+    @State private var items: [UJingRecharge.Item] = []
+    @State private var balanceText = "—"
+    @State private var loading = false
+    @State private var busy = false
+    @State private var message = ""
+    @State private var failed = false
+    @State private var alipayURL: URL?
+
+    private let store = UJingStore()
+
+    private var account: UJingAccount { store.account() }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("当前余额", value: balanceText)
+            } header: {
+                Text("小票余额")
+            } footer: {
+                Text("充值的钱进 U净 小票余额，取水、洗浴都从这里扣。")
+            }
+
+            if loading && items.isEmpty {
+                Section {
+                    HStack { Spacer(); ProgressView("读取档位…"); Spacer() }
+                }
+            } else if items.isEmpty {
+                Section {
+                    ContentUnavailableView(
+                        "没有可用的充值档位",
+                        systemImage: "creditcard",
+                        description: Text(message.isEmpty ? "请稍后重试" : message)
+                    )
+                }
+            } else {
+                Section {
+                    ForEach(items) { item in
+                        Button {
+                            Task { await create(item) }
+                        } label: {
+                            HStack {
+                                Text(item.titleText).font(.subheadline)
+                                Spacer()
+                                Text(item.priceText)
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy)
+                    }
+                } header: {
+                    Text("选择充值金额")
+                }
+            }
+
+            if let url = alipayURL {
+                Section {
+                    Button {
+                        UIApplication.shared.open(url)
+                        Task { await pollPaid() }
+                    } label: {
+                        HStack {
+                            if busy { ProgressView().controlSize(.small) }
+                            Label(busy ? "等待支付结果…" : "用支付宝支付",
+                                  systemImage: "arrow.up.right.square")
+                                .fontWeight(.semibold)
+                        }
+                    }
+                    .disabled(busy)
+                } footer: {
+                    Text("付完回到本页会自动查询；充值结果以服务端为准。")
+                }
+            }
+
+            if !message.isEmpty {
+                Section {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(failed ? .red : .secondary)
+                }
+            }
+        }
+        .navigationTitle("充值")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        guard account.loggedIn else {
+            message = "请先登录 U净"
+            failed = true
+            return
+        }
+        loading = true
+        defer { loading = false }
+        do {
+            let result = try await UJingAPI.rechargeItems(token: account.token)
+            items = UJingRecharge.items(result)
+            if items.isEmpty {
+                failed = true
+                message = result.message.isEmpty ? "读取档位失败" : result.message
+            }
+            await refreshBalance()
+        } catch {
+            failed = true
+            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func refreshBalance() async {
+        guard account.loggedIn else { return }
+        if let result = try? await UJingAPI.balance(
+            token: account.token, subjectID: account.serviceSubjectID
+        ), let parsed = UJingModels.balance(result) {
+            balanceText = parsed.totalText
+        }
+    }
+
+    private func create(_ item: UJingRecharge.Item) async {
+        guard account.loggedIn else { return }
+        busy = true
+        failed = false
+        message = ""
+        alipayURL = nil
+        defer { busy = false }
+
+        do {
+            let result = try await UJingAPI.rechargeCreate(
+                token: account.token,
+                totalFeeFen: item.priceFen,
+                channel: "alipay",
+                subjectID: account.serviceSubjectID
+            )
+            guard result.ok else {
+                failed = true
+                message = result.message.isEmpty
+                    ? "建单失败（\(result.code)）"
+                    : "建单失败（\(result.code)）：\(result.message)"
+                return
+            }
+            let pay = UJingRecharge.payInfo(result)
+            if let target = AlipayLauncher.resolve(orderInfo: pay.orderInfo, url: pay.url) {
+                alipayURL = target
+                message = "充值单已创建（\(item.priceText)），点「用支付宝支付」完成付款。"
+            } else {
+                failed = true
+                message = "服务端没有返回可用的支付参数。"
+            }
+        } catch {
+            failed = true
+            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    /// 付完回来轮询 `lastStatus`，最多 60 秒
+    private func pollPaid() async {
+        guard account.loggedIn else { return }
+        busy = true
+        failed = false
+        defer { busy = false }
+
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let result = try? await UJingAPI.rechargeLastStatus(token: account.token) else {
+                continue
+            }
+            if UJingRecharge.paid(result) {
+                message = "充值成功"
+                failed = false
+                alipayURL = nil
+                await refreshBalance()
+                return
+            }
+        }
+        message = "还没查到充值结果。如果已经付过，稍后回来刷新；未支付的充值单会按平台规则失效。"
+        failed = true
+    }
+}

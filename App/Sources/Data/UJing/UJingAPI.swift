@@ -327,6 +327,45 @@ enum UJingAPI {
         )
     }
 
+    /// 店铺小票充值档位。`data.list[].{id, price(分), giftAmount(分)}`
+    static func rechargeItems(token: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "app/bill/recharge/itemV2",
+            appCode: codeWasher, token: token, h5: false
+        )
+    }
+
+    /// 创建充值单。
+    ///
+    /// 真实请求体来自 `water/buyticket.js` 的 goPay()：
+    /// `{serviceSubjectId, totalFee, channel, redPacketId, branchType, payVersion}`。
+    /// ★ 字段是 `channel` / `totalFee`（分），不是 payChannel / itemId。
+    static func rechargeCreate(
+        token: String, totalFeeFen: Int, channel: String, subjectID: Int
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "bill/recharge/create",
+            appCode: codeWasher, token: token,
+            body: [
+                "serviceSubjectId": subjectID,
+                "totalFee": totalFeeFen,
+                "channel": channel,
+                "redPacketId": 0,
+                "branchType": 0,
+                "payVersion": 1,
+            ],
+            h5: false
+        )
+    }
+
+    /// 最近一笔充值单的支付状态。`data.status == 2` 表示已支付。
+    static func rechargeLastStatus(token: String) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "bill/rechargeOrder/lastStatus",
+            appCode: codeWasher, token: token, h5: false
+        )
+    }
+
     /// 轮询支付结果：`data.status == "3"` 表示成功。
     static func lastPayStatus(token: String, orderID: String) async throws -> UJingResult {
         try await call(
