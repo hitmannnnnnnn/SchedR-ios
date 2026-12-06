@@ -357,6 +357,8 @@ enum UJingModels {
         var remainTime: Int
 
         var finished: Bool { status == "50" }
+        /// 下单时间（本地时区，`2026-12-02 17:55`）
+        var createAtText: String { UJingModels.displayTime(createAt) }
         var statusText: String { statusRemark.isEmpty ? status : statusRemark }
 
         /// 「示例苑1号楼-3楼 · 2 号机」
