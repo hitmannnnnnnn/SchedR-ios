@@ -57,18 +57,19 @@ final class MyReserveActionTests: XCTestCase {
     // MARK: - 时间与时长
 
     func testDurationUnderOneHour() {
-        let r = reserve(0, startMs: 1_000, endMs: 1_000 + 30 * 60_000)
+        let r = reserve(0, startMs: 1_000_000, endMs: 1_000_000 + 30 * 60_000)
         XCTAssertEqual(r.durationMinutes, 30)
         XCTAssertEqual(r.durationText, "30 分钟")
     }
 
     func testDurationWholeHours() {
-        let r = reserve(0, startMs: 0, endMs: 2 * 60 * 60_000)
+        // startMs 必须为正：0 表示「接口没给时间」，此时不显示时长
+        let r = reserve(0, startMs: 1_000_000, endMs: 1_000_000 + 2 * 60 * 60_000)
         XCTAssertEqual(r.durationText, "2 小时")
     }
 
     func testDurationWithRemainder() {
-        let r = reserve(0, startMs: 0, endMs: 90 * 60_000)
+        let r = reserve(0, startMs: 1_000_000, endMs: 1_000_000 + 90 * 60_000)
         XCTAssertEqual(r.durationMinutes, 90)
         XCTAssertEqual(r.durationText, "1 小时 30 分")
     }
