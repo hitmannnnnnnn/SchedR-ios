@@ -22,11 +22,14 @@ struct UJingView: View {
     @State private var washerOrders: [UJingModels.WasherOrder] = []
     @State private var balance: UJingModels.Balance?
     @State private var loadingData = false
+    /// 每个接口各自的失败原因（为空表示都成功）
+    @State private var loadFailures: [String] = []
 
     var body: some View {
         List {
             if account.loggedIn {
                 accountSection
+                failureSection
                 showerSection
                 washerSection
                 waterSection
@@ -231,6 +234,22 @@ struct UJingView: View {
         }
     }
 
+    /// 部分/全部请求失败时，逐条列出是哪一项失败、为什么
+    @ViewBuilder
+    private var failureSection: some View {
+        if !loadFailures.isEmpty {
+            Section("加载失败") {
+                ForEach(loadFailures, id: \.self) { line in
+                    Label(line, systemImage: "exclamationmark.triangle")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+                Button("重试") { reloadAll() }
+                    .font(.footnote)
+            }
+        }
+    }
+
     @ViewBuilder
     private var showerSection: some View {
         if !stores.stores.isEmpty {
@@ -344,35 +363,92 @@ struct UJingView: View {
 
     // MARK: - 数据加载
 
+    /// 一次请求的结果：成功给值，失败给一句人话。
+    private struct Loaded<T> {
+        var value: T?
+        var failure: String?
+    }
+
+    /// 统一处理「抛异常」与「业务码非 0」两种失败。
+    ///
+    /// 之前这里五个请求全用 `try?` 吞掉，业务码失败（比如登录过期返回 401）
+    /// 也不会抛错 —— 结果就是用户看到一片空白，没有任何提示。
+    private func load<T>(
+        _ label: String,
+        _ operation: () async throws -> UJingAPI.UJingResult,
+        _ parse: (UJingAPI.UJingResult) -> T
+    ) async -> Loaded<T> {
+        do {
+            let result = try await operation()
+            guard result.ok else {
+                let detail = result.message.isEmpty ? "code \(result.code)" : result.message
+                return Loaded(value: nil, failure: "\(label)：\(detail)")
+            }
+            return Loaded(value: parse(result), failure: nil)
+        } catch {
+            let detail = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return Loaded(value: nil, failure: "\(label)：\(detail)")
+        }
+    }
+
     private func reloadAll() {
         guard !loadingData, account.loggedIn else { return }
         loadingData = true
+        loadFailures = []
         let token = account.token
         let subject = account.serviceSubjectID
 
         Task {
             // 顺序取只读接口：都是毫秒级，换并发不值得多担一份并发错误的类型麻烦
-            let storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
-            let statusResult = try? await UJingAPI.showerUserStatus(
-                token: token, subjectID: subject
-            )
-            let codeResult = try? await UJingAPI.waterFixCode(token: token, subjectID: subject)
-            let ordersResult = try? await UJingAPI.waterOrderList(token: token, limit: 5)
-            let washerResult = try? await UJingAPI.washerHistory(token: token)
-            let balanceResult = try? await UJingAPI.balance(token: token, subjectID: subject)
+            let storesLoad = await load("洗浴门店") {
+                try await UJingAPI.showerStores(token: token, subjectID: subject)
+            } parse: { UJingModels.showerStores($0) }
+
+            let statusLoad = await load("洗浴状态") {
+                try await UJingAPI.showerUserStatus(token: token, subjectID: subject)
+            } parse: { UJingModels.showerStatus($0) }
+
+            let codeLoad = await load("取水码") {
+                try await UJingAPI.waterFixCode(token: token, subjectID: subject)
+            } parse: { UJingModels.waterFixCode($0) }
+
+            let ordersLoad = await load("饮水订单") {
+                try await UJingAPI.waterOrderList(token: token, limit: 5)
+            } parse: { UJingModels.waterOrders($0) }
+
+            let washerLoad = await load("洗衣订单") {
+                try await UJingAPI.washerHistory(token: token)
+            } parse: { UJingModels.washerOrders($0) }
+
+            let balanceLoad = await load("余额") {
+                try await UJingAPI.balance(token: token, subjectID: subject)
+            } parse: { UJingModels.balance($0) }
 
             await MainActor.run {
-                if let storesResult { stores = UJingModels.showerStores(storesResult) }
-                if let statusResult { showerStatus = UJingModels.showerStatus(statusResult) }
-                if let codeResult { fixCode = UJingModels.waterFixCode(codeResult) }
-                if let ordersResult { orders = UJingModels.waterOrders(ordersResult) }
-                if let washerResult { washerOrders = UJingModels.washerOrders(washerResult) }
-                if let balanceResult, let parsed = UJingModels.balance(balanceResult) {
-                    balance = parsed
+                if let value = storesLoad.value { stores = value }
+                if let value = statusLoad.value { showerStatus = value }
+                if let value = codeLoad.value { fixCode = value }
+                if let value = ordersLoad.value { orders = value }
+                if let value = washerLoad.value { washerOrders = value }
+                if let value = balanceLoad.value {
+                    balance = value
                     store.updateAccount { account in
-                        account.balanceFen = parsed.totalFen
+                        account.balanceFen = value.totalFen
                         account.balanceAt = Int64(Date().timeIntervalSince1970 * 1000)
                     }
+                }
+
+                // 六个 Loaded<T> 是不同的泛型，不能放进同一个数组；
+                // 逐个取 failure（都是 String?）再压平
+                loadFailures = [
+                    storesLoad.failure, statusLoad.failure, codeLoad.failure,
+                    ordersLoad.failure, washerLoad.failure, balanceLoad.failure,
+                ].compactMap { $0 }
+
+                // 全部失败通常是登录过期：直接提示重新登录，而不是让用户对着空页面猜
+                if loadFailures.count == 6 {
+                    isError = true
+                    message = "所有请求都失败了，登录可能已过期：请退出登录后重新登录。"
                 }
                 loadingData = false
             }
