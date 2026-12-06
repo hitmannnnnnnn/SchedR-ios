@@ -538,15 +538,15 @@ struct UJingView: View {
                     }
                 }
 
-                // 六个 Loaded<T> 是不同的泛型，不能放进同一个数组；
-                // 逐个取 failure（都是 String?）再压平
+                // 三个 Loaded<T> 是不同的泛型，不能放进同一个数组；
+                // 逐个取 failure（都是 String?）再压平。
+                // （饮水/洗衣订单已搬到各自子页面，主页不再请求它们。）
                 loadFailures = [
-                    storesLoad.failure, statusLoad.failure, codeLoad.failure,
-                    ordersLoad.failure, washerLoad.failure, balanceLoad.failure,
+                    storesLoad.failure, statusLoad.failure, balanceLoad.failure,
                 ].compactMap { $0 }
 
                 // 全部失败通常是登录过期：直接提示重新登录，而不是让用户对着空页面猜
-                if loadFailures.count == 6 {
+                if loadFailures.count == 3 {
                     isError = true
                     message = "所有请求都失败了，登录可能已过期：请退出登录后重新登录。"
                 }
