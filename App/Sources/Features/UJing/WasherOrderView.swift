@@ -1,11 +1,11 @@
 import SwiftUI
 import VisionKit
 
-/// 洗衣下单：扫码 → 选套餐 → 下单 → 小票余额支付。
+/// 洗衣下单：扫码 → 选套餐（可加购）→ 下单 → 支付宝支付。
 ///
-/// 整个流程都照上游 `UJingViewModel` 的字段名与判定写，没有自创接口。
-/// 支付只走「小票余额」（ticketPay）：支付宝通道在 iOS 上没有 SDK 注册，
-/// 服务端若坚持返回支付宝参数，这里会**明确说明做不到**，而不是假装成功。
+/// 洗衣机在平台上只支持支付宝支付，所以这里**没有**小票余额这条路：
+/// 下单后直接取支付宝支付参数，用 alipays:// 唤起收银台，
+/// 再用 lastPayStatus 轮询确认结果。
 struct WasherOrderView: View {
     @Environment(AppModel.self) private var model
     @StateObject private var state = WasherOrderState()
@@ -31,11 +31,7 @@ struct WasherOrderView: View {
 
             if let device = state.device {
                 Section {
-                    LabeledContent("设备", value: device.deviceID)
                     LabeledContent("状态", value: device.orderEnabled ? "可下单" : (device.reason.isEmpty ? "不可用" : device.reason))
-                    if !device.storeID.isEmpty {
-                        LabeledContent("门店", value: device.storeID)
-                    }
                 } header: {
                     Text("识别结果")
                 }
@@ -137,29 +133,26 @@ struct WasherOrderView: View {
                     }
                     .disabled(state.busy || state.selected == nil || !(state.device?.orderEnabled ?? false))
 
-                    if !state.orderID.isEmpty {
+                    if let url = state.alipayURL {
                         Button {
-                            Task { await state.pay() }
+                            UIApplication.shared.open(url)
+                            Task { await state.pollPaid() }
                         } label: {
-                            if state.busy { ProgressView().controlSize(.small) }
-                            Text(state.busy ? state.stepText : "用小票余额支付")
-                        }
-                        .disabled(state.busy)
-
-                        if let url = state.alipayURL {
-                            Button {
-                                UIApplication.shared.open(url)
-                                Task { await state.pollPaid() }
-                            } label: {
-                                Label("用支付宝支付", systemImage: "arrow.up.right.square")
+                            HStack {
+                                if state.busy { ProgressView().controlSize(.small) }
+                                Label(state.busy ? state.stepText : "用支付宝支付",
+                                      systemImage: "arrow.up.right.square")
                                     .fontWeight(.semibold)
                             }
                         }
+                        .disabled(state.busy)
                     }
                 } header: {
                     Text("下单与支付")
                 } footer: {
-                    Text("支付走小票余额（ticketPay）。若平台要求支付宝，iOS 无法完成 —— 那一步会明确提示。")
+                    Text(state.orderID.isEmpty
+                         ? "下单后会跳到支付宝收银台。"
+                         : "付完回到本页，会自动查询支付结果。")
                 }
             }
 
@@ -169,12 +162,6 @@ struct WasherOrderView: View {
                         .font(.footnote)
                         .foregroundStyle(state.failed ? .red : .secondary)
                 }
-            }
-
-            Section {
-                LabeledContent("余额", value: state.account?.balanceText ?? "—")
-            } footer: {
-                Text("洗衣费用从 U净 余额（小票）扣。余额不足时平台会返回业务码，这里会原样显示。")
             }
         }
         .navigationTitle("洗衣下单")
@@ -190,7 +177,7 @@ struct WasherOrderView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("套餐：\(state.selected?.name ?? "未选择")。下单后还需要支付，费用从 U净 余额扣。")
+            Text("套餐：\(state.selected?.name ?? "未选择")。下单后会跳到支付宝付款。")
         }
         .sheet(isPresented: $state.showScanner) {
             ScannerView { code in
@@ -323,43 +310,44 @@ final class WasherOrderState: ObservableObject {
                 return
             }
             orderID = id
-            message = "已下单（\(id)），请继续支付"
+            message = "已下单（\(id)），正在获取支付信息…"
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             failed = true
+            return
         }
+        // 洗衣机只走支付宝：下单成功后立刻取支付参数并准备唤起
+        await prepareAlipay()
     }
 
-    func pay() async {
+    /// 下单后直接取支付宝支付参数（洗衣机只走支付宝，没有小票余额这条路）
+    func prepareAlipay() async {
         guard let account, !orderID.isEmpty else { return }
         busy = true
         failed = false
-        stepText = "支付中…"
+        stepText = "获取支付信息…"
         defer { busy = false; stepText = "" }
 
         do {
             let result = try await UJingAPI.washerPayArguments(
-                token: account.token, orderID: orderID, channel: "ticketPay"
+                token: account.token, orderID: orderID, channel: "alipay"
             )
             switch WasherOrder.payOutcome(result) {
             case .paid:
-                message = "支付成功（小票余额已扣）"
+                message = "支付成功"
                 failed = false
-                await refreshBalance()
+                alipayURL = nil
             case .needsAlipay(let orderInfo, let url):
                 if let target = AlipayLauncher.resolve(orderInfo: orderInfo, url: url) {
                     alipayURL = target
-                    message = "订单已创建，点下面的「用支付宝支付」完成付款。"
+                    message = "订单已创建，点「用支付宝支付」完成付款。"
                     failed = false
                 } else {
-                    message = """
-                    平台要求支付宝支付，但返回的支付参数里没有可用的唤起信息。
-                    订单已创建但未支付，可在官方 App 里继续支付。
-                    """
+                    message = "订单已创建，但支付参数里没有可用的唤起信息。"
                     failed = true
                 }
             case .failed(let code, let text):
-                message = text.isEmpty ? "支付失败（\(code)）" : "支付失败（\(code)）：\(text)"
+                message = text.isEmpty ? "取支付参数失败（\(code)）" : "取支付参数失败（\(code)）：\(text)"
                 failed = true
             }
         } catch {
@@ -385,21 +373,10 @@ final class WasherOrderState: ObservableObject {
                 message = "支付成功"
                 failed = false
                 alipayURL = nil
-                await refreshBalance()
                 return
             }
         }
-        message = "还没查到支付结果。如果已经付过，稍后点「用小票余额支付」再查一次；未支付的订单会按平台规则失效。"
+        message = "还没查到支付结果。如果已经付过，稍后再点一次「用支付宝支付」旁的查询；未支付订单会按平台规则失效。"
         failed = true
-    }
-
-    private func refreshBalance() async {
-        guard let account else { return }
-        if let result = try? await UJingAPI.balance(
-            token: account.token, subjectID: account.serviceSubjectID
-        ), let parsed = UJingModels.balance(result) {
-            store.updateAccount { $0.balanceFen = parsed.totalFen }
-            self.account?.balanceFen = parsed.totalFen
-        }
     }
 }
