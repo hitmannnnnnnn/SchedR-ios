@@ -90,7 +90,7 @@ struct SelfCheckView: View {
         do {
             try bridge.start()
             try bridge.selftest()
-            let info = (try? bridge.call("urp_bridge", "platform_info", [])) ?? ""
+            let info = (try? bridge.call("urp_bridge", "platform_info")) ?? ""
             results.append(SelfCheckItem(
                 id: "python",
                 title: "内嵌 Python",
