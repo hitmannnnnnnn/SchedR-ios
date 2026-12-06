@@ -37,7 +37,7 @@ final class UJingModelsTests: XCTestCase {
 
     func testShowerStoreOpenText() {
         let store = UJingModels.ShowerStore(
-            id: "x", name: "东8", businessStart: "03:30", businessEnd: "22:30",
+            id: "x", name: "示例浴", businessStart: "03:30", businessEnd: "22:30",
             free: 1, busy: 2, fault: 0, serviceSubjectID: 38057
         )
         XCTAssertEqual(store.openText, "03:30-22:30")
@@ -92,7 +92,7 @@ final class UJingModelsTests: XCTestCase {
 
         XCTAssertEqual(orders.count, 3, "请求时 limit=3")
         let first = try XCTUnwrap(orders.first)
-        XCTAssertEqual(first.storeName, "东1-饮水机")
+        XCTAssertEqual(first.storeName, "示例楼-饮水机")
         XCTAssertEqual(first.payPrice, 0.28, accuracy: 0.001)
         XCTAssertEqual(first.payModeName, "小票支付")
         XCTAssertFalse(first.createAt.isEmpty, "时间字段是 ISO 字符串")
@@ -141,7 +141,7 @@ final class UJingModelsTests: XCTestCase {
         let first = try XCTUnwrap(orders.first)
         XCTAssertGreaterThan(first.id, 0)
         XCTAssertEqual(first.deviceTypeName, "波轮机")
-        XCTAssertEqual(first.storeName, "示例苑1号楼-5楼")
+        XCTAssertEqual(first.storeName, "示例苑1号楼-3楼")
         XCTAssertEqual(first.status, "50")
         XCTAssertEqual(first.statusText, "订单完成")
         XCTAssertTrue(first.finished)

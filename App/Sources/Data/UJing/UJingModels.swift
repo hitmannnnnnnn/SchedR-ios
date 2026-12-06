@@ -243,7 +243,7 @@ enum UJingModels {
         var finished: Bool { status == "50" }
         var statusText: String { statusRemark.isEmpty ? status : statusRemark }
 
-        /// 「示例苑1号楼-5楼 · 2 号机」
+        /// 「示例苑1号楼-3楼 · 2 号机」
         var deviceText: String {
             let machine = deviceNo.isEmpty ? "" : "\(deviceNo) 号机"
             if storeName.isEmpty { return machine }

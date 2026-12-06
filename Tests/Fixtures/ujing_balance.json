@@ -6,16 +6,16 @@
   "userId": 10000001,
   "userMobile": "13800000000",
   "franchiseeMobile": "13800000000",
-  "franchiseeId": 32089,
+  "franchiseeId": 32000,
   "serviceSubjectId": 38057,
   "serviceSubjectName": "天津工业大学",
   "franchiseeName": "",
   "giftBalance": 0,
   "rechargeBalance": 1366,
   "recharged": 1,
-  "firstRechargeTime": "2026-08-31T14:39:52Z",
-  "createdAt": "2026-08-31T14:37:51Z",
-  "updatedAt": "2026-12-03T14:59:07Z",
+  "firstRechargeTime": "2025-08-31T14:39:52Z",
+  "createdAt": "2025-08-31T14:37:51Z",
+  "updatedAt": "2025-12-03T14:59:07Z",
   "isDisable": 0,
   "isBillRefundStatus": 1,
   "appJumpPath": "",
@@ -30,6 +30,7 @@
   "mobile": "13800000000",
   "waterOnlySinglePay": 0,
   "waterSignWechatPayMiniConfig": 0,
-  "alipayMiniBuyBillEnable": 1
+  "alipayMiniBuyBillEnable": 1,
+  "lbUserId": 10000003
  }
 }

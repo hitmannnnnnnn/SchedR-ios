@@ -2,14 +2,14 @@
  "code": 0,
  "message": "success",
  "data": {
-  "latestStoreId": "00000000000000000000001",
+  "latestStoreId": "0000000000000000000000001",
   "stores": [
    {
-    "id": "60bed45bd5ad8c5a27000019",
+    "id": "0000000000000000000000001",
     "businessStartTime": "03:30",
     "businessEndTime": "22:30",
-    "name": "东8-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-1",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 9,
@@ -22,11 +22,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bfbec8b4627000017",
+    "id": "0000000000000000000000002",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "北4-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-2",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 9,
@@ -39,11 +39,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45b3cb52e5427000014",
+    "id": "0000000000000000000000003",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "北1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-3",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 1,
@@ -56,11 +56,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bf70cf94027000017",
+    "id": "0000000000000000000000004",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东6-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-4",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 11,
@@ -73,11 +73,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bd5ad8c5a2700001a",
+    "id": "0000000000000000000000005",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东5-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-5",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 6,
@@ -90,11 +90,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45b3cb52e5427000015",
+    "id": "0000000000000000000000006",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西7-2",
-    "franchiseeId": 32089,
+    "name": "示例浴-6",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 1,
@@ -107,11 +107,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bfbec8b4627000018",
+    "id": "0000000000000000000000007",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西-5-2",
-    "franchiseeId": 32089,
+    "name": "示例浴-7",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 7,
@@ -124,11 +124,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45b3cb52e5427000016",
+    "id": "0000000000000000000000008",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东7-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-8",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -141,11 +141,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bf70cf94027000018",
+    "id": "0000000000000000000000009",
     "businessStartTime": "15:00",
     "businessEndTime": "22:30",
-    "name": "西8-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-9",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 2,
@@ -158,11 +158,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bd5ad8c5a2700001b",
+    "id": "0000000000000000000000010",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西6-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-10",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -175,11 +175,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bfbec8b4627000019",
+    "id": "0000000000000000000000011",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西3-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-11",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 4,
@@ -192,11 +192,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bd5ad8c5a2700001c",
+    "id": "0000000000000000000000012",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东2-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-12",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 8,
@@ -209,11 +209,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bd5ad8c5a2700001d",
+    "id": "0000000000000000000000013",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东4-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-13",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 11,
@@ -226,11 +226,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45b3cb52e5427000017",
+    "id": "0000000000000000000000014",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-14",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 1,
@@ -243,11 +243,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45bd5ad8c5a2700001e",
+    "id": "0000000000000000000000015",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西4-3-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-15",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 2,
@@ -260,11 +260,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b462700001a",
+    "id": "0000000000000000000000016",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "北2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-16",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 6,
@@ -277,11 +277,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45c3cb52e5427000018",
+    "id": "0000000000000000000000017",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "北3-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-17",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 8,
@@ -294,11 +294,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a2700001f",
+    "id": "0000000000000000000000018",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东9-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-18",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 4,
@@ -311,11 +311,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b462700001b",
+    "id": "0000000000000000000000019",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东10-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-19",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 6,
@@ -328,11 +328,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cf70cf94027000019",
+    "id": "0000000000000000000000020",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东3-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-20",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 5,
@@ -345,11 +345,11 @@
     "supportPartner": false
    },
    {
-    "id": "00000000000000000000001",
+    "id": "0000000000000000000000021",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东1-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-21",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -362,11 +362,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a27000020",
+    "id": "0000000000000000000000022",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东7-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-22",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 5,
@@ -379,11 +379,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b462700001c",
+    "id": "0000000000000000000000023",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东5-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-23",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -396,11 +396,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45c3cb52e5427000020",
+    "id": "0000000000000000000000024",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东6-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-24",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -413,11 +413,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a27000021",
+    "id": "0000000000000000000000025",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东8-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-25",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 4,
@@ -430,11 +430,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b462700001d",
+    "id": "0000000000000000000000026",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东4-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-26",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 7,
@@ -447,11 +447,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cf70cf9402700001b",
+    "id": "0000000000000000000000027",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东1-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-27",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 4,
@@ -464,11 +464,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45c3cb52e542700001a",
+    "id": "0000000000000000000000028",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东3-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-28",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 5,
@@ -481,11 +481,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a27000022",
+    "id": "0000000000000000000000029",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "东2-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-29",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 4,
@@ -498,11 +498,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45c3cb52e542700001b",
+    "id": "0000000000000000000000030",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西3-3-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-30",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 6,
@@ -515,11 +515,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b462700001e",
+    "id": "0000000000000000000000031",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西4-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-31",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 11,
@@ -532,11 +532,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cf70cf9402700001c",
+    "id": "0000000000000000000000032",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西7-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-32",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -549,11 +549,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45c3cb52e542700001c",
+    "id": "0000000000000000000000033",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西8-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-33",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 5,
@@ -566,11 +566,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a27000023",
+    "id": "0000000000000000000000034",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西6-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-34",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 2,
@@ -583,11 +583,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45c3cb52e542700001d",
+    "id": "0000000000000000000000035",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西5-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-35",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 5,
@@ -600,11 +600,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a27000024",
+    "id": "0000000000000000000000036",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西3-1-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-36",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -617,11 +617,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cf70cf9402700001d",
+    "id": "0000000000000000000000037",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西4-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-37",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 6,
@@ -634,11 +634,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45c3cb52e542700001e",
+    "id": "0000000000000000000000038",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-3-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-38",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 0,
@@ -651,11 +651,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b462700001f",
+    "id": "0000000000000000000000039",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-2-1",
-    "franchiseeId": 32089,
+    "name": "示例浴-39",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 1,
@@ -668,11 +668,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b4627000021",
+    "id": "0000000000000000000000040",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-1-2",
-    "franchiseeId": 32089,
+    "name": "示例浴-40",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 0,
@@ -685,11 +685,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a27000027",
+    "id": "0000000000000000000000041",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-1-3",
-    "franchiseeId": 32089,
+    "name": "示例浴-41",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 2,
@@ -702,11 +702,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cf70cf94027000020",
+    "id": "0000000000000000000000042",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-2-3",
-    "franchiseeId": 32089,
+    "name": "示例浴-42",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 0,
@@ -719,11 +719,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cfbec8b4627000022",
+    "id": "0000000000000000000000043",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-2-2",
-    "franchiseeId": 32089,
+    "name": "示例浴-43",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 3,
@@ -736,11 +736,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45cd5ad8c5a27000028",
+    "id": "0000000000000000000000044",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-3-2",
-    "franchiseeId": 32089,
+    "name": "示例浴-44",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 2,
@@ -753,11 +753,11 @@
     "supportPartner": false
    },
    {
-    "id": "60bed45dfbec8b4627000023",
+    "id": "0000000000000000000000045",
     "businessStartTime": "15:30",
     "businessEndTime": "22:30",
-    "name": "西2-3-3",
-    "franchiseeId": 32089,
+    "name": "示例浴-45",
+    "franchiseeId": 32000,
     "serviceSubjectId": 38057,
     "mobile": "13800000000",
     "busy": 0,
