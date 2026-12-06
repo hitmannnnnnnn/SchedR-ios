@@ -198,7 +198,7 @@ final class ScoreStatsTests: XCTestCase {
 
     /// 顶层是数组而不是对象 → 解析失败要说明
     func testRootArrayIsRejected() {
-        let page = ScoreRepository.parseScores("""[{"course":"高等数学"}]""")
+        let page = ScoreRepository.parseScores("[{\"course\":\"高等数学\"}]")
         XCTAssertTrue(page.items.isEmpty)
         XCTAssertFalse(page.note.isEmpty)
     }
