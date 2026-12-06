@@ -20,6 +20,9 @@ struct MyReservesView: View {
     /// 拼好参数的签到页
     @State private var checkInURL: URL?
     @State private var checkInTitle = "扫码签到"
+    /// 服务端原文（排障用）
+    @State private var rawResponse = ""
+    @State private var copied = false
 
     /// sheet(item:) 需要一个 Identifiable 的目标，URL 本身不是
     struct CheckInTarget: Identifiable {
@@ -142,6 +145,19 @@ struct MyReservesView: View {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 .disabled(loading)
+
+                if !rawResponse.isEmpty {
+                    Button {
+                        UIPasteboard.general.string = rawResponse
+                        copied = true
+                    } label: {
+                        Label(copied ? "已复制原始响应" : "复制原始响应（排障）",
+                              systemImage: "doc.on.doc")
+                    }
+                    Text(rawResponse.prefix(400))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .navigationTitle("我的预约")
@@ -166,14 +182,34 @@ struct MyReservesView: View {
         loading = true
         defer { loading = false }
         do {
-            let rows = try await SeatAPI.myReserves()
-            reserves = rows.map {
-                Reserve(
-                    id: $0.id, seatNum: $0.seatNum, room: $0.room,
-                    roomID: $0.roomID, status: $0.status
-                )
+            let result = try await SeatAPI.myReserves()
+            rawResponse = result.raw
+            switch result.outcome {
+            case .parsed(let rows):
+                reserves = rows.map {
+                    Reserve(
+                        id: $0.id, seatNum: $0.seatNum, room: $0.room,
+                        roomID: $0.roomID, status: $0.status
+                    )
+                }
+                failed = false
+                if rows.isEmpty { message = "" }
+            case .noListField(let keys, let snippet):
+                reserves = []
+                failed = true
+                message = """
+                返回里没有预约列表字段。顶层字段：\(keys.joined(separator: ", "))
+                —— 把下面的原文发我，我按真实字段改解析。
+                原文片段：\(snippet)
+                """
+            case .notJSON(let snippet):
+                reserves = []
+                failed = true
+                message = """
+                返回的不是 JSON（多半是登录页或风控页）。
+                原文片段：\(snippet)
+                """
             }
-            failed = false
         } catch {
             failed = true
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

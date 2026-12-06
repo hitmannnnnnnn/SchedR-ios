@@ -200,7 +200,9 @@ enum SeatAPI {
     }
 
     /// 我的预约
-    static func myReserves() async throws -> [(id: String, seatNum: String, room: String, roomID: String, status: Int)] {
+    /// 我的预约。返回解析结果（而不是空数组），
+    /// 这样界面能区分「真的没有记录」和「响应不是列表 / 不是 JSON」。
+    static func myReserves() async throws -> (outcome: SeatReserveParser.Outcome, raw: String) {
         guard var components = URLComponents(
             url: base.appendingPathComponent("data/apps/seatengine/reservelist"),
             resolvingAgainstBaseURL: false
@@ -217,28 +219,7 @@ enum SeatAPI {
             throw SeatError.message("座位接口 URL 拼接失败")
         }
         let text = try await getText(url: url)
-        guard let data = text.data(using: .utf8),
-              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let payload = root["data"] as? [String: Any],
-              let list = payload["reserveList"] as? [Any] else {
-            return []
-        }
-        return list.compactMap { element in
-            guard let item = element as? [String: Any] else { return nil }
-            let id = (item["id"] as? String) ?? ""
-            guard !id.isEmpty else { return nil }
-            let room = ["firstLevelName", "secondLevelName", "thirdLevelName"]
-                .compactMap { item[$0] as? String }
-                .filter { !$0.isEmpty }
-                .joined(separator: " · ")
-            return (
-                id: id,
-                seatNum: (item["seatNum"] as? String) ?? "",
-                room: room,
-                roomID: (item["roomId"] as? String) ?? "",
-                status: (item["status"] as? NSNumber)?.intValue ?? 0
-            )
-        }
+        return (SeatReserveParser.parse(text), text)
     }
 
     /// 签到 / 退座 / 取消。`action` 用真实接口名：
