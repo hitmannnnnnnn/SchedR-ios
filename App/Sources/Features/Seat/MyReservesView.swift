@@ -13,11 +13,26 @@ struct MyReservesView: View {
     @State private var busyID: String?
     @State private var message = ""
     @State private var failed = false
+    /// 正在扫码的预约与签到类型（1 签到 / 2 回座）
+    @State private var pendingScan: Reserve?
+    @State private var pendingSignType = 1
+    @State private var showScanner = false
+    /// 拼好参数的签到页
+    @State private var checkInURL: URL?
+    @State private var checkInTitle = "扫码签到"
+
+    /// sheet(item:) 需要一个 Identifiable 的目标，URL 本身不是
+    struct CheckInTarget: Identifiable {
+        let url: URL
+        let title: String
+        var id: String { url.absoluteString }
+    }
 
     struct Reserve: Identifiable, Equatable {
         var id: String
         var seatNum: String
         var room: String
+        var roomID: String = ""
         var status: Int
 
         /// 状态文案照官方预约记录页
@@ -34,7 +49,16 @@ struct MyReservesView: View {
             }
         }
 
-        /// 可执行的动作（label, action 名）
+        /// 需要在网页里完成的动作（网页签到）：label + signType
+        var scanAction: (label: String, signType: Int)? {
+            switch status {
+            case 0, 9: return ("扫码签到", 1)
+            case 3, 5: return ("扫回座位", 2)
+            default: return nil
+            }
+        }
+
+        /// 直接调接口的动作（label, action 名）
         var actions: [(String, String)] {
             switch status {
             case 0, 9: return [("取消", "cancel")]
@@ -75,6 +99,17 @@ struct MyReservesView: View {
                     }
                     LabeledContent("状态", value: reserve.statusText)
 
+                    if let scan = reserve.scanAction {
+                        Button {
+                            pendingScan = reserve
+                            pendingSignType = scan.signType
+                            showScanner = true
+                        } label: {
+                            Label(scan.label, systemImage: "qrcode.viewfinder")
+                        }
+                        .disabled(busyID != nil)
+                    }
+
                     if !reserve.actions.isEmpty {
                         HStack(spacing: 12) {
                             ForEach(reserve.actions, id: \.1) { action in
@@ -113,6 +148,18 @@ struct MyReservesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
+        .sheet(isPresented: $showScanner) {
+            ScannerView { code in
+                showScanner = false
+                handleScanned(code)
+            }
+        }
+        .sheet(item: Binding(
+            get: { checkInURL.map { CheckInTarget(url: $0, title: checkInTitle) } },
+            set: { if $0 == nil { checkInURL = nil } }
+        )) { target in
+            SeatCheckInView(url: target.url, title: target.title)
+        }
     }
 
     private func load() async {
@@ -121,13 +168,41 @@ struct MyReservesView: View {
         do {
             let rows = try await SeatAPI.myReserves()
             reserves = rows.map {
-                Reserve(id: $0.id, seatNum: $0.seatNum, room: $0.room, status: $0.status)
+                Reserve(
+                    id: $0.id, seatNum: $0.seatNum, room: $0.room,
+                    roomID: $0.roomID, status: $0.status
+                )
             }
             failed = false
         } catch {
             failed = true
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    /// 扫码结果：必须是座位码，然后拼参数打开网页
+    private func handleScanned(_ code: String) {
+        guard let reserve = pendingScan else { return }
+        guard SeatCheckIn.isSeatCode(code) else {
+            failed = true
+            message = "这不是座位二维码（应包含 \(SeatCheckIn.codePath)）"
+            return
+        }
+        guard let url = SeatCheckIn.composeURL(
+            scanned: code,
+            seatNum: reserve.seatNum,
+            reserveID: reserve.id,
+            roomID: reserve.roomID,
+            signType: pendingSignType
+        ) else {
+            failed = true
+            message = "二维码内容无法拼成有效地址"
+            return
+        }
+        failed = false
+        message = ""
+        checkInTitle = SeatCheckIn.title(for: pendingSignType)
+        checkInURL = url
     }
 
     private func perform(_ action: String, on reserve: Reserve) async {

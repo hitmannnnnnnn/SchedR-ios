@@ -200,7 +200,7 @@ enum SeatAPI {
     }
 
     /// 我的预约
-    static func myReserves() async throws -> [(id: String, seatNum: String, room: String, status: Int)] {
+    static func myReserves() async throws -> [(id: String, seatNum: String, room: String, roomID: String, status: Int)] {
         guard var components = URLComponents(
             url: base.appendingPathComponent("data/apps/seatengine/reservelist"),
             resolvingAgainstBaseURL: false
@@ -235,6 +235,7 @@ enum SeatAPI {
                 id: id,
                 seatNum: (item["seatNum"] as? String) ?? "",
                 room: room,
+                roomID: (item["roomId"] as? String) ?? "",
                 status: (item["status"] as? NSNumber)?.intValue ?? 0
             )
         }
