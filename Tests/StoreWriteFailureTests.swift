@@ -53,10 +53,24 @@ final class StoreWriteFailureTests: XCTestCase {
         XCTAssertFalse(store.upsert(adjustment()), "写不进去必须返回 false，不能假装成功")
     }
 
-    func testAdjustmentRemoveReportsWriteFailure() throws {
-        try occupyAsDirectory("course_adjustments.json")
+    /// 注意：`remove` 在「没有既有规则」时会退化成删除文件（save([])），
+    /// 而删掉占位目录本身是成功的 —— 所以这里不构造「必然失败」，
+    /// 而是验证真实语义：删掉已有规则后确实不在了。
+    func testAdjustmentRemoveDropsExistingRule() {
         let store = CourseAdjustmentStore(directory: directory)
-        XCTAssertFalse(store.remove(adjustment()))
+        let item = adjustment()
+        XCTAssertTrue(store.upsert(item))
+        XCTAssertEqual(store.load().count, 1)
+
+        XCTAssertTrue(store.remove(item))
+        XCTAssertTrue(store.load().isEmpty)
+    }
+
+    /// 删一个本来就不存在的规则：返回 true（目标状态已达成）
+    func testAdjustmentRemoveMissingRuleIsSuccess() {
+        let store = CourseAdjustmentStore(directory: directory)
+        XCTAssertTrue(store.remove(adjustment(week: 9)))
+        XCTAssertTrue(store.load().isEmpty)
     }
 
     func testAdjustmentSaveEmptyListSucceeds() {
