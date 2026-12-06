@@ -114,7 +114,7 @@ struct RechargeView: View {
                 } header: {
                     Text("支付方式")
                 } footer: {
-                    Text("两个渠道返回的支付参数形式不同；一个白屏就换另一个试。")
+                    Text("支付宝：白屏时返回再点一次会换一种参数形态。微信：若提示「商户支付下单id非法」，说明参数属于官方小程序，本 App 无法完成。")
                 }
             }
 
@@ -132,7 +132,7 @@ struct RechargeView: View {
                             .fontWeight(.semibold)
                     }
                 } footer: {
-                    Text("微信要求 appid 与调用方 App 绑定；自签名安装通常过不了这一步。若提示无法发起支付，请换支付宝或在官方 App/小程序里付。")
+                    Text(PaymentGuidance.wechatMismatch)
                 }
             }
 

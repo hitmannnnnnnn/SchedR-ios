@@ -141,7 +141,7 @@ struct WasherOrderView: View {
                         Button {
                             WeChatLauncher.open(state.wechatURL!) { ok in
                                 if !ok {
-                                    state.message = "打不开微信。可能是没安装，或不是微信登记的调用方。"
+                                    state.message = PaymentGuidance.wechatMismatch
                                     state.failed = true
                                 }
                             }
@@ -188,8 +188,8 @@ struct WasherOrderView: View {
                     Text("下单与支付")
                 } footer: {
                     Text(state.orderID.isEmpty
-                         ? "下单后会跳到支付宝收银台。"
-                         : "付完回到本页，会自动查询支付结果。")
+                         ? PaymentGuidance.shortHint
+                         : PaymentGuidance.detail)
                 }
             }
 
