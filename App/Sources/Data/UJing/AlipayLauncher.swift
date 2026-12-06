@@ -50,9 +50,16 @@ enum AlipayLauncher {
         return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(escaped)")
     }
 
-    /// 完全不编码的形态（个别渠道要求原样透传）
+    /// 原样透传（**不解码、不编码**）。
+    ///
+    /// ★ 服务端返回的 orderInfo 本身就可能已经是百分号编码的（实测：
+    ///   `biz_content=%7B%22time_expire%22%3A%222026-12-07+02%3A09%3A22%22…`），
+    ///   其中空格用 `+` 表示。这种串必须原样交给支付宝：
+    ///   · 解码后再编码，会把 `+` 变成 `%2B`，支付宝解出来是字面 `+` 而不是空格，
+    ///     `time_expire` 变形 → RSA2 校验失败 → **收银台白屏**；
+    ///   · 也只有原样透传才能让 `%7B` 这类转义保持有效。
     static func payURLRaw(orderInfo: String) -> URL? {
-        let raw = normalizedOrderInfo(orderInfo)
+        let raw = orderInfo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return nil }
         return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(raw)")
     }
@@ -74,9 +81,16 @@ enum AlipayLauncher {
             // http(s) 收银台链接：交给系统浏览器
             list.append(web)
         }
-        for candidate in [payURL(orderInfo: orderInfo),
-                          payURLMinimalEncoding(orderInfo: orderInfo),
-                          payURLRaw(orderInfo: orderInfo)] {
+        // 已经编码过的（带 %XX）必须原样透传，否则 `+` 会被当成空格编码错，签名对不上
+        let alreadyEncoded = orderInfo.contains("%")
+        let candidates: [URL?] = alreadyEncoded
+            ? [payURLRaw(orderInfo: orderInfo),
+               payURL(orderInfo: orderInfo),
+               payURLMinimalEncoding(orderInfo: orderInfo)]
+            : [payURL(orderInfo: orderInfo),
+               payURLMinimalEncoding(orderInfo: orderInfo),
+               payURLRaw(orderInfo: orderInfo)]
+        for candidate in candidates {
             if let candidate, !list.contains(candidate) { list.append(candidate) }
         }
         return list

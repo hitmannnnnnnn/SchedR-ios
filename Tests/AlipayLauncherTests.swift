@@ -109,4 +109,36 @@ final class AlipayLauncherTests: XCTestCase {
         XCTAssertFalse(text.contains(" "))
         XCTAssertFalse(text.contains("#"))
     }
+
+    // MARK: - 真实响应（2026-12-07 实测，sign 已脱敏）
+
+    /// 服务端给的 orderInfo 已经是百分号编码的，且空格用 `+` 表示。
+    /// 这种串必须**原样透传**：解码再编码会把 `+` 变成 `%2B`，
+    /// 支付宝解出来是字面 `+` 而不是空格 → time_expire 变形 → 签名校验失败 → 白屏。
+    func testEncodedOrderInfoPassedThroughVerbatim() throws {
+        let real = "alipay_sdk=alipay-sdk-java-4.39.194.ALL&app_id=2019072465973441"
+            + "&biz_content=%7B%22time_expire%22%3A%222026-12-07+02%3A09%3A22%22%2C"
+            + "%22total_amount%22%3A%2215.00%22%7D&method=alipay.trade.app.pay"
+            + "&sign_type=RSA2&version=1.0"
+        let list = AlipayLauncher.targets(orderInfo: real, url: "")
+        let first = try XCTUnwrap(list.first)
+
+        XCTAssertEqual(
+            first.absoluteString,
+            "alipays://platformapi/startapp?appId=20000067&url=" + real,
+            "已编码的 orderInfo 必须原样拼进 url，不能解码再编码"
+        )
+        XCTAssertFalse(first.absoluteString.contains("%25"), "不该出现二次编码")
+        XCTAssertFalse(first.absoluteString.contains("%2B"),
+                       "空格应保持为 +，不能被改成 %2B")
+        XCTAssertTrue(first.absoluteString.contains("+02"),
+                      "原串里的 + 必须还在")
+    }
+
+    /// 未编码的 orderInfo 仍然走整串编码
+    func testPlainInfoStillEncodedFirst() throws {
+        let list = AlipayLauncher.targets(orderInfo: "a=1&b=2", url: "")
+        let first = try XCTUnwrap(list.first)
+        XCTAssertTrue(first.absoluteString.contains("a%3D1%26b%3D2"))
+    }
 }
