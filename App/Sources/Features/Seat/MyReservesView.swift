@@ -20,6 +20,11 @@ struct MyReservesView: View {
     /// 拼好参数的签到页
     @State private var checkInURL: URL?
     @State private var checkInTitle = "扫码签到"
+    /// 默认只显示最近两条，其余折叠
+    @State private var showAll = false
+
+    /// 折叠时显示几条
+    private let collapsedCount = 2
 
     /// sheet(item:) 需要一个 Identifiable 的目标，URL 本身不是
     struct CheckInTarget: Identifiable {
@@ -37,6 +42,17 @@ struct MyReservesView: View {
         /// 预约起止（epoch 毫秒，服务端给的就是这个）
         var startMs: Int64 = 0
         var endMs: Int64 = 0
+        /// 下单（创建预约）的时间；服务端没给就是 0
+        var createMs: Int64 = 0
+
+        /// 「预约于 12-06 21:28」；服务端没给创建时间就空
+        var createdText: String {
+            guard createMs > 0 else { return "" }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "MM-dd HH:mm"
+            return formatter.string(from: Date(timeIntervalSince1970: Double(createMs) / 1000))
+        }
 
         /// 时长（分钟）：endMs - startMs
         var durationMinutes: Int {
@@ -122,17 +138,20 @@ struct MyReservesView: View {
                 }
             }
 
-            ForEach(reserves) { reserve in
+            ForEach(visibleReserves) { reserve in
                 Section {
                     LabeledContent("座位", value: reserve.seatNum.isEmpty ? "—" : "\(reserve.seatNum) 号")
                     if !reserve.room.isEmpty {
                         LabeledContent("区域", value: reserve.room)
                     }
                     if !reserve.timeText.isEmpty {
-                        LabeledContent("预约时间", value: reserve.timeText)
+                        LabeledContent("预约时间段", value: reserve.timeText)
                     }
                     if !reserve.durationText.isEmpty {
                         LabeledContent("时长", value: reserve.durationText)
+                    }
+                    if !reserve.createdText.isEmpty {
+                        LabeledContent("预约于", value: reserve.createdText)
                     }
                     LabeledContent("状态", value: reserve.statusText)
 
@@ -160,6 +179,19 @@ struct MyReservesView: View {
                                 ProgressView().controlSize(.small)
                             }
                         }
+                    }
+                }
+            }
+
+            if reserves.count > collapsedCount {
+                Section {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { showAll.toggle() }
+                    } label: {
+                        Label(
+                            showAll ? "收起历史预约" : "查看更多历史预约记录（还有 \(hiddenCount) 条）",
+                            systemImage: showAll ? "chevron.up" : "clock.arrow.circlepath"
+                        )
                     }
                 }
             }
@@ -200,6 +232,16 @@ struct MyReservesView: View {
         }
     }
 
+    /// 按预约时间倒序（最近的在前）；折叠时只给两条
+    private var visibleReserves: [Reserve] {
+        SeatReserveOrder.visible(reserves, expanded: showAll, limit: collapsedCount)
+    }
+
+    /// 折叠时被隐藏的条数
+    private var hiddenCount: Int {
+        SeatReserveOrder.hiddenCount(reserves, expanded: showAll, limit: collapsedCount)
+    }
+
     private func load() async {
         loading = true
         defer { loading = false }
@@ -213,6 +255,9 @@ struct MyReservesView: View {
                         roomID: $0.roomID, status: $0.status
                     )
                 }
+                reserves = SeatReserveOrder.sorted(
+                    reserves, start: \.startMs, created: \.createMs
+                )
                 failed = false
                 if rows.isEmpty { message = "" }
             case .noListField:

@@ -16,6 +16,8 @@ enum SeatReserveParser {
         var status: Int
         var startMs: Int64 = 0
         var endMs: Int64 = 0
+        /// 下单（创建预约）的时间；服务端没给就是 0
+        var createMs: Int64 = 0
     }
 
     enum Outcome: Equatable {
@@ -73,7 +75,11 @@ enum SeatReserveParser {
             roomID: string(item["roomId"]),
             status: int(item["status"]),
             startMs: int64(item["startTime"]),
-            endMs: int64(item["endTime"])
+            endMs: int64(item["endTime"]),
+            // 真实响应里目前没有创建时间字段；有就显示，没有就留空（不编造）
+            createMs: int64(
+                item["createTime"] ?? item["createdAt"] ?? item["addTime"] ?? item["createAt"]
+            )
         )
     }
 
