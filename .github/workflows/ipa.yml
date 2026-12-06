@@ -4,6 +4,11 @@ name: Unsigned IPA
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。
 on:
   workflow_dispatch:
+  # 改这个文件本身就跑一次：打包配置变了必须验证真能产出 .ipa，
+  # 不能只在「下次手动点」的时候才发现坏了。
+  push:
+    paths:
+      - ".github/workflows/ipa.yml"
 
 concurrency:
   group: ipa-${{ github.ref }}
