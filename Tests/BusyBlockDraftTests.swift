@@ -98,8 +98,11 @@ final class BusyBlockDraftTests: XCTestCase {
             dayOfWeek: 1, startPeriod: 1, endPeriod: 2,
             weeks: Array(1...16), weeksText: ""
         )
+        // 事务放在 11:00–13:00：课程 1-2 节在本校是 08:20–10:00，
+        // 中间空出 10:00–11:00，才能把空闲切成两段。
+        // （原来写 600–720 = 10:00–12:00，起点正好等于课程终点，切不出第二段。）
         let busy = BusyBlock(id: 1, title: "组会", dayOfWeek: 1,
-                             startMin: 600, endMin: 720)
+                             startMin: 660, endMin: 780)
 
         let without = FreeBlockCalculator.analyze(
             courses: [course], week: 3, periodTimes: periods, weekDays: 1

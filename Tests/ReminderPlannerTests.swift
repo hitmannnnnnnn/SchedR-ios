@@ -73,8 +73,8 @@ final class ReminderPlannerTests: XCTestCase {
 
         XCTAssertEqual(planned.count, 3)
         XCTAssertEqual(planned.last?.kind, .end)
-        // 第 2 节下课时间 09:25
-        XCTAssertEqual(planned.last?.fireDate, date(2026, 9, 21, 9, 25))
+        // 第 2 节下课时间 10:00（本校作息 09:15–10:00）
+        XCTAssertEqual(planned.last?.fireDate, date(2026, 9, 21, 10, 0))
     }
 
     func testSkipsCourseNotInThatWeek() {
