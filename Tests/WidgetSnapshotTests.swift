@@ -153,8 +153,15 @@ final class WidgetSnapshotTests: XCTestCase {
             now: date(2026, 9, 7, 8, 0),   // 第 1 周周一
             calendar: calendar
         )
-        XCTAssertEqual(snapshot.week, 0, "没有学期起始日时周次为 0")
-        XCTAssertEqual(snapshot.courses.count, 1, "此时不做周过滤，全部展示")
+        // 没有起始日时按校历推算周次（不再是 0）。
+        // 推算结果取决于「今天」距该校历第 1 周多久，所以只断言「是个正常周次」，
+        // 以及「第 8 周的课没被错误地展示出来」。
+        XCTAssertGreaterThanOrEqual(snapshot.week, 1, "没设起始日也要按校历推算出周次，不能是 0")
+        XCTAssertLessThanOrEqual(snapshot.week, 30)
+        XCTAssertTrue(
+            snapshot.courses.isEmpty || snapshot.courses.allSatisfy { $0.name != "只在第 8 周" },
+            "既然推算出具体周次，就该按周过滤"
+        )
     }
 
     /// 学期结束后（周次超过总周数）小组件仍按最后一周显示，不空

@@ -163,14 +163,26 @@ final class EffectiveCoursesTests: XCTestCase {
         return Calendar.current.date(from: c)!
     }
 
-    func testPhaseUnknownWithoutTermStart() {
+    /// 没设学期起始日时**按校历推算**，不再是 unknown。
+    ///
+    /// 旧行为是返回 unknown → currentWeek 给 0 → 课表页显示「第 0 周」，
+    /// 而且 visibleCourses 在 week<=0 时不按周过滤，把整学期所有课都画出来。
+    /// 真机上就是这个现象，所以改成推算。
+    func testPhaseDerivesFromCalendarWithoutTermStart() {
         var s = AppSettings()
         s.termStartEpochDay = 0
-        XCTAssertEqual(EffectiveCourses.phase(s), .unknown)
-        XCTAssertEqual(EffectiveCourses.currentWeek(s), 0)
+        let term = TermSpec(xnm: 2026, term: 1)
+        let start = TermCalculator.defaultTermStart(xnm: term.xnm, term: term.term)
+        let thirdWeek = Calendar.current.date(byAdding: .day, value: 16, to: start)!
+
+        XCTAssertEqual(
+            EffectiveCourses.phase(s, term: term, now: thirdWeek),
+            .active(week: 3),
+            "没有起始日时应按校历推算到第 3 周，而不是 unknown"
+        )
+        // unknown 的提示文案仍然保留（用于极端情况下推算也拿不到日期）
         XCTAssertNotNil(TermPhase.unknown.bannerText)
     }
-
     func testPhaseBeforeStart() {
         let s = settings(termStart: date(2026, 9, 7))
         let phase = EffectiveCourses.phase(s, now: date(2026, 9, 1))
