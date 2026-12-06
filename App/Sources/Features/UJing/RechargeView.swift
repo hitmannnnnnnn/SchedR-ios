@@ -16,6 +16,11 @@ struct RechargeView: View {
     @State private var failed = false
     @State private var alipayURL: URL?
     @State private var alipayTargets: [URL] = []
+    /// 已选档位（换渠道时要用同一个金额重新建单）
+    @State private var pendingItem: UJingRecharge.Item?
+    /// 支付参数原文（白屏时反馈用）
+    @State private var payRaw = ""
+    @State private var copied = false
 
     private let store = UJingStore()
 
@@ -63,6 +68,42 @@ struct RechargeView: View {
                     }
                 } header: {
                     Text("选择充值金额")
+                }
+            }
+
+            if let item = pendingItem {
+                Section {
+                    Button {
+                        Task { await create(item, channel: "alipay") }
+                    } label: {
+                        Label("用支付宝支付", systemImage: "creditcard")
+                    }
+                    .disabled(busy)
+
+                    Button {
+                        Task { await create(item, channel: "alipayF2F") }
+                    } label: {
+                        Label("用支付宝当面付", systemImage: "creditcard")
+                    }
+                    .disabled(busy)
+
+                    if !payRaw.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = payRaw
+                            copied = true
+                        } label: {
+                            Label(copied ? "已复制支付参数" : "复制支付参数（白屏时反馈用）",
+                                  systemImage: "doc.on.doc")
+                        }
+                        Text(String(payRaw.prefix(200)))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .textSelection(.enabled)
+                    }
+                } header: {
+                    Text("支付方式")
+                } footer: {
+                    Text("两个渠道返回的支付参数形式不同；一个白屏就换另一个试。")
                 }
             }
 
@@ -135,7 +176,7 @@ struct RechargeView: View {
         }
     }
 
-    private func create(_ item: UJingRecharge.Item) async {
+    private func create(_ item: UJingRecharge.Item, channel: String = "alipay") async {
         guard account.loggedIn else { return }
         busy = true
         failed = false
@@ -147,7 +188,7 @@ struct RechargeView: View {
             let result = try await UJingAPI.rechargeCreate(
                 token: account.token,
                 totalFeeFen: item.priceFen,
-                channel: "alipay",
+                channel: channel,
                 subjectID: account.serviceSubjectID
             )
             guard result.ok else {
@@ -157,6 +198,8 @@ struct RechargeView: View {
                     : "建单失败（\(result.code)）：\(result.message)"
                 return
             }
+            payRaw = WasherOrder.describe(result)
+            pendingItem = item
             let pay = UJingRecharge.payInfo(result)
             let candidates = AlipayLauncher.targets(orderInfo: pay.orderInfo, url: pay.url)
             if let target = candidates.first {
