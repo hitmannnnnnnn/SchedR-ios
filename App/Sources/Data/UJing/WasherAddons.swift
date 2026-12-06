@@ -28,8 +28,15 @@ enum WasherAddons {
         var tip: String = ""
 
         var id: String { key }
-        /// 默认选中第一个选项（与上游「默认取 options[0]」一致）
-        var defaultOption: Option? { options.first }
+
+        /// 需要额外付费的选项（价格 > 0）。
+        ///
+        /// 上游的 options 里常混着「不加（0 元）」这类选项；
+        /// 勾选加购时应落到**真正要花钱的那一项**，否则等于没加。
+        var paidOptions: [Option] { options.filter { $0.priceFen > 0 } }
+
+        /// 勾选后的默认选项：优先第一个付费项，没有就取第一个
+        var defaultPaidOption: Option? { paidOptions.first ?? options.first }
     }
 
     /// 从套餐 JSON 里解析加购项
@@ -63,7 +70,9 @@ enum WasherAddons {
         }
     }
 
-    /// 把选中的加购项合进下单请求体：`feature.key = optionId`
+    /// 把**勾选启用**的加购项合进下单请求体：`feature.key = optionId`
+    ///
+    /// `enabled` 只包含勾选的项目；没勾的完全不出现（默认不加购）。
     static func merge(
         into payload: [String: Any], selections: [String: Int]
     ) -> [String: Any] {

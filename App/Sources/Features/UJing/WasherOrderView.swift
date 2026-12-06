@@ -46,12 +46,7 @@ struct WasherOrderView: View {
                     ForEach(state.programs) { program in
                         Button {
                             state.selected = program
-                            state.addonSelection = [:]
-                            for feature in program.addons {
-                                if let option = feature.defaultOption {
-                                    state.addonSelection[feature.key] = option.id
-                                }
-                            }
+                            state.addonSelection = [:]   // 默认不加购
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -87,14 +82,32 @@ struct WasherOrderView: View {
                 if let program = state.selected, !program.addons.isEmpty {
                     Section {
                         ForEach(program.addons) { feature in
-                            Picker(feature.name, selection: Binding(
-                                get: { state.addonSelection[feature.key] ?? feature.options.first?.id ?? 0 },
-                                set: { state.addonSelection[feature.key] = $0 }
-                            )) {
-                                ForEach(feature.options) { option in
-                                    Text("\(option.name)（\(option.priceText)）").tag(option.id)
+                            let isOn = state.addonSelection[feature.key] != nil
+                            Toggle(feature.name, isOn: Binding(
+                                get: { isOn },
+                                set: { on in
+                                    if on {
+                                        state.addonSelection[feature.key] =
+                                            feature.defaultPaidOption?.id
+                                    } else {
+                                        state.addonSelection.removeValue(forKey: feature.key)
+                                    }
                                 }
+                            ))
+
+                            // 勾选后若有多档，允许换成别的档
+                            if isOn, feature.paidOptions.count > 1 {
+                                Picker("规格", selection: Binding(
+                                    get: { state.addonSelection[feature.key] ?? feature.defaultPaidOption?.id ?? 0 },
+                                    set: { state.addonSelection[feature.key] = $0 }
+                                )) {
+                                    ForEach(feature.paidOptions) { option in
+                                        Text("\(option.name)（\(option.priceText)）").tag(option.id)
+                                    }
+                                }
+                                .pickerStyle(.menu)
                             }
+
                             if !feature.tip.isEmpty {
                                 Text(feature.tip)
                                     .font(.caption2)
@@ -102,12 +115,12 @@ struct WasherOrderView: View {
                             }
                         }
                     } header: {
-                        Text("加购（洗衣液 / 消毒液等）")
+                        Text("加购（可选）")
                     } footer: {
                         let extra = WasherAddons.totalFen(program.addons, selections: state.addonSelection)
                         Text(extra > 0
-                             ? String(format: "加购合计 %.2f 元，会一起计入本次费用。", Double(extra) / 100)
-                             : "加购项都是免费。")
+                             ? String(format: "已勾选加购，合计 %.2f 元，会一起计入本次费用。", Double(extra) / 100)
+                             : "默认不加购；勾选后会加进本次订单。")
                     }
                 }
 
@@ -254,11 +267,6 @@ final class WasherOrderState: ObservableObject {
             programs = WasherOrder.programs(programResult)
             selected = programs.first
             addonSelection = [:]
-            if let first = programs.first {
-                for feature in first.addons {
-                    if let option = feature.defaultOption { addonSelection[feature.key] = option.id }
-                }
-            }
             // 扫码响应可能没给门店，套餐响应里可能有
             if device?.storeID.isEmpty == true {
                 let fromPrograms = WasherOrder.storeID(programResult)

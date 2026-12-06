@@ -170,7 +170,7 @@ final class WasherOrderTests: XCTestCase {
         XCTAssertEqual(features[0].name, "洗衣液")
         XCTAssertEqual(features[0].options.map(\.id), [11, 12])
         XCTAssertEqual(features[0].options[1].priceText, "1.00 元")
-        XCTAssertEqual(features[0].defaultOption?.id, 11, "默认取第一个选项")
+        XCTAssertEqual(features[0].defaultPaidOption?.id, 12, "勾选后默认落到付费项，而不是「不加」")
     }
 
     func testSkipsFeatureWithoutOptionsOrKey() {
@@ -221,6 +221,55 @@ final class WasherOrderTests: XCTestCase {
         XCTAssertEqual(
             WasherOrder.storeID(UJingAPI.UJingResult(code: 0, message: "", data: [:])),
             ""
+        )
+    }
+
+    // MARK: - 勾选式加购（默认不勾）
+
+    /// 默认不勾：请求体里不能出现任何加购字段
+    func testNoAddonKeysWhenNothingSelected() {
+        var device = WasherOrder.Device()
+        device.deviceID = "d"
+        device.deviceTypeID = 1
+        device.storeID = "s"
+        let base = WasherOrder.createPayload(
+            device: device,
+            program: WasherOrder.Program(id: 101, name: "标准洗", priceFen: 300, minutes: 40)
+        )
+        let merged = WasherAddons.merge(into: base, selections: [:])
+        XCTAssertEqual(merged.count, base.count)
+        XCTAssertNil(merged["detergentId"])
+    }
+
+    /// 只勾一个：只出现那一个 key
+    func testOnlyCheckedFeatureIsSent() {
+        var device = WasherOrder.Device()
+        device.deviceID = "d"
+        device.deviceTypeID = 1
+        device.storeID = "s"
+        let base = WasherOrder.createPayload(
+            device: device,
+            program: WasherOrder.Program(id: 101, name: "标准洗", priceFen: 300, minutes: 40)
+        )
+        let merged = WasherAddons.merge(into: base, selections: ["detergentId": 12])
+        XCTAssertEqual(merged["detergentId"] as? Int, 12)
+        XCTAssertNil(merged["disinfectantId"], "没勾的不该出现")
+    }
+
+    /// 「不加（0 元）」这类选项不会被当成默认付费项
+    func testPaidOptionSkipsFreeOption() {
+        let features = WasherAddons.features(from: programWithAddons)
+        XCTAssertEqual(features[0].paidOptions.map(\.id), [12])
+        XCTAssertEqual(features[0].defaultPaidOption?.priceFen, 100)
+    }
+
+    func testTotalOnlyCountsChecked() {
+        let features = WasherAddons.features(from: programWithAddons)
+        XCTAssertEqual(WasherAddons.totalFen(features, selections: [:]), 0)
+        XCTAssertEqual(WasherAddons.totalFen(features, selections: ["detergentId": 12]), 100)
+        XCTAssertEqual(
+            WasherAddons.totalFen(features, selections: ["detergentId": 12, "disinfectantId": 21]),
+            250
         )
     }
 }
