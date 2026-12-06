@@ -31,6 +31,45 @@ enum ReminderPlanner {
         }
     }
 
+    /// 把计划按「天」分组，供「即将提醒」列表展示。
+    ///
+    /// 分组文案只区分「今天 / 明天 / 周X M月D日」三种粒度 ——
+    /// 再细的（比如「3 小时后」）会和行内的时间重复。
+    static func groupByDay(
+        _ plan: [Planned],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [(title: String, items: [Planned])] {
+        guard !plan.isEmpty else { return [] }
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)
+
+        var order: [Date] = []
+        var buckets: [Date: [Planned]] = [:]
+        for item in plan.sorted(by: { $0.fireDate < $1.fireDate }) {
+            let day = calendar.startOfDay(for: item.fireDate)
+            if buckets[day] == nil {
+                buckets[day] = []
+                order.append(day)
+            }
+            buckets[day]?.append(item)
+        }
+
+        return order.map { day in
+            let title: String
+            if calendar.isDate(day, inSameDayAs: today) {
+                title = "今天"
+            } else if let tomorrow, calendar.isDate(day, inSameDayAs: tomorrow) {
+                title = "明天"
+            } else {
+                let parts = calendar.dateComponents([.month, .day, .weekday], from: day)
+                let weekday = WeekdayIndex.mondayBased(calendarWeekday: parts.weekday ?? 1)
+                title = "\(WeekdayIndex.shortName(weekday)) \(parts.month ?? 0) 月 \(parts.day ?? 0) 日"
+            }
+            return (title, buckets[day] ?? [])
+        }
+    }
+
     /// 生成未来 `horizonDays` 天内所有该发的提醒。
     static func plan(
         settings: AppSettings,

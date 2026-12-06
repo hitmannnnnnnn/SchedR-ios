@@ -225,6 +225,11 @@ struct ProfileView: View {
                 }
 
                 Section("上课提醒") {
+                    NavigationLink {
+                        UpcomingRemindersView()
+                    } label: {
+                        Label("即将提醒", systemImage: "bell.badge")
+                    }
                     Toggle(
                         "开启上课提醒",
                         isOn: Binding(

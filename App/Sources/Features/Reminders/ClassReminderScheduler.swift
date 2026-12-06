@@ -31,6 +31,20 @@ enum ClassReminderScheduler {
         }
     }
 
+    /// **不弹窗**地查当前权限状态。
+    ///
+    /// 与 `requestAuthorization` 的区别：那个会弹系统框，这个只读。
+    /// 「即将提醒」页用它提示「计划有、但系统不会弹」的情况。
+    static func isAuthorized() async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// 清掉旧的课表提醒并重新排期。返回实际排入的通知条数。
     @discardableResult
     static func reschedule(
