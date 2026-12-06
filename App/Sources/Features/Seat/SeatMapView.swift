@@ -90,9 +90,9 @@ struct SeatMapView: View {
         loading = true
         defer { loading = false }
         do {
-            let result = try await SeatAPI.seatGrid(roomID: room.id)
-            rawSnippet = String(result.raw.prefix(300))
-            if let parsed = SeatGrid.parse(result.raw) {
+            let raw = try await SeatAPI.seatGrid(roomID: room.id)
+            rawSnippet = String(raw.prefix(300))
+            if let parsed = SeatGrid.parse(raw) {
                 seats = parsed.map { seat in
                     var copy = seat
                     if usedSeatNumbers.contains(seat.number) { copy.occupied = true }

@@ -202,7 +202,7 @@ enum SeatAPI {
     /// 我的预约
     /// 座位图（布局）。⚠️ 真实响应结构没有样本，解析为容错实现，
     /// 解析不出来时调用方按容量兜底并把原文显示出来。
-    static func seatGrid(roomID: String) async throws -> (raw: String) {
+    static func seatGrid(roomID: String) async throws -> String {
         guard var components = URLComponents(
             url: base.appendingPathComponent("data/apps/seatengine/seatgrid/roomid"),
             resolvingAgainstBaseURL: false
@@ -214,7 +214,7 @@ enum SeatAPI {
         guard let url = components.url else {
             throw SeatError.message("座位图 URL 拼接失败")
         }
-        return (try await getText(url: url))
+        return try await getText(url: url)
     }
 
     /// 我的预约。返回解析结果（而不是空数组），
