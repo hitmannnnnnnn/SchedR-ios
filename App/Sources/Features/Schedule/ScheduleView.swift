@@ -3,6 +3,8 @@ import SwiftUI
 struct ScheduleView: View {
     @Environment(AppModel.self) private var model
     @State private var selectedCourse: CourseBlock?
+    /// 最近一次同步检测到的课表异动（顶部横幅用）
+    @State private var changeSection: CourseChangeSummary.Section?
 
     var body: some View {
         NavigationStack {
@@ -19,6 +21,11 @@ struct ScheduleView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 6)
+                }
+
+                if let section = changeSection,
+                   CourseChangeSummary.isFresh(section.latestDetectedAt) {
+                    CourseChangeBanner(section: section)
                 }
 
                 if model.currentCourses.isEmpty {
@@ -60,6 +67,12 @@ struct ScheduleView: View {
                 if model.holidays.isEmpty {
                     await model.loadHolidays()
                 }
+                reloadChanges()
+            }
+            .onChange(of: model.phase) { _, phase in
+                // 同步结束后刷新横幅：异动是同步时写进 CourseChangeStore 的
+                if case .syncing = phase { return }
+                reloadChanges()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -72,6 +85,10 @@ struct ScheduleView: View {
                 }
             }
         }
+    }
+
+    private func reloadChanges() {
+        changeSection = CourseChangeSummary.section(from: CourseChangeStore().load())
     }
 
     private var isSyncing: Bool {
