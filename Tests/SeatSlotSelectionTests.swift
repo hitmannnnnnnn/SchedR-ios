@@ -28,20 +28,20 @@ final class SeatSlotSelectionTests: XCTestCase {
 
     func testPastSlotsHiddenForToday() {
         let kept = SeatBooking.availableSlots(slots, now: date(9, 10), isToday: true)
-        XCTAssertEqual(kept.map(\.start), ["09:30"], "9:10 时只剩 09:30–10:00 可约")
+        XCTAssertEqual(kept.map(\.start), ["09:30"], "9:10 时只剩 09:30–10:00 可约（09:00 那段已开始）")
     }
 
-    /// 正在进行的时段也算不可约：判定是「时段结束时间 <= 现在」
+    /// 正在进行的时段也不可约（判定：开始时间 >= 现在）
     func testOngoingSlotIsHidden() {
-        // 09:20：09:00–09:30 还没结束，仍可约；只剩 09:30 那段？不 —— 要看结束时间
+        // 09:20：09:00–09:30 已经开始，约不了；只剩 09:30 那段
         let at0920 = SeatBooking.availableSlots(slots, now: date(9, 20), isToday: true)
         XCTAssertEqual(at0920.map(\.start), ["09:30"])
 
-        // 09:30：09:30–10:00 的结束时间还没到，仍可约
+        // 09:30 整：最后一段正好开始，仍可约
         let at0930 = SeatBooking.availableSlots(slots, now: date(9, 30), isToday: true)
         XCTAssertEqual(at0930.map(\.start), ["09:30"])
 
-        // 10:00：全部结束，一个都不剩
+        // 10:00：全部开始过，一个都不剩
         let at1000 = SeatBooking.availableSlots(slots, now: date(10, 0), isToday: true)
         XCTAssertTrue(at1000.isEmpty)
     }

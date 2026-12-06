@@ -108,10 +108,11 @@ enum SeatBooking {
         return result
     }
 
-    /// 当天已经过去（或正在进行）的时段不可约。
+    /// 当天已经过去、或**正在进行**的时段都不可约。
     ///
-    /// 判定用「时段结束时间 <= 现在」：正在进行的时段也约不了，
-    /// 服务端同样会拒，所以直接从列表里删掉，免得用户白点。
+    /// 判定用「时段开始时间 >= 现在」：
+    /// 已经开始的那一段即使还没结束也约不了（服务端同样会拒），
+    /// 所以直接从列表里删掉，免得用户白点。
     static func availableSlots(
         _ slots: [(start: String, end: String)],
         now: Date,
@@ -122,8 +123,8 @@ enum SeatBooking {
         let comps = calendar.dateComponents([.hour, .minute], from: now)
         let nowMinutes = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
         return slots.filter { slot in
-            guard let end = minutes(slot.end) else { return true }
-            return end > nowMinutes
+            guard let start = minutes(slot.start) else { return true }
+            return start >= nowMinutes
         }
     }
 
