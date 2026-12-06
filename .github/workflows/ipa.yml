@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：21:07:47（改这一行会重新打包）
+# 触发：21:19:54（改这一行会重新打包）
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。
