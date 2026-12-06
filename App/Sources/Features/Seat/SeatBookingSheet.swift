@@ -28,6 +28,11 @@ struct SeatBookingSheet: View {
         SeatBooking.selectionSummary(slots, indices: selected)
     }
 
+    /// 当前选中的时段范围（座位图据此查真实占用）
+    private var currentRange: (start: String, end: String)? {
+        SeatBooking.mergeSelection(slots, indices: selected)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -58,6 +63,8 @@ struct SeatBookingSheet: View {
                                             .foregroundStyle(Color.accentColor)
                                     }
                                 }
+                                // 整行都能点：只给文字加 Button 时，点在行内空白处没反应
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -123,7 +130,11 @@ struct SeatBookingSheet: View {
             }
             .task { prepare() }
             .sheet(isPresented: $showSeatMap) {
-                SeatMapView(room: room, day: day, usedSeatNumbers: usedSeatNumbers) { number in
+                SeatMapView(
+                    room: room, day: day,
+                    usedSeatNumbers: usedSeatNumbers,
+                    range: currentRange
+                ) { number in
                     seatNumber = number
                     showSeatMap = false
                 }

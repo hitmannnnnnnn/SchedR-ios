@@ -2,18 +2,23 @@ import SwiftUI
 
 /// 座位图：把座位按行列画出来，点一个位置即可选中座位号。
 ///
-/// ## 关于数据可靠性的说明
+/// ## 数据来源（实测过的）
 ///
-/// 座位布局来自 `data/apps/seatengine/seatgrid/roomid?roomId=&fidEnc=`。
-/// **我没有这个接口的真实样本**（上游只在一处调试里 dump 过它，没有解析代码），
-/// 所以解析器只能按常见形态容错：优先找带 `seatNum` 的数组；
-/// 找不到就退回「按容量从 1 排到 N，占用情况用 getusedseatnums 的结果标灰」。
-/// 解析失败时界面会把原文片段显示出来，便于一次就对齐字段。
+/// 座位布局来自 `data/apps/seatengine/seatgrid/roomid`。2026-12 实测该接口
+/// 对本校返回的是 `{"data":{"seatDatas":[]},"success":true}` —— **服务端没有下发布局**。
+///
+/// 所以这里的做法是：
+///   · 有布局（`seatDatas` 非空）→ 按它画；
+///   · 没布局 → 按房间容量生成 1…N，并用 `getusedseatnums` 查「选中时段」的
+///     **真实占用座位号**标灰。之前直接把全图当空闲（全蓝），会误导用户去点一个
+///     其实已被占的座位 —— 那个是 bug，不是数据延迟。
 struct SeatMapView: View {
     let room: SeatRoom
     let day: String
-    /// 已知被占用的座位号
+    /// 已知被占用的座位号（来自列表页的粗略统计，作为兜底）
     let usedSeatNumbers: Set<String>
+    /// 当前选中的时段范围；有它才能查到该时段的真实占用
+    let range: (start: String, end: String)?
     let onPick: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -21,6 +26,7 @@ struct SeatMapView: View {
     @State private var loading = true
     @State private var note = ""
     @State private var rawSnippet = ""
+    @State private var hasLayout = false
 
     private let columns = 8
 
@@ -38,6 +44,12 @@ struct SeatMapView: View {
                             description: Text(note.isEmpty ? "这个房间没有返回座位布局" : note)
                         )
                     } else {
+                        Text(hasLayout
+                             ? "布局来自服务端。灰色表示已被占用。"
+                             : "服务端没有下发座位布局，这里按座位数 1–\(seats.count) 排列；灰色是该时段已被占用的座位号。")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+
                         LazyVGrid(
                             columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns),
                             spacing: 6
@@ -51,7 +63,7 @@ struct SeatMapView: View {
                                         .frame(maxWidth: .infinity, minHeight: 30)
                                         .background(
                                             seat.occupied
-                                                ? Color.secondary.opacity(0.18)
+                                                ? Color.secondary.opacity(0.20)
                                                 : Color.accentColor.opacity(0.15),
                                             in: RoundedRectangle(cornerRadius: 6)
                                         )
@@ -61,9 +73,6 @@ struct SeatMapView: View {
                                 .disabled(seat.occupied)
                             }
                         }
-                        Text("灰色表示已被占用。点一个蓝色座位用它填座位号。")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                     }
 
                     if !rawSnippet.isEmpty {
@@ -89,32 +98,47 @@ struct SeatMapView: View {
     private func load() async {
         loading = true
         defer { loading = false }
+
+        // ① 布局（可能为空数组）
+        var layout: [SeatGrid.Seat] = []
         do {
             let raw = try await SeatAPI.seatGrid(roomID: room.id)
             rawSnippet = String(raw.prefix(300))
-            if let parsed = SeatGrid.parse(raw) {
-                seats = parsed.map { seat in
-                    var copy = seat
-                    if usedSeatNumbers.contains(seat.number) { copy.occupied = true }
-                    return copy
-                }
-            } else {
-                // 兜底：按容量生成 1…N，用已知占用标灰
-                let capacity = max(room.capacity, 0)
-                if capacity > 0 {
-                    seats = (1...capacity).map { number in
-                        let text = String(number)
-                        return SeatGrid.Seat(
-                            number: text, occupied: usedSeatNumbers.contains(text)
-                        )
-                    }
-                    note = "没有解析到布局，按座位数 1–\(capacity) 生成。"
-                } else {
-                    note = "接口没有返回可用的座位布局"
-                }
-            }
+            layout = SeatGrid.parse(raw) ?? []
+            hasLayout = !layout.isEmpty
         } catch {
             note = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+
+        // ② 选中时段的真实占用
+        var used = usedSeatNumbers
+        if let range {
+            if let fetched = try? await SeatAPI.usedSeatNumbers(
+                roomID: room.id, day: day, start: range.start, end: range.end
+            ) {
+                used = fetched
+            }
+        }
+
+        if !layout.isEmpty {
+            seats = layout.map { seat in
+                var copy = seat
+                if used.contains(seat.number) { copy.occupied = true }
+                return copy
+            }
+            return
+        }
+
+        // ③ 没有布局：按容量生成，用真实占用标灰
+        let capacity = max(room.capacity, 0)
+        guard capacity > 0 else {
+            note = "服务端没有下发座位布局，房间也没有返回座位数"
+            seats = []
+            return
+        }
+        seats = (1...capacity).map { number in
+            let text = String(number)
+            return SeatGrid.Seat(number: text, occupied: used.contains(text))
         }
     }
 }

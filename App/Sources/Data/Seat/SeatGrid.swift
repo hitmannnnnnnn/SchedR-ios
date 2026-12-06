@@ -22,6 +22,8 @@ enum SeatGrid {
         }
         // 常见的几种承载位置
         let candidates: [Any?] = [
+            // ★ 真实字段名（2026-12 实测）：{"data":{"seatDatas":[...]}}
+            (root["data"] as? [String: Any])?["seatDatas"],
             root["data"],
             (root["data"] as? [String: Any])?["seats"],
             (root["data"] as? [String: Any])?["seatList"],
@@ -34,7 +36,7 @@ enum SeatGrid {
             }
             // data 里再套一层 { seats: [...] }
             if let dict = candidate as? [String: Any] {
-                for key in ["seats", "seatList", "list", "grid"] {
+                for key in ["seatDatas", "seats", "seatList", "list", "grid"] {
                     if let array = dict[key] as? [Any] {
                         let seats = array.compactMap { seat(from: $0) }
                         if !seats.isEmpty { return seats }

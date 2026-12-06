@@ -83,10 +83,6 @@ struct SeatListView: View {
                     }
                 } header: {
                     Text("可预约区域（\(rooms.count)）")
-                } footer: {
-                    if !windowText.isEmpty {
-                        Text("空闲数按 \(windowText) 统计；换日期会重新查询。")
-                    }
                 }
             } else if hasSession && !loading && errorText == nil {
                 Section {
@@ -142,7 +138,7 @@ struct SeatListView: View {
     /// 空位要靠 `getusedseatnums` 按房间+时段查。
     /// 看今天时用「当前时间所在的那个半小时」，看其他日期时固定用上午 9:00–9:30，
     /// 这样同一个时段口径下，换日期就能看出差别。
-    private func window(for day: String) -> (start: String, end: String, label: String) {
+    private func window(for day: String) -> (start: String, end: String, label: String)? {
         let isToday = day == dayText
         let calendar = Calendar.current
         let now = Date()
@@ -152,6 +148,8 @@ struct SeatListView: View {
             let minute = (comps.minute ?? 0) < 30 ? 0 : 30
             let startMin = hour * 60 + minute
             let endMin = startMin + 30
+            // 闭馆（22:00）之后不再统计：这个时间点没有可约时段
+            guard endMin <= 22 * 60 else { return nil }
             let text = String(format: "%02d:%02d–%02d:%02d",
                               startMin / 60, startMin % 60, endMin / 60, endMin % 60)
             return (String(format: "%02d:%02d", startMin / 60, startMin % 60),
@@ -166,7 +164,12 @@ struct SeatListView: View {
             freeSeats = [:]
             return
         }
-        let w = window(for: day)
+        guard let w = window(for: day) else {
+            // 已闭馆：不再统计（否则会算出一个 22:00–22:30 的无意义窗口）
+            freeSeats = [:]
+            windowText = ""
+            return
+        }
         windowText = w.label
 
         var result: [String: Int] = [:]

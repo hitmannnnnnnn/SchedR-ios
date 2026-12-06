@@ -37,6 +37,21 @@ struct MyReservesView: View {
         var room: String
         var roomID: String = ""
         var status: Int
+        /// 预约起止（epoch 毫秒，服务端给的就是这个）
+        var startMs: Int64 = 0
+        var endMs: Int64 = 0
+
+        /// 「12-07 08:00 – 10:00」；没有时间就空
+        var timeText: String {
+            guard startMs > 0 else { return "" }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "MM-dd HH:mm"
+            let start = formatter.string(from: Date(timeIntervalSince1970: Double(startMs) / 1000))
+            formatter.dateFormat = "HH:mm"
+            let end = formatter.string(from: Date(timeIntervalSince1970: Double(endMs) / 1000))
+            return "\(start) – \(end)"
+        }
 
         /// 状态文案照官方预约记录页
         var statusText: String {
@@ -99,6 +114,9 @@ struct MyReservesView: View {
                     LabeledContent("座位", value: reserve.seatNum.isEmpty ? "—" : "\(reserve.seatNum) 号")
                     if !reserve.room.isEmpty {
                         LabeledContent("区域", value: reserve.room)
+                    }
+                    if !reserve.timeText.isEmpty {
+                        LabeledContent("时间", value: reserve.timeText)
                     }
                     LabeledContent("状态", value: reserve.statusText)
 

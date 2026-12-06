@@ -14,6 +14,8 @@ enum SeatReserveParser {
         var room: String
         var roomID: String
         var status: Int
+        var startMs: Int64 = 0
+        var endMs: Int64 = 0
     }
 
     enum Outcome: Equatable {
@@ -69,7 +71,9 @@ enum SeatReserveParser {
             seatNum: string(item["seatNum"]),
             room: room.isEmpty ? string(item["roomName"]) : room,
             roomID: string(item["roomId"]),
-            status: int(item["status"])
+            status: int(item["status"]),
+            startMs: int64(item["startTime"]),
+            endMs: int64(item["endTime"])
         )
     }
 
@@ -79,6 +83,12 @@ enum SeatReserveParser {
         }
         if let number = any as? NSNumber { return number.stringValue }
         return ""
+    }
+
+    private static func int64(_ any: Any?) -> Int64 {
+        if let number = any as? NSNumber { return number.int64Value }
+        if let text = any as? String, let value = Int64(text) { return value }
+        return 0
     }
 
     private static func int(_ any: Any?) -> Int {
