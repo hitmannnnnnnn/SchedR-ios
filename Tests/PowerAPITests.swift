@@ -148,7 +148,7 @@ final class PowerAPITests: XCTestCase {
         {"code":"401","message":"token expired"}
         """
         XCTAssertThrowsError(try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "fb")) { error in
-            guard let powerError = error as? PowerError,
+            guard let powerError = error as? PowerAPI.PowerError,
                   case .authExpired(let message) = powerError else {
                 return XCTFail("应判为 authExpired，实际：\(error)")
             }
@@ -200,7 +200,7 @@ final class PowerAPITests: XCTestCase {
     func testMeterMissingMap() {
         XCTAssertThrowsError(try PowerAPI.parseMeter(Data(#"{"code":200}"#.utf8),
                                                      fallbackRoom: "fb")) { error in
-            guard let powerError = error as? PowerError,
+            guard let powerError = error as? PowerAPI.PowerError,
                   case .badPayload = powerError else {
                 return XCTFail("应报 badPayload，实际：\(error)")
             }
