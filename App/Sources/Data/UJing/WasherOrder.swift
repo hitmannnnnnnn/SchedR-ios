@@ -156,11 +156,21 @@ struct WasherOrder {
             return .failed(code: result.code, message: result.message)
         }
         let data = result.object
-        let payInfo = data?["payInfo"] as? [String: Any]
+        // 真实结构是 data.payInfo.orderInfo；少数版本把 payInfo 直接给成 JSON 字符串
+        var payInfo = data?["payInfo"] as? [String: Any]
+        if payInfo == nil, let text = data?["payInfo"] as? String,
+           let parsed = jsonObject(text) {
+            payInfo = parsed
+        }
         let orderInfo = firstNonEmpty(
-            string(payInfo?["orderInfo"]), string(data?["orderInfo"])
+            string(payInfo?["orderInfo"]),
+            string(data?["orderInfo"]),
+            string(data?["orderStr"]),
+            string(payInfo?["orderStr"])
         )
-        let url = firstNonEmpty(string(payInfo?["url"]), string(data?["url"]))
+        let url = firstNonEmpty(
+            string(payInfo?["url"]), string(data?["url"]), string(data?["payUrl"])
+        )
         let skip = bool(data?["skipPay"]) || bool(data?["jumpToQuery"])
 
         if skip && orderInfo.isEmpty && url.isEmpty { return .paid }
@@ -177,6 +187,24 @@ struct WasherOrder {
     }
 
     // MARK: - 小工具
+
+    /// 把支付参数整体描述成一行文本（仅用于白屏时反馈，不含任何凭据以外的处理）
+    static func describe(_ result: UJingAPI.UJingResult) -> String {
+        guard let data = result.data else { return "code=\(result.code) message=\(result.message)" }
+        if let text = data as? String { return text }
+        if let object = data as? [String: Any],
+           let encoded = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+           let json = String(data: encoded, encoding: .utf8) {
+            return json
+        }
+        return "\(data)"
+    }
+
+    /// 把 JSON 字符串解析成字典（payInfo 有时是字符串）
+    static func jsonObject(_ text: String) -> [String: Any]? {
+        guard let data = text.data(using: .utf8) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
 
     private static func string(_ any: Any?) -> String {
         if let text = any as? String {

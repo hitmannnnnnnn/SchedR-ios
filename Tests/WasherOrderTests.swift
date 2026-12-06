@@ -272,4 +272,44 @@ final class WasherOrderTests: XCTestCase {
             250
         )
     }
+
+    // MARK: - 支付参数解析（白屏排查）
+
+    /// 真实结构：data.payInfo.orderInfo
+    func testPayInfoNestedOrderInfo() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "payInfo": ["orderInfo": "app_id=1&sign=x"],
+        ])
+        guard case .needsAlipay(let info, let url) = WasherOrder.payOutcome(result) else {
+            return XCTFail("应判为需要支付宝")
+        }
+        XCTAssertEqual(info, "app_id=1&sign=x")
+        XCTAssertTrue(url.isEmpty)
+    }
+
+    /// 少数版本 payInfo 是 JSON 字符串
+    func testPayInfoAsJSONString() {
+        let nested = #"{"orderInfo":"app_id=2"}"#
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: ["payInfo": nested])
+        guard case .needsAlipay(let info, _) = WasherOrder.payOutcome(result) else {
+            return XCTFail("payInfo 为字符串时应能解析")
+        }
+        XCTAssertEqual(info, "app_id=2")
+    }
+
+    /// 服务端直接给 alipays:// 链接
+    func testDirectURLFromServer() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "url": "alipays://pay/1",
+        ])
+        guard case .needsAlipay(_, let url) = WasherOrder.payOutcome(result) else {
+            return XCTFail()
+        }
+        XCTAssertEqual(url, "alipays://pay/1")
+    }
+
+    func testDescribeProducesJSON() {
+        let result = UJingAPI.UJingResult(code: 0, message: "ok", data: ["orderId": "1"])
+        XCTAssertTrue(WasherOrder.describe(result).contains("orderId"))
+    }
 }

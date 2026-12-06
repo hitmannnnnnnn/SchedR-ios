@@ -115,7 +115,9 @@ struct WasherOrderView: View {
                     } footer: {
                         let extra = WasherAddons.totalFen(program.addons, selections: state.addonSelection)
                         Text(extra > 0
-                             ? String(format: "已勾选加购，合计 %.2f 元，会一起计入本次费用。", Double(extra) / 100)
+                             ? String(format: "加购 %@，本次合计 %@。",
+                                      String(format: "%.2f 元", Double(extra) / 100),
+                                      String(format: "%.2f 元", Double(state.totalFen) / 100))
                              : "默认不加购；勾选后会加进本次订单。")
                     }
                 }
@@ -126,7 +128,9 @@ struct WasherOrderView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            Text(state.orderID.isEmpty ? "下单" : "已下单：\(state.orderID)")
+                            Text(state.orderID.isEmpty
+                                 ? "下单（\(state.totalText)）"
+                                 : "已下单：\(state.orderID)")
                                 .fontWeight(.semibold)
                             Spacer()
                         }
@@ -172,12 +176,12 @@ struct WasherOrderView: View {
             isPresented: $state.confirmOrder,
             titleVisibility: .visible
         ) {
-            Button("下单（\(state.selected?.priceText ?? "")）") {
+            Button("下单（\(state.totalText)）") {
                 Task { await state.createOrder() }
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("套餐：\(state.selected?.name ?? "未选择")。下单后会跳到支付宝付款。")
+            Text("\(state.summaryText)。下单后会跳到支付宝付款。")
         }
         .sheet(isPresented: $state.showScanner) {
             ScannerView { code in
@@ -199,9 +203,40 @@ final class WasherOrderState: ObservableObject {
     @Published var selected: WasherOrder.Program?
     /// feature.key → 选中的 optionId
     @Published var addonSelection: [String: Int] = [:]
+
+    /// 加购合计（分）
+    var addonFen: Int {
+        guard let program = selected else { return 0 }
+        return WasherAddons.totalFen(program.addons, selections: addonSelection)
+    }
+
+    /// 本次预计支付（分）：套餐 + 加购
+    var totalFen: Int {
+        (selected?.priceFen ?? 0) + addonFen
+    }
+
+    /// 「5.00 元」
+    var totalText: String {
+        String(format: "%.2f 元", Double(totalFen) / 100)
+    }
+
+    /// 「超强洗 + 洗衣液 + 除菌液 · 合计 5.00 元」
+    var summaryText: String {
+        guard let program = selected else { return "未选择套餐" }
+        let names = [program.name] + program.addons.compactMap { feature -> String? in
+            guard let id = addonSelection[feature.key],
+                  let option = feature.options.first(where: { $0.id == id }) else { return nil }
+            return feature.name
+        }
+        let total = String(format: "%.2f 元", Double(totalFen) / 100)
+        return names.joined(separator: " + ") + " · 合计 " + total
+    }
     @Published var orderID = ""
     /// 可拉起支付宝的地址（拿到 orderInfo 时生成）
     @Published var alipayURL: URL?
+    /// 支付参数原文（仅用于支付失败时反馈，不主动显示）
+    @Published var payRaw = ""
+    @Published var copiedPay = false
     @Published var busy = false
     @Published var stepText = ""
     @Published var message = ""
@@ -332,6 +367,7 @@ final class WasherOrderState: ObservableObject {
             let result = try await UJingAPI.washerPayArguments(
                 token: account.token, orderID: orderID, channel: "alipay"
             )
+            payRaw = WasherOrder.describe(result)
             switch WasherOrder.payOutcome(result) {
             case .paid:
                 message = "支付成功"

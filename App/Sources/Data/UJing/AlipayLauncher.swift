@@ -31,12 +31,26 @@ enum AlipayLauncher {
     static let cashierAppID = "20000067"
 
     /// 由 orderInfo（签名串）拼出唤起 URL
+    ///
+    /// ## 为什么要先判断「是不是已经编码过」
+    ///
+    /// `url` 参数必须是**原始** `alipay.trade.app.pay?...` 串编码一次的结果。
+    /// 有些服务端返回的 `orderInfo` 本身已经是百分号编码过的（里面带 `%3D`、`%26`），
+    /// 这时再编码一次，支付宝解开后拿到的是 `app_id%3D...` 这种字符串，
+    /// 解析不出订单 —— 表现就是**打开支付宝后白屏**。
+    /// 所以：带 `%` 就先解码还原，再统一编码一次。
     static func payURL(orderInfo: String) -> URL? {
         let trimmed = orderInfo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+
+        var raw = trimmed
+        if raw.contains("%"), let decoded = raw.removingPercentEncoding {
+            raw = decoded
+        }
+
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
-        guard let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: allowed) else {
+        guard let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed) else {
             return nil
         }
         return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(encoded)")

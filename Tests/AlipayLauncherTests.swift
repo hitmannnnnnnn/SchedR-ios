@@ -57,4 +57,19 @@ final class AlipayLauncherTests: XCTestCase {
         XCTAssertFalse(AlipayLauncher.isPaid(UJingAPI.UJingResult(code: 500, message: "", data: ["status": "3"])))
         XCTAssertFalse(AlipayLauncher.isPaid(UJingAPI.UJingResult(code: 0, message: "", data: nil)))
     }
+
+    /// 服务端返回的 orderInfo 若已百分号编码，重复编码会让支付宝白屏
+    func testAlreadyEncodedOrderInfoIsDecodedFirst() throws {
+        let encoded = "app_id%3D2021%26biz_content%3D%7B%7D"
+        let url = try XCTUnwrap(AlipayLauncher.payURL(orderInfo: encoded))
+        let text = url.absoluteString
+        // 还原后再编码一次：结果里应当是 app_id%3D…（单层），而不是 %253D（双层）
+        XCTAssertTrue(text.contains("app_id%3D2021"), text)
+        XCTAssertFalse(text.contains("%25"), "出现 %25 说明编码了两层：" + text)
+    }
+
+    func testPlainOrderInfoEncodesOnce() throws {
+        let url = try XCTUnwrap(AlipayLauncher.payURL(orderInfo: "app_id=1&sign=x"))
+        XCTAssertTrue(url.absoluteString.contains("app_id%3D1%26sign%3Dx"))
+    }
 }
