@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 主 App 与小组件共享数据用。真机签名时必须在开发者后台
+	     创建同名 App Group，否则安装会失败（签名校验不通过）。
+	     未签名 / 免费账号侧载时这条会被剥离，app 会自动回退到
+	     Application Support —— 主 App 一切正常，但小组件读不到数据。 -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.schedr.app</string>
+	</array>
+</dict>
+</plist>

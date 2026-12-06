@@ -1,0 +1,94 @@
+name: Unsigned IPA
+
+# 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
+# 没必要每次 push 都打 IPA，需要安装测试时再点一下。
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          uname -m
+
+      - name: Cache CPython runtime
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/python-ios-support-3.12-b13.tar.gz
+          key: python-ios-support-3.12-b13
+
+      - name: Prepare CPython runtime
+        run: bash scripts/fetch-python.sh
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      # 关键：不签名。产出的 .app 交给 Windows 上的 Sideloadly / AltStore
+      # 用你自己的 Apple ID 重签，否则这里必须有你的证书与描述文件。
+      - name: Archive (unsigned, device)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project SchedR.xcodeproj \
+            -scheme SchedR \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/SchedR.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS=""
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="build/SchedR.xcarchive/Products/Applications/SchedR.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::归档里没有 SchedR.app，构建没有真正产出可安装包"
+            ls -R build/SchedR.xcarchive/Products || true
+            exit 1
+          fi
+
+          # 去掉签名残留：未签名包里留着 _CodeSignature 会让侧载工具困惑
+          rm -rf "$APP/_CodeSignature"
+
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build
+          zip -qry SchedR-unsigned.ipa Payload
+          cd ..
+
+          echo "IPA 大小：$(du -h build/SchedR-unsigned.ipa | cut -f1)"
+          unzip -l build/SchedR-unsigned.ipa | head -20
+
+      - name: Show bundle info
+        run: |
+          APP="build/SchedR.xcarchive/Products/Applications/SchedR.app"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist" || true
+          echo "架构："
+          lipo -info "$APP/SchedR" || true
+          echo "内嵌框架："
+          ls "$APP/Frameworks" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SchedR-unsigned-ipa
+          path: build/SchedR-unsigned.ipa
+          retention-days: 14
+          if-no-files-found: error
