@@ -76,6 +76,26 @@ struct WaterTakeView: View {
                 Text("取水码是取水时机器上要输的短码。查不到通常表示这台账号还没设置过。")
             }
 
+            if !state.orders.isEmpty {
+                Section("最近的饮水订单") {
+                    ForEach(state.orders) { order in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(order.storeName).font(.subheadline)
+                                Text("\(order.createAtText) · \(order.payModeName)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(order.priceText)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+
             Section {
                 Button("刷新状态") { Task { await state.reload() } }
                     .disabled(state.busy)
@@ -114,6 +134,8 @@ final class WaterTakeState: ObservableObject {
     @Published var deviceCode: String = ""
     @Published var deviceLabel: String = ""
     @Published var showScanner = false
+    /// 最近的饮水订单（从 U净 主页搬过来）
+    @Published var orders: [UJingModels.WaterOrder] = []
     @Published var newCode: String = ""
     @Published var busy = false
     @Published var stepText = ""
@@ -178,6 +200,11 @@ final class WaterTakeState: ObservableObject {
                 statusText = text
                 failed = true
             }
+        }
+
+        // 订单列表单独拉，失败不影响主流程
+        if let result = try? await UJingAPI.waterOrderList(token: account.token, limit: 5) {
+            orders = UJingModels.waterOrders(result)
         }
     }
 

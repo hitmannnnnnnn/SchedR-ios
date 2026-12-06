@@ -17,9 +17,6 @@ struct UJingView: View {
 
     @State private var stores: UJingModels.ShowerStoresPage = .empty
     @State private var showerStatus = UJingModels.ShowerStatus()
-    @State private var fixCode = UJingModels.WaterFixCode()
-    @State private var orders: [UJingModels.WaterOrder] = []
-    @State private var washerOrders: [UJingModels.WasherOrder] = []
     @State private var balance: UJingModels.Balance?
     @State private var loadingData = false
     /// 每个接口各自的失败原因（为空表示都成功）
@@ -41,9 +38,6 @@ struct UJingView: View {
                 actionSection
                 failureSection
                 showerSection
-                washerSection
-                waterSection
-                orderSection
                 Section {
                     Button {
                         reloadAll()
@@ -227,11 +221,7 @@ struct UJingView: View {
 
     private var accountSection: some View {
         Section("账号") {
-            NavigationLink {
-                RechargeView()
-            } label: {
-                LabeledContent("余额", value: balance?.totalText ?? "—")
-            }
+            LabeledContent("余额", value: balance?.totalText ?? "—")
             if !account.nickText.isEmpty {
                 LabeledContent("昵称", value: account.nickText)
             }
@@ -276,6 +266,11 @@ struct UJingView: View {
                 DryerOrderView()
             } label: {
                 Label("吹风机", systemImage: "wind")
+            }
+            NavigationLink {
+                RechargeView()
+            } label: {
+                Label("充值", systemImage: "creditcard")
             }
         } footer: {
             Text("取水走余额（小票）支付；洗衣与吹风机用支付宝付款。")
@@ -374,66 +369,6 @@ struct UJingView: View {
                 Text(showerMessage)
                     .font(.caption)
                     .foregroundStyle(showerMessageIsError ? .red : .secondary)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var washerSection: some View {
-        if !washerOrders.isEmpty {
-            Section("最近的洗衣订单") {
-                ForEach(washerOrders.prefix(5)) { order in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(order.deviceTypeName.isEmpty ? "洗衣机" : order.deviceTypeName)
-                                .font(.subheadline)
-                            Text(order.deviceText)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(order.statusText)
-                                .font(.caption2)
-                                .foregroundStyle(order.finished ? Color.secondary : Color.orange)
-                            Text(order.createAtText)
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var waterSection: some View {
-        Section("饮水") {
-            LabeledContent("取水码", value: fixCode.displayCode)
-            LabeledContent("状态", value: fixCode.enabled ? "启用" : "已停用")
-        }
-    }
-
-    @ViewBuilder
-    private var orderSection: some View {
-        if !orders.isEmpty {
-            Section("最近的饮水订单") {
-                ForEach(orders) { order in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(order.storeName).font(.subheadline)
-                            Text("\(order.createAtText) · \(order.payModeName)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(order.priceText)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                }
             }
         }
     }
@@ -577,18 +512,6 @@ struct UJingView: View {
                 try await UJingAPI.showerUserStatus(token: token, subjectID: subject)
             } parse: { UJingModels.showerStatus($0) }
 
-            let codeLoad = await load("取水码") {
-                try await UJingAPI.waterFixCode(token: token, subjectID: subject)
-            } parse: { UJingModels.waterFixCode($0) }
-
-            let ordersLoad = await load("饮水订单") {
-                try await UJingAPI.waterOrderList(token: token, limit: 5)
-            } parse: { UJingModels.waterOrders($0) }
-
-            let washerLoad = await load("洗衣订单") {
-                try await UJingAPI.washerHistory(token: token)
-            } parse: { UJingModels.washerOrders($0) }
-
             let balanceLoad = await load("余额") {
                 try await UJingAPI.balance(token: token, subjectID: subject)
             } parse: { UJingModels.balance($0) }
@@ -606,9 +529,6 @@ struct UJingView: View {
                 }
                 if let value = storesLoad.value { stores = value }
                 if let value = statusLoad.value { showerStatus = value }
-                if let value = codeLoad.value { fixCode = value }
-                if let value = ordersLoad.value { orders = value }
-                if let value = washerLoad.value { washerOrders = value }
                 // balance 的解析器本身返回可选（解析失败时 nil），所以这里是双层可选
                 if let maybeBalance = balanceLoad.value, let value = maybeBalance {
                     balance = value
@@ -638,9 +558,6 @@ struct UJingView: View {
     private func clearData() {
         stores = .empty
         showerStatus = UJingModels.ShowerStatus()
-        fixCode = UJingModels.WaterFixCode()
-        orders = []
-        washerOrders = []
         balance = nil
         message = nil
     }

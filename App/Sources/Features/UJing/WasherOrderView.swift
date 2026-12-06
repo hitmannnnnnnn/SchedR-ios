@@ -160,6 +160,32 @@ struct WasherOrderView: View {
                 }
             }
 
+            if !state.history.isEmpty {
+                Section("最近的洗衣订单") {
+                    ForEach(state.history) { order in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(order.deviceTypeName.isEmpty ? "洗衣机" : order.deviceTypeName)
+                                    .font(.subheadline)
+                                Text(order.deviceText)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(order.statusText)
+                                    .font(.caption2)
+                                    .foregroundStyle(order.finished ? Color.secondary : Color.orange)
+                                Text(order.createAtText)
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+
             if !state.message.isEmpty {
                 Section {
                     Text(state.message)
@@ -170,7 +196,10 @@ struct WasherOrderView: View {
         }
         .navigationTitle("洗衣下单")
         .navigationBarTitleDisplayMode(.inline)
-        .task { state.bind() }
+        .task {
+            state.bind()
+            await state.loadHistory()
+        }
         .confirmationDialog(
             "确定下单？",
             isPresented: $state.confirmOrder,
@@ -238,6 +267,8 @@ final class WasherOrderState: ObservableObject {
     @Published var alipayTargets: [URL] = []
     /// 支付参数原文（仅用于支付失败时反馈，不主动显示）
     @Published var payRaw = ""
+    /// 最近的洗衣订单（从 U净 主页搬过来）
+    @Published var history: [UJingModels.WasherOrder] = []
     @Published var copiedPay = false
     @Published var busy = false
     @Published var stepText = ""
@@ -248,6 +279,14 @@ final class WasherOrderState: ObservableObject {
     @Published var account: UJingAccount?
 
     private let store = UJingStore()
+
+    /// 拉最近洗衣订单
+    func loadHistory() async {
+        guard let account, account.loggedIn else { return }
+        if let result = try? await UJingAPI.washerHistory(token: account.token) {
+            history = UJingModels.washerOrders(result)
+        }
+    }
 
     func bind() {
         account = store.account()
