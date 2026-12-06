@@ -183,7 +183,7 @@ final class WaterTakeState: ObservableObject {
 
             if start.session.balanceFen >= 0 {
                 store.updateAccount { $0.balanceFen = start.session.balanceFen }
-                account?.balanceFen = start.session.balanceFen
+                self.account?.balanceFen = start.session.balanceFen
             }
             stepText = ""
             statusText = start.session.forceSmartCard

@@ -355,6 +355,15 @@ enum UJingModels {
         return -1
     }
 
+    /// 取字符串（数字也给成字符串，避免 "38057" 与 38057 互相踩）
+    private static func string(_ any: Any?) -> String {
+        if let text = any as? String {
+            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let number = any as? NSNumber { return number.stringValue }
+        return ""
+    }
+
     private static func int64(_ any: Any?) -> Int64 {
         if let number = any as? NSNumber { return number.int64Value }
         if let text = any as? String, let value = Int64(text) { return value }
