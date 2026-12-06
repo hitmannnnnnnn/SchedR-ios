@@ -121,18 +121,22 @@ final class AlipayLauncherTests: XCTestCase {
             + "%22total_amount%22%3A%2215.00%22%7D&method=alipay.trade.app.pay"
             + "&sign_type=RSA2&version=1.0"
         let list = AlipayLauncher.targets(orderInfo: real, url: "")
-        let first = try XCTUnwrap(list.first)
 
+        // 第一个候选是「双重编码」（支付宝内部可能再解一次）
+        XCTAssertTrue(list[0].absoluteString.contains("%257B"),
+                      "第一个候选应为双重编码")
+
+        // 第二个候选是原样透传：一个字节不改
+        let verbatim = try XCTUnwrap(list.dropFirst().first)
         XCTAssertEqual(
-            first.absoluteString,
-            "alipays://platformapi/startapp?appId=20000067&url=" + real,
-            "已编码的 orderInfo 必须原样拼进 url，不能解码再编码"
+            verbatim.absoluteString,
+            "alipays://platformapi/startapp?appId=20000067&url=" + real
         )
-        XCTAssertFalse(first.absoluteString.contains("%25"), "不该出现二次编码")
-        XCTAssertFalse(first.absoluteString.contains("%2B"),
+        XCTAssertFalse(verbatim.absoluteString.contains("%25"),
+                       "原样透传不该出现二次编码")
+        XCTAssertFalse(verbatim.absoluteString.contains("%2B"),
                        "空格应保持为 +，不能被改成 %2B")
-        XCTAssertTrue(first.absoluteString.contains("+02"),
-                      "原串里的 + 必须还在")
+        XCTAssertTrue(verbatim.absoluteString.contains("+02"))
     }
 
     /// 未编码的 orderInfo 仍然走整串编码
