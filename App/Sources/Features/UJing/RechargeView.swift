@@ -15,6 +15,7 @@ struct RechargeView: View {
     @State private var message = ""
     @State private var failed = false
     @State private var alipayURL: URL?
+    @State private var alipayTargets: [URL] = []
 
     private let store = UJingStore()
 
@@ -68,7 +69,12 @@ struct RechargeView: View {
             if let url = alipayURL {
                 Section {
                     Button {
-                        UIApplication.shared.open(url)
+                        AlipayLauncher.openFirstAvailable(alipayTargets) { ok in
+                            if !ok {
+                                message = "打不开支付宝。可能是没安装，或系统拦了这个跳转。"
+                                failed = true
+                            }
+                        }
                         Task { await pollPaid() }
                     } label: {
                         HStack {
@@ -152,7 +158,9 @@ struct RechargeView: View {
                 return
             }
             let pay = UJingRecharge.payInfo(result)
-            if let target = AlipayLauncher.resolve(orderInfo: pay.orderInfo, url: pay.url) {
+            let candidates = AlipayLauncher.targets(orderInfo: pay.orderInfo, url: pay.url)
+            if let target = candidates.first {
+                alipayTargets = candidates
                 alipayURL = target
                 message = "充值单已创建（\(item.priceText)），点「用支付宝支付」完成付款。"
             } else {

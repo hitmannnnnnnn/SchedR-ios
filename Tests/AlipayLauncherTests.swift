@@ -72,4 +72,41 @@ final class AlipayLauncherTests: XCTestCase {
         let url = try XCTUnwrap(AlipayLauncher.payURL(orderInfo: "app_id=1&sign=x"))
         XCTAssertTrue(url.absoluteString.contains("app_id%3D1%26sign%3Dx"))
     }
+
+    // MARK: - 多候选（白屏时的兜底）
+
+    func testTargetsIncludeEncodedAndMinimal() {
+        let list = AlipayLauncher.targets(orderInfo: "app_id=1&sign=x", url: "")
+        XCTAssertGreaterThanOrEqual(list.count, 2)
+        // 整串编码：& 变成 %26
+        XCTAssertTrue(list[0].absoluteString.contains("%26"))
+        // 最小转义：& 原样保留
+        XCTAssertTrue(list[1].absoluteString.contains("app_id=1&sign=x"))
+    }
+
+    /// 服务端给了 alipays:// 链接就排最前
+    func testServerURLFirst() {
+        let list = AlipayLauncher.targets(
+            orderInfo: "x=1", url: "alipays://platformapi/startapp?appId=1&url=z"
+        )
+        XCTAssertTrue(list[0].absoluteString.hasPrefix("alipays://platformapi"))
+    }
+
+    /// http(s) 收银台链接也算候选（交系统浏览器打开）
+    func testHTTPURLIncluded() {
+        let list = AlipayLauncher.targets(orderInfo: "", url: "https://pay.example.com/x")
+        XCTAssertEqual(list.first?.absoluteString, "https://pay.example.com/x")
+    }
+
+    func testNoDuplicates() {
+        let list = AlipayLauncher.targets(orderInfo: "a=1", url: "")
+        XCTAssertEqual(Set(list.map(\.absoluteString)).count, list.count)
+    }
+
+    func testMinimalEncodingEscapesSpacesAndHash() {
+        let url = AlipayLauncher.payURLMinimalEncoding(orderInfo: "a=1 2#x")
+        let text = url?.absoluteString ?? ""
+        XCTAssertFalse(text.contains(" "))
+        XCTAssertFalse(text.contains("#"))
+    }
 }

@@ -234,6 +234,8 @@ final class WasherOrderState: ObservableObject {
     @Published var orderID = ""
     /// 可拉起支付宝的地址（拿到 orderInfo 时生成）
     @Published var alipayURL: URL?
+    /// 支付宝候选地址（不同版本收银台接受的编码形态不同，逐个试）
+    @Published var alipayTargets: [URL] = []
     /// 支付参数原文（仅用于支付失败时反馈，不主动显示）
     @Published var payRaw = ""
     @Published var copiedPay = false
@@ -374,7 +376,9 @@ final class WasherOrderState: ObservableObject {
                 failed = false
                 alipayURL = nil
             case .needsAlipay(let orderInfo, let url):
-                if let target = AlipayLauncher.resolve(orderInfo: orderInfo, url: url) {
+                let candidates = AlipayLauncher.targets(orderInfo: orderInfo, url: url)
+                if let target = candidates.first {
+                    alipayTargets = candidates
                     alipayURL = target
                     message = "订单已创建，点「用支付宝支付」完成付款。"
                     failed = false

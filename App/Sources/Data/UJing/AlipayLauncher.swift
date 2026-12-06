@@ -30,30 +30,86 @@ enum AlipayLauncher {
     /// 支付宝 App 支付的入口 appId（官方收银台的固定值）
     static let cashierAppID = "20000067"
 
-    /// 由 orderInfo（签名串）拼出唤起 URL
-    ///
-    /// ## 为什么要先判断「是不是已经编码过」
-    ///
-    /// `url` 参数必须是**原始** `alipay.trade.app.pay?...` 串编码一次的结果。
-    /// 有些服务端返回的 `orderInfo` 本身已经是百分号编码过的（里面带 `%3D`、`%26`），
-    /// 这时再编码一次，支付宝解开后拿到的是 `app_id%3D...` 这种字符串，
-    /// 解析不出订单 —— 表现就是**打开支付宝后白屏**。
-    /// 所以：带 `%` 就先解码还原，再统一编码一次。
+    /// 由 orderInfo（签名串）拼出唤起 URL（整串百分号编码）
     static func payURL(orderInfo: String) -> URL? {
-        let trimmed = orderInfo.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard let encoded = encodedOrderInfo(orderInfo) else { return nil }
+        return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(encoded)")
+    }
 
-        var raw = trimmed
-        if raw.contains("%"), let decoded = raw.removingPercentEncoding {
-            raw = decoded
+    /// 支付宝 SDK 的真实做法：只转义少量字符，**不**把 `&` `=` 转义
+    /// （`stringByAddingPercentEscapesUsingEncoding` 就是这样）。
+    /// 有些版本的收银台只认这种形态，整串编码反而解析不出来 → 白屏。
+    static func payURLMinimalEncoding(orderInfo: String) -> URL? {
+        let raw = normalizedOrderInfo(orderInfo)
+        guard !raw.isEmpty else { return nil }
+        var escaped = raw
+        for (from, to) in [(" ", "%20"), ("\n", ""), ("#", "%23"), ("+", "%2B")] {
+            escaped = escaped.replacingOccurrences(of: from, with: to)
         }
+        return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(escaped)")
+    }
 
+    /// 完全不编码的形态（个别渠道要求原样透传）
+    static func payURLRaw(orderInfo: String) -> URL? {
+        let raw = normalizedOrderInfo(orderInfo)
+        guard !raw.isEmpty else { return nil }
+        return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(raw)")
+    }
+
+    /// 依次尝试的候选地址：
+    ///   ① 服务端直接给的链接（alipays:// 或 http(s)）
+    ///   ② 整串编码
+    ///   ③ 只转义少量字符（SDK 同款）
+    ///   ④ 原样透传
+    /// 依次 `open`，第一个成功的就用它 —— 不同版本的支付宝收银台接受形态不同。
+    static func targets(orderInfo: String, url: String) -> [URL] {
+        var list: [URL] = []
+        let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedURL.lowercased().hasPrefix("alipays://"),
+           let direct = URL(string: trimmedURL) {
+            list.append(direct)
+        } else if trimmedURL.lowercased().hasPrefix("http"),
+                  let web = URL(string: trimmedURL) {
+            // http(s) 收银台链接：交给系统浏览器
+            list.append(web)
+        }
+        for candidate in [payURL(orderInfo: orderInfo),
+                          payURLMinimalEncoding(orderInfo: orderInfo),
+                          payURLRaw(orderInfo: orderInfo)] {
+            if let candidate, !list.contains(candidate) { list.append(candidate) }
+        }
+        return list
+    }
+
+    /// 逐个尝试打开，返回是否有一个成功
+    static func openFirstAvailable(_ targets: [URL], completion: @escaping (Bool) -> Void) {
+        guard let first = targets.first else { completion(false); return }
+        UIApplication.shared.open(first, options: [:]) { ok in
+            if ok {
+                completion(true)
+            } else {
+                openFirstAvailable(Array(targets.dropFirst()), completion: completion)
+            }
+        }
+    }
+
+    /// 整串编码（先解码还原，避免二次编码）
+    private static func encodedOrderInfo(_ orderInfo: String) -> String? {
+        let raw = normalizedOrderInfo(orderInfo)
+        guard !raw.isEmpty else { return nil }
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
-        guard let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed) else {
-            return nil
+        return raw.addingPercentEncoding(withAllowedCharacters: allowed)
+    }
+
+    /// 已经是百分号编码的先还原成原始串
+    private static func normalizedOrderInfo(_ orderInfo: String) -> String {
+        let trimmed = orderInfo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if trimmed.contains("%"), let decoded = trimmed.removingPercentEncoding {
+            return decoded
         }
-        return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(encoded)")
+        return trimmed
     }
 
     /// 服务端直接给的 `alipays://` 链接（当面付/授权页那种）
@@ -66,8 +122,7 @@ enum AlipayLauncher {
     /// 从「支付参数」结果里挑出可用的唤起地址：
     /// 优先 `url`（服务端已给现成链接），其次由 `orderInfo` 拼。
     static func resolve(orderInfo: String, url: String) -> URL? {
-        if let direct = directURL(url) { return direct }
-        return payURL(orderInfo: orderInfo)
+        targets(orderInfo: orderInfo, url: url).first
     }
 
     /// 支付轮询：`lastPayStatus` 的 `status == "3"` 表示成功

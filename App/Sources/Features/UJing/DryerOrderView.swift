@@ -116,7 +116,7 @@ struct DryerOrderView: View {
             if let url = state.alipayURL {
                 Section {
                     Button {
-                        UIApplication.shared.open(url)
+                        AlipayLauncher.openFirstAvailable(state.alipayTargets) { _ in }
                         Task { await state.pollPaid() }
                     } label: {
                         Label("用支付宝支付", systemImage: "arrow.up.right.square")
@@ -170,6 +170,7 @@ final class DryerOrderState: ObservableObject {
     @Published var failed = false
     @Published var showScanner = false
     @Published var alipayURL: URL?
+    @Published var alipayTargets: [URL] = []
     @Published var orderID = ""
 
     private let store = UJingStore()
@@ -304,7 +305,9 @@ final class DryerOrderState: ObservableObject {
                 failed = false
             case .needsAlipay(let orderInfo, let url):
                 self.orderID = orderID
-                if let target = AlipayLauncher.resolve(orderInfo: orderInfo, url: url) {
+                let candidates = AlipayLauncher.targets(orderInfo: orderInfo, url: url)
+                if let target = candidates.first {
+                    alipayTargets = candidates
                     alipayURL = target
                     message = "订单已创建（\(orderID)），点下面的「用支付宝支付」完成付款。"
                     failed = false
