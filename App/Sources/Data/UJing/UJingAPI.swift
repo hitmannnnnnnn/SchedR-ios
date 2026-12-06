@@ -212,6 +212,58 @@ enum UJingAPI {
     // MARK: - 洗浴（只读）
 
     /// 门店列表
+    // MARK: - 洗浴（付费：激活用水码）
+
+    /// 设置 / 更新用水码。★ 只传 6 位，服务端返回补齐的 8 位。
+    static func showerCodeSet(
+        token: String, subjectID: Int, code6: String, update: Bool
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST",
+            path: update ? "shower/showerCode/update" : "shower/showerCode/create",
+            appCode: codeShower, token: token,
+            body: ["serviceSubjectId": subjectID, "code": String(code6.prefix(6))],
+            h5: false
+        )
+    }
+
+    /// 查询用水码（8 位）
+    static func showerCodeGet(token: String, subjectID: Int) async throws -> UJingResult {
+        try await call(
+            method: "GET", path: "shower/showerCode?serviceSubjectId=\(subjectID)",
+            appCode: codeShower, token: token, h5: false
+        )
+    }
+
+    /// 激活用水码。
+    /// ★ `activateTime` 单位是**秒**；不能传 hours 字段（会报 2030301）。
+    static func showerActivate(
+        token: String, subjectID: Int, storeID: String, code8: String, hours: Int
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "shower/showerCode/activate",
+            appCode: codeShower, token: token,
+            body: ShowerAction.activatePayload(
+                subjectID: subjectID, storeID: storeID, code8: code8, hours: hours
+            ),
+            h5: false
+        )
+    }
+
+    /// 取消激活。★ 必须带 storeId，否则 2030301。
+    static func showerCancel(
+        token: String, subjectID: Int, storeID: String, code8: String
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "shower/showerCode/cancel",
+            appCode: codeShower, token: token,
+            body: ShowerAction.cancelPayload(
+                subjectID: subjectID, storeID: storeID, code8: code8
+            ),
+            h5: false
+        )
+    }
+
     // MARK: - 饮水（付费：下单取水）
 
     /// 切服务主体 / 校验设备（扫码后第一步）。

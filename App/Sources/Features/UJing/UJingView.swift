@@ -24,6 +24,15 @@ struct UJingView: View {
     @State private var loadingData = false
     /// 每个接口各自的失败原因（为空表示都成功）
     @State private var loadFailures: [String] = []
+    // 洗浴：选中的浴室、8 位用水码、输入框、时长、忙状态与提示
+    @State private var selectedShowerStore: UJingModels.ShowerStore?
+    @State private var showerCode8: String = ""
+    @State private var showerCodeInput: String = ""
+    @State private var showerHours: Int = 2
+    @State private var showerBusy = false
+    @State private var showerMessage = ""
+    @State private var showerMessageIsError = false
+    @State private var confirmActivateShower = false
 
     var body: some View {
         List {
@@ -67,14 +76,21 @@ struct UJingView: View {
                 }
             }
 
-            Section {
-                Text("只读数据已用真实账号验证；下单、激活用水码等会花钱的操作没有实现。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
         }
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            "确定激活洗浴？",
+            isPresented: $confirmActivateShower,
+            titleVisibility: .visible
+        ) {
+            Button("激活 \(showerHours) 小时（扣余额）") {
+                Task { await activateShower() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("浴室：\(selectedShowerStore?.name ?? "未选择")，时长 \(showerHours) 小时，费用按平台规则从 U净 余额扣除。")
+        }
         .task {
             account = store.account()
             if mobile.isEmpty { mobile = account.mobile }
@@ -252,52 +268,110 @@ struct UJingView: View {
 
     @ViewBuilder
     private var showerSection: some View {
-        if !stores.stores.isEmpty {
-            Section("洗浴门店（\(stores.stores.count)）") {
+        Section {
+            if !stores.stores.isEmpty {
                 ForEach(stores.stores.prefix(6)) { shower in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Text(shower.name).font(.subheadline)
-                                if shower.id == stores.latestStoreID {
-                                    Text("最近")
-                                        .font(.system(size: 9))
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 1)
-                                        .background(.quaternary, in: Capsule())
+                    Button {
+                        selectedShowerStore = shower
+                    } label: {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Text(shower.name).font(.subheadline)
+                                    if shower.id == stores.latestStoreID {
+                                        Text("最近")
+                                            .font(.system(size: 9))
+                                            .padding(.horizontal, 4)
+                                            .padding(.vertical, 1)
+                                            .background(.quaternary, in: Capsule())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    if selectedShowerStore?.id == shower.id {
+                                        Text("已选")
+                                            .font(.system(size: 9))
+                                            .padding(.horizontal, 4)
+                                            .padding(.vertical, 1)
+                                            .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
+                                if !shower.openText.isEmpty {
+                                    Text(shower.openText)
+                                        .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            if !shower.openText.isEmpty {
-                                Text(shower.openText)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Spacer()
+                            Text("空闲 \(shower.free)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(shower.free > 0 ? Color.green : Color.secondary)
                         }
-                        Spacer()
-                        Text("空闲 \(shower.free)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(shower.free > 0 ? Color.green : Color.secondary)
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
+                    .buttonStyle(.plain)
                 }
             }
+        } header: {
+            Text("洗浴门店（\(stores.stores.count)）")
+        } footer: {
+            Text("点一行选中浴室，再用下面的用水码激活。激活会按小时从余额扣费。")
         }
 
-        Section("洗浴状态") {
+        Section("用水码与激活") {
             LabeledContent(
-                "当前",
+                "当前状态",
                 value: showerStatus.active
                     ? "使用中 · 剩余 \(showerStatus.ttlText)"
                     : "未激活"
             )
             if !showerStatus.storeName.isEmpty {
-                LabeledContent("位置", value: showerStatus.storeName)
+                LabeledContent("正在使用", value: showerStatus.storeName)
             }
             LabeledContent(
-                "可选时长",
-                value: "\(showerStatus.codeMinHours)-\(showerStatus.codeMaxHours) 小时（默认 \(showerStatus.codeDefaultHours)）"
+                "已选浴室",
+                value: selectedShowerStore?.name ?? "未选择"
             )
+            if !showerCode8.isEmpty {
+                LabeledContent("用水码", value: showerCode8)
+            }
+            HStack {
+                TextField("6 位用水码", text: $showerCodeInput)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                Button(showerCode8.isEmpty ? "设置" : "更新") {
+                    Task { await setShowerCode() }
+                }
+                .buttonStyle(.borderless)
+                .disabled(showerBusy || ShowerAction.validateCode(showerCodeInput) == nil)
+            }
+            Stepper("时长：\(showerHours) 小时", value: $showerHours,
+                    in: showerStatus.codeMinHours...max(showerStatus.codeMaxHours, showerStatus.codeMinHours))
+
+            Button {
+                confirmActivateShower = true
+            } label: {
+                HStack {
+                    if showerBusy { ProgressView().controlSize(.small) }
+                    Text(showerBusy ? "处理中…" : "激活洗浴")
+                        .fontWeight(.semibold)
+                }
+            }
+            .disabled(showerBusy || !ShowerAction.canActivate(
+                code8: showerCode8, storeID: selectedShowerStore?.id ?? ""
+            ))
+
+            if showerStatus.active {
+                Button("取消激活", role: .destructive) {
+                    Task { await cancelShower() }
+                }
+                .disabled(showerBusy)
+            }
+
+            if !showerMessage.isEmpty {
+                Text(showerMessage)
+                    .font(.caption)
+                    .foregroundStyle(showerMessageIsError ? .red : .secondary)
+            }
         }
     }
 
@@ -364,6 +438,86 @@ struct UJingView: View {
                 }
             }
         }
+    }
+
+    // MARK: - 洗浴动作
+
+    private func setShowerCode() async {
+        guard let code6 = ShowerAction.validateCode(showerCodeInput) else {
+            showerMessage = "用水码必须是 6 位数字"
+            showerMessageIsError = true
+            return
+        }
+        guard account.loggedIn else { return }
+        showerBusy = true
+        showerMessageIsError = false
+        defer { showerBusy = false }
+
+        let api = LiveShowerAPI()
+        do {
+            let result = try await api.setCode(
+                account.token, account.serviceSubjectID, code6, update: !showerCode8.isEmpty
+            )
+            if result.ok {
+                let data = result.object
+                showerCode8 = (data?["code"] as? String) ?? ""
+                showerCodeInput = ""
+                showerMessage = showerCode8.isEmpty ? "用水码已保存" : "用水码已保存：\(showerCode8)"
+            } else {
+                showerMessage = result.message.isEmpty ? "设置失败（\(result.code)）" : result.message
+                showerMessageIsError = true
+            }
+        } catch {
+            showerMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            showerMessageIsError = true
+        }
+        if !showerMessageIsError { reloadAll() }
+    }
+
+    private func activateShower() async {
+        guard let store = selectedShowerStore, !showerCode8.isEmpty, account.loggedIn else {
+            return
+        }
+        showerBusy = true
+        showerMessageIsError = false
+        defer { showerBusy = false }
+
+        do {
+            let result = try await LiveShowerAPI().activate(
+                account.token, account.serviceSubjectID, store.id, showerCode8, showerHours
+            )
+            let outcome = ShowerAction.describeActivate(result, hours: showerHours)
+            showerMessage = outcome.text
+            showerMessageIsError = !outcome.ok
+        } catch {
+            showerMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            showerMessageIsError = true
+        }
+        reloadAll()
+    }
+
+    private func cancelShower() async {
+        guard let store = selectedShowerStore ?? stores.stores.first(where: { $0.name == showerStatus.storeName }),
+              !showerCode8.isEmpty, account.loggedIn else {
+            showerMessage = "取消失败：缺少浴室或用水码信息"
+            showerMessageIsError = true
+            return
+        }
+        showerBusy = true
+        showerMessageIsError = false
+        defer { showerBusy = false }
+
+        do {
+            let result = try await LiveShowerAPI().cancel(
+                account.token, account.serviceSubjectID, store.id, showerCode8
+            )
+            showerMessage = result.ok ? "已取消激活" : (result.message.isEmpty ? "取消失败（\(result.code)）" : result.message)
+            showerMessageIsError = !result.ok
+        } catch {
+            showerMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            showerMessageIsError = true
+        }
+        reloadAll()
     }
 
     // MARK: - 数据加载
