@@ -137,6 +137,21 @@ struct WasherOrderView: View {
                     }
                     .disabled(state.busy || state.selected == nil || !(state.device?.orderEnabled ?? false))
 
+                    if state.wechatURL != nil {
+                        Button {
+                            WeChatLauncher.open(state.wechatURL!) { ok in
+                                if !ok {
+                                    state.message = "打不开微信。可能是没安装，或不是微信登记的调用方。"
+                                    state.failed = true
+                                }
+                            }
+                        } label: {
+                            Label("打开微信支付", systemImage: "message.fill")
+                                .fontWeight(.semibold)
+                        }
+                        .disabled(state.busy)
+                    }
+
                     if state.channels.count > 1 {
                         ForEach(state.channels) { channel in
                             Button {
@@ -287,6 +302,8 @@ final class WasherOrderState: ObservableObject {
     @Published var payRaw = ""
     /// 轮换尝试的下一个候选下标
     @Published var attempt = 0
+    /// 微信支付唤起地址
+    @Published var wechatURL: URL?
     /// 最近的洗衣订单（从 U净 主页搬过来）
     @Published var history: [UJingModels.WasherOrder] = []
     /// 这一单可用的支付渠道（服务端给不出就退回已知候选）
@@ -449,6 +466,19 @@ final class WasherOrderState: ObservableObject {
                 token: account.token, orderID: orderID, channel: channel
             )
             payRaw = WasherOrder.describe(result)
+            if channel == "wechatPay" {
+                if let params = WeChatLauncher.params(result),
+                   let url = WeChatLauncher.payURL(params) {
+                    wechatURL = url
+                    alipayURL = nil
+                    message = "微信支付参数已就绪，点下面的按钮打开微信。"
+                    failed = false
+                } else {
+                    message = "服务端没有返回可用的微信支付参数（渠道可能未开通）。"
+                    failed = true
+                }
+                return
+            }
             switch WasherOrder.payOutcome(result) {
             case .paid:
                 message = "支付成功"

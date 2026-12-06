@@ -23,6 +23,8 @@ struct RechargeView: View {
     @State private var copied = false
     /// 轮换尝试的下一个候选下标
     @State private var attempt = 0
+    /// 微信支付唤起地址
+    @State private var wechatURL: URL?
 
     private let store = UJingStore()
 
@@ -89,6 +91,13 @@ struct RechargeView: View {
                     }
                     .disabled(busy)
 
+                    Button {
+                        Task { await create(item, channel: "wechatPay") }
+                    } label: {
+                        Label("用微信支付", systemImage: "message")
+                    }
+                    .disabled(busy)
+
                     if !payRaw.isEmpty {
                         Button {
                             UIPasteboard.general.string = payRaw
@@ -106,6 +115,24 @@ struct RechargeView: View {
                     Text("支付方式")
                 } footer: {
                     Text("两个渠道返回的支付参数形式不同；一个白屏就换另一个试。")
+                }
+            }
+
+            if let url = wechatURL {
+                Section {
+                    Button {
+                        WeChatLauncher.open(url) { ok in
+                            if !ok {
+                                message = "打不开微信。可能是没安装，或不是微信登记的调用方。"
+                                failed = true
+                            }
+                        }
+                    } label: {
+                        Label("打开微信支付", systemImage: "message.fill")
+                            .fontWeight(.semibold)
+                    }
+                } footer: {
+                    Text("微信要求 appid 与调用方 App 绑定；自签名安装通常过不了这一步。若提示无法发起支付，请换支付宝或在官方 App/小程序里付。")
                 }
             }
 
@@ -203,6 +230,18 @@ struct RechargeView: View {
             }
             payRaw = WasherOrder.describe(result)
             pendingItem = item
+            if channel == "wechatPay" {
+                if let params = WeChatLauncher.params(result), let url = WeChatLauncher.payURL(params) {
+                    message = "微信支付参数已就绪，点下面的按钮打开微信。"
+                    failed = false
+                    wechatURL = url
+                    alipayURL = nil
+                    return
+                }
+                message = "服务端没有返回可用的微信支付参数（渠道可能未开通）。"
+                failed = true
+                return
+            }
             let pay = UJingRecharge.payInfo(result)
             let candidates = AlipayLauncher.targets(orderInfo: pay.orderInfo, url: pay.url)
             if let target = candidates.first {
