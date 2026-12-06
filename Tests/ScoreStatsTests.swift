@@ -159,14 +159,15 @@ final class ScoreStatsTests: XCTestCase {
     // MARK: - 解析边界（真实抓取里会遇到的脏数据）
 
     /// 字段首尾带空白：教务页面抓下来常有 `\n` 和空格
-    func testTrimWhitespaceInFields() {
+    func testTrimWhitespaceInFields() throws {
         let page = ScoreRepository.parseScores("""
-        {"items":[{"course":"  高等数学\n","score":" 92 ","teacher":" 李四 "}]}
+        {"items":[{"course":"  高等数学\\n","score":" 92 ","teacher":" 李四 "}]}
         """)
-        XCTAssertEqual(page.items.count, 1)
-        XCTAssertEqual(page.items[0].course, "高等数学")
-        XCTAssertEqual(page.items[0].score, "92")
-        XCTAssertEqual(page.items[0].teacher, "李四")
+        XCTAssertEqual(page.items.count, 1, "说明：\(page.note)")
+        let item = try XCTUnwrap(page.items.first)
+        XCTAssertEqual(item.course, "高等数学")
+        XCTAssertEqual(item.score, "92")
+        XCTAssertEqual(item.teacher, "李四")
     }
 
     /// 数字字段可能是 JSON 数字而不是字符串 —— 不能因此丢数据
@@ -182,7 +183,7 @@ final class ScoreStatsTests: XCTestCase {
     /// 课名全是空白 → 等同于空课名，应被丢弃
     func testWhitespaceOnlyCourseIsDropped() {
         let page = ScoreRepository.parseScores("""
-        {"items":[{"course":"   ","score":"90"},{"course":"\t\n"}]}
+        {"items":[{"course":"   ","score":"90"},{"course":"\\t\\n"}]}
         """)
         XCTAssertTrue(page.items.isEmpty)
     }
