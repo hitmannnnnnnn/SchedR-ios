@@ -155,4 +155,98 @@ final class ScoreStatsTests: XCTestCase {
         XCTAssertEqual(page.items.count, 1)
         XCTAssertEqual(page.items[0].startAt, 0, "没有结构化时间时应为 0，界面据此隐藏倒计时")
     }
+
+    // MARK: - 解析边界（真实抓取里会遇到的脏数据）
+
+    /// 字段首尾带空白：教务页面抓下来常有 `\n` 和空格
+    func testTrimWhitespaceInFields() {
+        let page = ScoreRepository.parseScores("""
+        {"items":[{"course":"  高等数学\n","score":" 92 ","teacher":" 李四 "}]}
+        """)
+        XCTAssertEqual(page.items.count, 1)
+        XCTAssertEqual(page.items[0].course, "高等数学")
+        XCTAssertEqual(page.items[0].score, "92")
+        XCTAssertEqual(page.items[0].teacher, "李四")
+    }
+
+    /// 数字字段可能是 JSON 数字而不是字符串 —— 不能因此丢数据
+    func testNumericValuesAreAccepted() {
+        let page = ScoreRepository.parseScores("""
+        {"items":[{"course":"体育","score":88,"credit":1,"start_at":0}]}
+        """)
+        XCTAssertEqual(page.items.count, 1)
+        XCTAssertEqual(page.items[0].score, "88")
+        XCTAssertEqual(page.items[0].credit, "1")
+    }
+
+    /// 课名全是空白 → 等同于空课名，应被丢弃
+    func testWhitespaceOnlyCourseIsDropped() {
+        let page = ScoreRepository.parseScores("""
+        {"items":[{"course":"   ","score":"90"},{"course":"\t\n"}]}
+        """)
+        XCTAssertTrue(page.items.isEmpty)
+    }
+
+    /// items 不是数组（服务端改了结构）→ 空列表 + 说明，而不是崩
+    func testItemsNotArrayYieldsEmpty() {
+        let page = ScoreRepository.parseScores("""
+        {"items":{"course":"高等数学"},"note":"结构异常"}
+        """)
+        XCTAssertTrue(page.items.isEmpty)
+        XCTAssertEqual(page.note, "结构异常")
+    }
+
+    /// 顶层是数组而不是对象 → 解析失败要说明
+    func testRootArrayIsRejected() {
+        let page = ScoreRepository.parseScores("""[{"course":"高等数学"}]""")
+        XCTAssertTrue(page.items.isEmpty)
+        XCTAssertFalse(page.note.isEmpty)
+    }
+
+    /// fetched_at 是字符串数字（有的接口这么给）
+    func testFetchedAtAsString() {
+        let page = ScoreRepository.parseScores("""
+        {"items":[],"fetched_at":"1767225600000"}
+        """)
+        XCTAssertEqual(page.fetchedAt, 1767225600000)
+    }
+
+    /// 全角数字保持原样，交给统计层判为非数值（不能在这里瞎转）
+    func testFullWidthDigitsAreKeptAsIs() {
+        let page = ScoreRepository.parseScores("""
+        {"items":[{"course":"体育","score":"８５"}]}
+        """)
+        XCTAssertEqual(page.items[0].score, "８５")
+        XCTAssertEqual(scoreLevelOf(page.items[0].score), .unknown,
+                       "全角数字不是可解析的数值，档位应为 unknown")
+    }
+
+    /// 考试项缺 start_at 时不能变成 1970 年
+    func testExamWithoutStartAt() {
+        let page = ScoreRepository.parseExams("""
+        {"items":[{"course":"高等数学","time_text":"待定"}]}
+        """)
+        XCTAssertEqual(page.items.count, 1)
+        XCTAssertEqual(page.items[0].startAt, 0)
+        XCTAssertEqual(page.items[0].timeText, "待定")
+    }
+
+    /// 考试时间给了非法值：保留原文本，startAt 归零
+    func testExamWithGarbageStartAt() {
+        let page = ScoreRepository.parseExams("""
+        {"items":[{"course":"高等数学","start_at":"不是时间"}]}
+        """)
+        XCTAssertEqual(page.items[0].startAt, 0)
+    }
+
+    /// 同分不同课不能被去重（教务确实会有同名课不同教学班）
+    func testDuplicateCoursesAreKept() {
+        let page = ScoreRepository.parseScores("""
+        {"items":[
+          {"course":"体育","score":"90","code":"PE01"},
+          {"course":"体育","score":"85","code":"PE02"}
+        ]}
+        """)
+        XCTAssertEqual(page.items.count, 2, "同名不同代码的课都是有效记录")
+    }
 }
