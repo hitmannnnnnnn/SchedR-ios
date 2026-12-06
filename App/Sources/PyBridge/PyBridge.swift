@@ -32,6 +32,10 @@ enum PyBridgeError: Error, LocalizedError, Equatable {
 ///  · 返回值统一是 JSON 字符串（个别函数返回 bytes / bool，另有入口）；
 ///  · 异常转成 `PyBridgeError.python`，`NEED_CAPTCHA` 用 `isNeedCaptcha` 判断。
 final class PyBridge {
+    /// 必须与 `scripts/fetch-python.sh` 里的 `PY_VER` 一致 —— 用来拼
+    /// `pyhome/lib/python<版本>/lib-dynload-sim` 这个路径。
+    static let pythonMinor = "3.12"
+
     static let shared = PyBridge()
 
     private let queue = DispatchQueue(label: "com.schedr.python", qos: .userInitiated)
@@ -54,8 +58,19 @@ final class PyBridge {
         let home = resourceRoot.appendingPathComponent("pyhome").path
         let appModules = resourceRoot.appendingPathComponent("python").path
 
+        // 扩展模块（math / _hashlib / _ssl …）是平台相关的：
+        //   真机   → lib-dynload/*-iphoneos.so
+        //   模拟器 → lib-dynload-sim/*-iphonesimulator.so
+        // 打包时两份都带上，这里按构建目标决定要不要把模拟器那份加进 PYTHONPATH。
+        // （PYTHONPATH 在 sys.path 里排在标准库之前，所以能盖过 lib-dynload。）
+        var searchPath = appModules
+        #if targetEnvironment(simulator)
+        searchPath += ":" + resourceRoot
+            .appendingPathComponent("pyhome/lib/python\(Self.pythonMinor)/lib-dynload-sim").path
+        #endif
+
         let code: Int32 = home.withCString { homePtr in
-            appModules.withCString { modulesPtr in
+            searchPath.withCString { modulesPtr in
                 schedr_py_start(homePtr, modulesPtr)
             }
         }

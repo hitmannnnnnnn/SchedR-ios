@@ -70,6 +70,28 @@ _SESSIONS = {}
 _COOKIE_DIR = None
 
 
+def import_probe(modules: str = "json,hashlib,math,ssl,zlib,sqlite3,urllib.request") -> str:
+    """逐个 import 扩展模块，返回 "名称=ok" 或 "名称=错误" 的逗号串。
+
+    真机上最容易出问题的地方是 lib-dynload 里放错了架构的 .so
+    （* -iphonesimulator.so 而不是 * -iphoneos.so）。
+    这个函数让自检页能直接说出「哪个模块起不来、为什么」。
+    """
+    import importlib
+    parts = []
+    for raw in modules.split(","):
+        name = raw.strip()
+        if not name:
+            continue
+        try:
+            importlib.import_module(name)
+            parts.append(name + "=ok")
+        except Exception as exc:
+            detail = str(exc).replace(",", ";")[:80]
+            parts.append(name + "=" + type(exc).__name__ + ":" + detail)
+    return ",".join(parts)
+
+
 def platform_info() -> str:
     """给启动自检页用：解释器版本与机器架构。
 

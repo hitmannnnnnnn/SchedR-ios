@@ -14,6 +14,14 @@ s.headers["X-Test"] = "1"
 s.verify = False
 assert s.verify is False
 
+# ---- 1.4 扩展模块探测（真机 lib-dynload 是否正确） ----
+import urp_bridge
+probe = urp_bridge.import_probe("json,math,hashlib,ssl")
+assert isinstance(probe, str) and probe
+for part in probe.split(","):
+    name, _, status = part.partition("=")
+    assert status == "ok", "扩展模块 %s 导入失败：%s" % (name, status)
+
 # ---- 1.5 平台信息（自检页依赖它） ----
 import urp_bridge
 info = urp_bridge.platform_info()

@@ -91,11 +91,20 @@ struct SelfCheckView: View {
             try bridge.start()
             try bridge.selftest()
             let info = (try? bridge.call("urp_bridge", "platform_info")) ?? ""
+            // 再逐个 import 扩展模块：真机上最常坏的就是这一步
+            let probe = (try? bridge.call("urp_bridge", "import_probe")) ?? ""
+            let broken = probe
+                .split(separator: ",")
+                .filter { !$0.hasSuffix("=ok") }
+                .map(String.init)
+
             results.append(SelfCheckItem(
                 id: "python",
                 title: "内嵌 Python",
-                status: .ok,
-                detail: info.isEmpty ? "解释器已启动，自检通过" : info
+                status: broken.isEmpty ? .ok : .failed,
+                detail: broken.isEmpty
+                    ? (info.isEmpty ? "解释器已启动，扩展模块全部可用" : info)
+                    : "这些扩展模块加载失败：\n" + broken.joined(separator: "\n")
             ))
         } catch {
             let message = (error as? LocalizedError)?.errorDescription
