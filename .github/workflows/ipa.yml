@@ -77,8 +77,23 @@ jobs:
           zip -qry SchedR-unsigned.ipa Payload
           cd ..
 
-          echo "IPA 大小：$(du -h build/SchedR-unsigned.ipa | cut -f1)"
-          unzip -l build/SchedR-unsigned.ipa | head -20
+          echo "完整版 IPA：$(du -h build/SchedR-unsigned.ipa | cut -f1)"
+
+      # 免费 Apple ID 侧载通常签不了带 App Group 的扩展。
+      # 这里额外产出一个「去掉小组件」的版本，装不上时可以换这个试。
+      - name: Package IPA without widget
+        run: |
+          set -euo pipefail
+          rm -rf build/nowidget
+          mkdir -p build/nowidget/Payload
+          cp -R build/Payload/SchedR.app build/nowidget/Payload/
+          rm -rf build/nowidget/Payload/SchedR.app/PlugIns
+          cd build/nowidget
+          zip -qry ../SchedR-unsigned-nowidget.ipa Payload
+          cd ../..
+          echo "无小组件版：$(du -h build/SchedR-unsigned-nowidget.ipa | cut -f1)"
+          echo "确认 PlugIns 已去掉："
+          unzip -l build/SchedR-unsigned-nowidget.ipa | grep -c "PlugIns" || echo "0（已去掉）"
 
       - name: Show bundle info
         run: |
@@ -94,6 +109,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SchedR-unsigned-ipa
-          path: build/SchedR-unsigned.ipa
+          path: |
+            build/SchedR-unsigned.ipa
+            build/SchedR-unsigned-nowidget.ipa
           retention-days: 14
           if-no-files-found: error
