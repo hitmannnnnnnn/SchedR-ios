@@ -430,7 +430,8 @@ struct UJingView: View {
                 if let value = codeLoad.value { fixCode = value }
                 if let value = ordersLoad.value { orders = value }
                 if let value = washerLoad.value { washerOrders = value }
-                if let value = balanceLoad.value {
+                // balance 的解析器本身返回可选（解析失败时 nil），所以这里是双层可选
+                if let maybeBalance = balanceLoad.value, let value = maybeBalance {
                     balance = value
                     store.updateAccount { account in
                         account.balanceFen = value.totalFen
