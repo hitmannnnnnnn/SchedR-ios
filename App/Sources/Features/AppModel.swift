@@ -208,7 +208,7 @@ final class AppModel {
             phase = .failed("还没有保存教务账号，请先到「我的」里登录一次")
             return false
         }
-        guard Crypto.decryptOrNull(settings.passwordEnc) != nil else {
+        guard Crypto.decryptOrNil(settings.passwordEnc) != nil else {
             phase = .failed("保存的密码无法解密（可能在别的设备上加密过），请重新输入密码")
             return false
         }
