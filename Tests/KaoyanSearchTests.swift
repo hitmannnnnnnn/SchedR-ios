@@ -132,4 +132,52 @@ final class KaoyanSearchTests: XCTestCase {
         XCTAssertEqual(offerings[0].enrollment, "56", "数字字段也应转成字符串")
         XCTAssertEqual(offerings[0].enrollmentCount, 56)
     }
+
+    // MARK: - 边界
+
+    /// 关键词首尾空白要裁掉：用户从别处粘过来常带空格
+    func testKeywordIsTrimmed() {
+        XCTAssertEqual(catalog().search("  清华  ").count, 1)
+        XCTAssertEqual(catalog().search("\n清华\t").count, 1)
+    }
+
+    /// 只命中学院名也要能搜到（现有实现查了 college，但之前没有测试守着）
+    func testSearchByCollege() {
+        var c = catalog()
+        c = KaoyanCatalog(
+            schools: c.schools,
+            offerings: [
+                offering(school: "清华大学", college: "自动化系"),
+                offering(school: "北京科技大学", college: "计算机学院"),
+            ]
+        )
+        let results = c.search("自动化")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.college, "自动化系")
+    }
+
+    /// 专业代码是前缀匹配：输入前四位应命中六位代码
+    func testMajorCodePrefixMatch() {
+        let results = catalog().search("0854")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.majorCode, "085400")
+    }
+
+    /// 搜不到时返回空数组，不是全部
+    func testNoMatchReturnsEmpty() {
+        XCTAssertTrue(catalog().search("不存在的学校名").isEmpty)
+    }
+
+    /// 只有空白的关键词等同空关键词 → 返回全部（而不是空）
+    func testWhitespaceOnlyKeywordReturnsAll() {
+        XCTAssertEqual(catalog().search("   ").count, catalog().search("").count)
+    }
+
+    /// 关键词 + 双一流筛选要同时生效
+    func testKeywordAndDoubleFirstFilterCombine() {
+        let all = catalog().search("大学")
+        let filtered = catalog().search("大学", onlyDoubleFirst: true)
+        XCTAssertGreaterThan(all.count, filtered.count)
+        XCTAssertTrue(filtered.allSatisfy { $0.school == "清华大学" })
+    }
 }

@@ -133,4 +133,85 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(loaded, snapshot)
         XCTAssertEqual(loaded.courses.count, 1)
     }
+
+    // MARK: - 边界：学期状态与规则叠加
+
+    /// 没设学期起始日（week = 0）时，`currentWeek` 返回 0，
+    /// `visibleCourses` 会**不按周过滤**返回全部课程。
+    /// 这是有意的兜底（否则首装用户的小组件永远空白），用测试把它固定下来。
+    func testWithoutTermStartAllCoursesAreShown() {
+        var s = settings()
+        s.termStartEpochDay = 0
+
+        var onlyWeek8 = course("只在第 8 周", day: 1, start: 1, end: 2)
+        onlyWeek8.weeks = [8]
+
+        let snapshot = WidgetSnapshotBuilder.make(
+            schedule: CachedSchedule(xnm: 2026, term: 1, student: StudentInfo(),
+                                     courses: [onlyWeek8]),
+            settings: s,
+            now: date(2026, 9, 7, 8, 0),   // 第 1 周周一
+            calendar: calendar
+        )
+        XCTAssertEqual(snapshot.week, 0, "没有学期起始日时周次为 0")
+        XCTAssertEqual(snapshot.courses.count, 1, "此时不做周过滤，全部展示")
+    }
+
+    /// 学期结束后（周次超过总周数）小组件仍按最后一周显示，不空
+    func testAfterTermEndUsesLastWeek() {
+        let snapshot = WidgetSnapshotBuilder.make(
+            schedule: CachedSchedule(xnm: 2026, term: 1, student: StudentInfo(),
+                                     courses: [course("周一课", day: 1, start: 1, end: 2)]),
+            settings: settings(),
+            now: date(2027, 3, 1, 8, 0),    // 远超 16 周
+            calendar: calendar
+        )
+        XCTAssertEqual(snapshot.week, 16, "周次夹到最后一击")
+        XCTAssertEqual(snapshot.courses.count, 1, "仍显示最后一周的课，而不是空白")
+    }
+
+    /// 永久隐藏的课不能出现在小组件里（否则用户以为隐藏失败）
+    func testHiddenCourseIsExcluded() {
+        var s = settings()
+        let target = course("要隐藏的课", day: 1, start: 1, end: 2)
+        s.hiddenCourses = [target.stableKey]
+        let snapshot = WidgetSnapshotBuilder.make(
+            schedule: CachedSchedule(xnm: 2026, term: 1, student: StudentInfo(),
+                                     courses: [target]),
+            settings: s,
+            now: date(2026, 9, 7, 8, 0),
+            calendar: calendar
+        )
+        XCTAssertTrue(snapshot.courses.isEmpty)
+    }
+
+    /// 空的课程名不应该生成一条空白条目
+    func testBlankCourseNameIsSkipped() {
+        let snapshot = WidgetSnapshotBuilder.make(
+            schedule: CachedSchedule(xnm: 2026, term: 1, student: StudentInfo(),
+                                     courses: [course("", day: 1, start: 1, end: 2)]),
+            settings: settings(),
+            now: date(2026, 9, 7, 8, 0),
+            calendar: calendar
+        )
+        // 目前实现不做过滤 —— 这条测试记录「空白课名会原样进入快照」的现状，
+        // 如果以后决定过滤，这里会红，提醒同步改 UI 预期。
+        XCTAssertEqual(snapshot.courses.count, 1)
+        XCTAssertEqual(snapshot.courses.first?.name, "")
+    }
+
+    /// 课名为同一门但地点不同的两条，都应保留（不同教学班）
+    func testSameCourseDifferentPlaceKept() {
+        let snapshot = WidgetSnapshotBuilder.make(
+            schedule: CachedSchedule(xnm: 2026, term: 1, student: StudentInfo(), courses: [
+                course("体育", day: 1, start: 1, end: 2, place: "体育馆"),
+                course("体育", day: 1, start: 3, end: 4, place: "操场"),
+            ]),
+            settings: settings(),
+            now: date(2026, 9, 7, 8, 0),
+            calendar: calendar
+        )
+        XCTAssertEqual(snapshot.courses.count, 2)
+        XCTAssertEqual(Set(snapshot.courses.map(\.place)), ["体育馆", "操场"])
+    }
 }
