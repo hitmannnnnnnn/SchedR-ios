@@ -66,6 +66,16 @@ struct SeatListView: View {
                 }
             }
 
+            if hasSession {
+                Section {
+                    NavigationLink {
+                        MyReservesView()
+                    } label: {
+                        Label("我的预约", systemImage: "list.bullet.clipboard")
+                    }
+                }
+            }
+
             if hasSession && !rooms.isEmpty {
                 Section {
                     ForEach(rooms) { room in
