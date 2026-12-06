@@ -324,6 +324,13 @@ struct ProfileView: View {
                         Label("退出登录并清除本机数据", systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 }
+
+                Section {
+                    Text(AppInfo.detailLine())
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
             }
             .navigationTitle("我的")
             .alert("导出原始课表 JSON？", isPresented: $confirmDump) {
