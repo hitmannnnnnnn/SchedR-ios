@@ -70,6 +70,17 @@ _SESSIONS = {}
 _COOKIE_DIR = None
 
 
+def platform_info() -> str:
+    """给启动自检页用：解释器版本与机器架构。
+
+    侧载重签后如果 Python 起不来，这一行能帮助判断是架构不对（x86_64 / arm64）
+    还是根本没加载到解释器。
+    """
+    import platform
+    import sys
+    return "%s / %s / %s" % (sys.version.split()[0], platform.machine(), sys.platform)
+
+
 def configure(cookie_dir: str):
     """注入 cookie 落盘目录。Kotlin 侧传 context.filesDir/urp 这样的一级目录。"""
     global _COOKIE_DIR

@@ -14,6 +14,13 @@ s.headers["X-Test"] = "1"
 s.verify = False
 assert s.verify is False
 
+# ---- 1.5 平台信息（自检页依赖它） ----
+import urp_bridge
+info = urp_bridge.platform_info()
+assert isinstance(info, str) and info
+assert "/" in info, "格式应为 版本 / 架构 / 平台"
+assert info.split(" / ")[0].count(".") >= 1, "第一段应是 Python 版本号"
+
 # ---- 2. 响应对象 ----
 r = requests.Response(200, {"Location": "/x", "Content-Type": "image/jpeg"}, b"\xff\xd8\xff")
 assert r.status_code == 200

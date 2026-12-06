@@ -182,6 +182,11 @@ struct ProfileView: View {
                         LabeledContent("状态", value: line)
                             .font(.footnote)
                     }
+                    NavigationLink {
+                        SelfCheckView()
+                    } label: {
+                        Label("启动自检", systemImage: "stethoscope")
+                    }
                     Button {
                         confirmDump = true
                     } label: {
