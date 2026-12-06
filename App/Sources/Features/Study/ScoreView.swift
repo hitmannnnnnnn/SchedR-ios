@@ -13,6 +13,9 @@ struct ScoreView: View {
 
     var body: some View {
         List {
+            Section {
+                CetCountdownCard()
+            }
             if loading && page == nil {
                 Section {
                     HStack {
