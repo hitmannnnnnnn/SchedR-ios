@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// 拉起支付宝 App 完成支付（不依赖支付宝 SDK）。
 ///
