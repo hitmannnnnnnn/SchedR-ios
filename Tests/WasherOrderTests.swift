@@ -136,4 +136,91 @@ final class WasherOrderTests: XCTestCase {
             UJingAPI.UJingResult(code: 0, message: "", data: [:])
         ))
     }
+
+    // MARK: - 加购项（洗衣液 / 消毒液）
+
+    private let programWithAddons: [String: Any] = [
+        "workModelId": 101,
+        "workModelName": "标准洗",
+        "basePrice": 300,
+        "time": 40,
+        "additionDevices": [
+            "washingPartnerFeature": [
+                [
+                    "key": "detergentId",
+                    "name": "洗衣液",
+                    "options": [
+                        ["id": 11, "name": "不加", "price": 0],
+                        ["id": 12, "name": "加一袋", "price": 100],
+                    ],
+                ],
+                [
+                    "key": "disinfectantId",
+                    "name": "消毒液",
+                    "options": [["id": 21, "name": "加一份", "price": 150]],
+                ],
+            ],
+        ],
+    ]
+
+    func testParsesAddonFeatures() {
+        let features = WasherAddons.features(from: programWithAddons)
+        XCTAssertEqual(features.count, 2)
+        XCTAssertEqual(features[0].key, "detergentId")
+        XCTAssertEqual(features[0].name, "洗衣液")
+        XCTAssertEqual(features[0].options.map(\.id), [11, 12])
+        XCTAssertEqual(features[0].options[1].priceText, "1.00 元")
+        XCTAssertEqual(features[0].defaultOption?.id, 11, "默认取第一个选项")
+    }
+
+    func testSkipsFeatureWithoutOptionsOrKey() {
+        let json: [String: Any] = [
+            "additionDevices": [
+                "washingPartnerFeature": [
+                    ["name": "没有 key"],
+                    ["key": "emptyOptions", "options": []],
+                ],
+            ],
+        ]
+        XCTAssertTrue(WasherAddons.features(from: json).isEmpty)
+    }
+
+    /// 加购项以 feature.key 为字段名并入请求体
+    func testMergeAddonsIntoPayload() {
+        let base = WasherOrder.createPayload(
+            device: WasherOrder.Device(deviceID: "d", deviceTypeID: 1, storeID: "s",
+                                       orderEnabled: true, reason: ""),
+            program: WasherOrder.Program(id: 101, name: "标准洗", priceFen: 300, minutes: 40)
+        )
+        let merged = WasherAddons.merge(into: base, selections: ["detergentId": 12])
+        XCTAssertEqual(merged["detergentId"] as? Int, 12)
+        XCTAssertEqual(merged["type"] as? Int, 1, "原有字段不能丢")
+    }
+
+    func testAddonTotal() {
+        let features = WasherAddons.features(from: programWithAddons)
+        let total = WasherAddons.totalFen(features, selections: ["detergentId": 12, "disinfectantId": 21])
+        XCTAssertEqual(total, 250)
+    }
+
+    func testAddonTotalIgnoresUnknownSelection() {
+        let features = WasherAddons.features(from: programWithAddons)
+        XCTAssertEqual(WasherAddons.totalFen(features, selections: ["nope": 99]), 0)
+    }
+
+    // MARK: - 门店 id 兜底
+
+    func testStoreIDFromProgramsResponse() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "store": ["id": "store-7"],
+        ])
+        XCTAssertEqual(WasherOrder.storeID(result), "store-7")
+    }
+
+    func testStoreIDMissingReturnsEmpty() {
+        XCTAssertEqual(
+            WasherOrder.storeID(UJingAPI.UJingResult(code: 0, message: "", data: [:])),
+            ""
+        )
+    }
 }

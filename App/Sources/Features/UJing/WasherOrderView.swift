@@ -51,6 +51,12 @@ struct WasherOrderView: View {
                     ForEach(state.programs) { program in
                         Button {
                             state.selected = program
+                            state.addonSelection = [:]
+                            for feature in program.addons {
+                                if let option = feature.defaultOption {
+                                    state.addonSelection[feature.key] = option.id
+                                }
+                            }
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -81,6 +87,33 @@ struct WasherOrderView: View {
                     Text("套餐（\(state.programs.count)）")
                 } footer: {
                     Text("选中后点下面的按钮下单；下单成功再支付。")
+                }
+
+                if let program = state.selected, !program.addons.isEmpty {
+                    Section {
+                        ForEach(program.addons) { feature in
+                            Picker(feature.name, selection: Binding(
+                                get: { state.addonSelection[feature.key] ?? feature.options.first?.id ?? 0 },
+                                set: { state.addonSelection[feature.key] = $0 }
+                            )) {
+                                ForEach(feature.options) { option in
+                                    Text("\(option.name)（\(option.priceText)）").tag(option.id)
+                                }
+                            }
+                            if !feature.tip.isEmpty {
+                                Text(feature.tip)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } header: {
+                        Text("加购（洗衣液 / 消毒液等）")
+                    } footer: {
+                        let extra = WasherAddons.totalFen(program.addons, selections: state.addonSelection)
+                        Text(extra > 0
+                             ? String(format: "加购合计 %.2f 元，会一起计入本次费用。", Double(extra) / 100)
+                             : "加购项都是免费。")
+                    }
                 }
 
                 Section {
@@ -158,6 +191,8 @@ final class WasherOrderState: ObservableObject {
     @Published var device: WasherOrder.Device?
     @Published var programs: [WasherOrder.Program] = []
     @Published var selected: WasherOrder.Program?
+    /// feature.key → 选中的 optionId
+    @Published var addonSelection: [String: Int] = [:]
     @Published var orderID = ""
     @Published var busy = false
     @Published var stepText = ""
@@ -210,6 +245,25 @@ final class WasherOrderState: ObservableObject {
             )
             programs = WasherOrder.programs(programResult)
             selected = programs.first
+            addonSelection = [:]
+            if let first = programs.first {
+                for feature in first.addons {
+                    if let option = feature.defaultOption { addonSelection[feature.key] = option.id }
+                }
+            }
+            // 扫码响应可能没给门店，套餐响应里可能有
+            if device?.storeID.isEmpty == true {
+                let fromPrograms = WasherOrder.storeID(programResult)
+                if !fromPrograms.isEmpty {
+                    device = WasherOrder.Device(
+                        deviceID: parsed.deviceID,
+                        deviceTypeID: parsed.deviceTypeID,
+                        storeID: fromPrograms,
+                        orderEnabled: parsed.orderEnabled,
+                        reason: parsed.reason
+                    )
+                }
+            }
             message = programs.isEmpty ? "这台设备没有可用套餐" : ""
             failed = programs.isEmpty
         } catch {
@@ -225,8 +279,19 @@ final class WasherOrderState: ObservableObject {
         stepText = "下单…"
         defer { busy = false; stepText = "" }
 
+        guard !device.storeID.isEmpty else {
+            message = """
+            这台机器没有返回门店信息，平台不会接受下单。
+            请从洗衣房列表进入（而不是扫码）后重试，或稍后再扫一次。
+            """
+            failed = true
+            return
+        }
+
         do {
-            let payload = WasherOrder.createPayload(device: device, program: selected)
+            let base = WasherOrder.createPayload(device: device, program: selected)
+            // 加购项：feature.key = optionId（上游同款拼法）
+            let payload = WasherAddons.merge(into: base, selections: addonSelection)
             let result = try await UJingAPI.washerCreateOrder(
                 token: account.token, body: payload
             )

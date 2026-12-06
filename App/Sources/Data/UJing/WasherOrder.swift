@@ -35,6 +35,8 @@ struct WasherOrder {
         /// 时长（分钟）
         var minutes: Int
         var desc: String = ""
+        /// 加购项（洗衣液 / 消毒液等）
+        var addons: [WasherAddons.Feature] = []
 
         var priceText: String {
             String(format: "%.2f 元", Double(priceFen) / 100)
@@ -92,6 +94,24 @@ struct WasherOrder {
         )
     }
 
+    /// 从套餐响应里找门店 id（扫码响应有时不给 storeId，下单却需要）
+    static func storeID(_ result: UJingAPI.UJingResult) -> String {
+        guard result.ok, let data = result.object else { return "" }
+        let direct = firstNonEmpty(
+            string(data["storeId"]), string(data["storeID"])
+        )
+        if !direct.isEmpty { return direct }
+        if let device = data["device"] as? [String: Any] {
+            let nested = firstNonEmpty(string(device["storeId"]), string(device["storeID"]))
+            if !nested.isEmpty { return nested }
+        }
+        if let store = data["store"] as? [String: Any] {
+            let nested = firstNonEmpty(string(store["id"]), string(store["storeId"]))
+            if !nested.isEmpty { return nested }
+        }
+        return ""
+    }
+
     static func programs(_ result: UJingAPI.UJingResult) -> [Program] {
         guard result.ok, let data = result.object,
               let array = data["deviceWashModel"] as? [Any] else { return [] }
@@ -107,7 +127,8 @@ struct WasherOrder {
                 name: name,
                 priceFen: int(item["basePrice"]),
                 minutes: int(item["time"]),
-                desc: string(item["description"])
+                desc: string(item["description"]),
+                addons: WasherAddons.features(from: item)
             )
         }
     }
