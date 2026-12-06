@@ -36,6 +36,20 @@ jobs:
       - name: Prepare CPython runtime
         run: bash scripts/fetch-python.sh
 
+      # 打包后确认放进 IPA 的是真机扩展模块（*-iphoneos.so），
+      # 而不是模拟器的 —— 后者会让真机上 import math 直接失败。
+      - name: Verify device extension modules
+        run: |
+          set -euo pipefail
+          DIR="App/Resources/pyhome/lib/python3.12/lib-dynload"
+          DEV=$(ls -1 "$DIR"/*-iphoneos.so 2>/dev/null | wc -l | tr -d ' ')
+          SIM=$(ls -1 "$DIR"/*-iphonesimulator.so 2>/dev/null | wc -l | tr -d ' ')
+          echo "iphoneos=$DEV iphonesimulator=$SIM"
+          if [ "$DEV" -lt 10 ] || [ "$SIM" -ne 0 ]; then
+            echo "::error::lib-dynload 不是真机切片（iphoneos=$DEV simulator=$SIM）"
+            exit 1
+          fi
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
