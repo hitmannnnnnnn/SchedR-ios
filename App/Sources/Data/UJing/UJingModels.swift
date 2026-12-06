@@ -92,6 +92,53 @@ enum UJingModels {
         var payFlag: Int
 
         var priceText: String { String(format: "%.2f 元", payPrice) }
+
+        /// 下单时间（本地时区，`2026-12-02 17:55`）
+        var createAtText: String { UJingModels.displayTime(createAt) }
+        /// 支付时间；没支付时为空
+        var paidAtText: String { UJingModels.displayTime(paidAt) }
+    }
+
+    /// 把接口给的 ISO 时间（`2026-12-02T09:55:02Z`，UTC）转成本地可读文本。
+    ///
+    /// 之前直接把原始串显示出来，界面上是「2026-12-02T09:55:02Z」——
+    /// 既有字母 T/Z，又比本地时间早 8 小时。
+    static func displayTime(
+        _ raw: String,
+        calendar: Calendar = .current,
+        timeZone: TimeZone = .current
+    ) -> String {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "" }
+
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var date = parser.date(from: text)
+        if date == nil {
+            parser.formatOptions = [.withInternetDateTime]
+            date = parser.date(from: text)
+        }
+        // 没有时区后缀的「2026-12-02T09:55:02」也按本地时间兜底
+        if date == nil {
+            let fallback = DateFormatter()
+            fallback.locale = Locale(identifier: "en_US_POSIX")
+            fallback.timeZone = timeZone
+            fallback.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+            date = fallback.date(from: text)
+        }
+        guard let parsed = date else {
+            // 实在解析不了就去掉字母，至少别把 T/Z 摆给用户
+            return text
+                .replacingOccurrences(of: "T", with: " ")
+                .replacingOccurrences(of: "Z", with: "")
+                .trimmingCharacters(in: .whitespaces)
+        }
+
+        let out = DateFormatter()
+        out.locale = Locale(identifier: "en_US_POSIX")
+        out.timeZone = timeZone
+        out.dateFormat = "yyyy-MM-dd HH:mm"
+        return out.string(from: parsed)
     }
 
     // MARK: - 解析

@@ -14,6 +14,10 @@ struct SeatListView: View {
     @State private var freeSeats: [String: Int] = [:]
     /// 统计空闲数用的时段（今天用当前时间所在的半小时，其他日期用上午 9 点）
     @State private var windowText = ""
+    /// 正在预约的房间
+    @State private var bookingRoom: SeatRoom?
+    /// 我的预约
+    @State private var reserves: [(id: String, seatNum: String, room: String, status: Int)] = []
 
     private var dayText: String {
         let formatter = DateFormatter()
@@ -86,6 +90,9 @@ struct SeatListView: View {
         }
         .navigationTitle("座位预约")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $bookingRoom) { room in
+            SeatBookingSheet(room: room, day: dayText, usedSeatNumbers: [])
+        }
         .refreshable { load() }
         .task { load() }
     }
@@ -94,6 +101,9 @@ struct SeatListView: View {
 
     @ViewBuilder
     private func roomRow(_ room: SeatRoom) -> some View {
+        Button {
+            bookingRoom = room
+        } label: {
         VStack(alignment: .leading, spacing: 3) {
             Text(room.name).font(.subheadline.weight(.medium))
             HStack(spacing: 10) {
@@ -112,6 +122,8 @@ struct SeatListView: View {
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
     }
 
     /// 统计空位用的时段。

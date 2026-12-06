@@ -141,6 +141,162 @@ enum SeatAPI {
     // MARK: - 网络
 
     /// 拉取某天的房间列表。需要学习通 Cookie（见 `XuexitongCookieBridge`）。
+    /// 取选座页里的盐（一次性，提交时要用同一个）。
+    ///
+    /// 顺序照抄页面 mounted：room/info → captcha/type → risk/check → 打开 select 取盐。
+    /// 少任何一步，提交会被服务端当成「页面会话对不上」回 303。
+    static func prepareSession(roomID: String, day: String) async -> String? {
+        _ = try? await postForm(
+            url: base.appendingPathComponent("data/apps/seatengine/room/info"),
+            fields: [("id", roomID), ("toDay", day), ("queryReserve", "true")],
+            referer: "https://reserve.chaoxing.com/front/apps/seatengine/select?id=\(roomID)&day=\(day)&seatId=\(seatId)"
+        )
+        _ = try? await postForm(
+            url: base.appendingPathComponent("data/apps/seat/captcha/type"),
+            fields: [("appType", "2"), ("appId", seatId)],
+            referer: "https://reserve.chaoxing.com/front/apps/seatengine/select?seatId=\(seatId)"
+        )
+        if let office = URL(string: "https://office.chaoxing.com") {
+            _ = try? await postForm(
+                url: office.appendingPathComponent("data/apps/seat/risk/check/config"),
+                fields: [("appType", "2"), ("appId", seatId)],
+                referer: "https://reserve.chaoxing.com/"
+            )
+        }
+
+        let stamp = Int(Date().timeIntervalSince1970)
+        let candidates = [
+            "\(base.absoluteString)/front/apps/seatengine/select?id=\(roomID)&day=\(day)"
+                + "&backLevel=1&seatId=\(seatId)&fidEnc=\(deptIdEnc)&wfwEngineEnc=&_t=\(stamp)",
+            "\(base.absoluteString)/front/apps/seatengine/select?id=\(roomID)&day=\(day)"
+                + "&backLevel=1&seatId=\(seatId)&_t=\(stamp)",
+            "https://office.chaoxing.com/front/third/apps/seatengine/select?id=\(roomID)&day=\(day)"
+                + "&backLevel=2&seatId=\(seatId)&fidEnc=\(deptIdEnc)&wfwEngineEnc=&_t=\(stamp)",
+        ]
+        for urlText in candidates {
+            guard let url = URL(string: urlText) else { continue }
+            guard let html = try? await getText(url: url) else { continue }
+            if let salt = SeatBooking.extractSalt(html) { return salt }
+        }
+        return nil
+    }
+
+    /// 提交预约。`salt` 必须是 prepareSession 拿到的那一个。
+    static func submitSeat(
+        roomID: String, day: String, start: String, end: String,
+        seatNum: String, salt: String
+    ) async throws -> String {
+        var fields = SeatBooking.submitParams(
+            roomID: roomID, day: day, start: start, end: end, seatNum: seatNum
+        )
+        fields.append(("enc", SeatBooking.sign(salt: salt, params: fields)))
+        let referer = "https://reserve.chaoxing.com/front/apps/seatengine/select"
+            + "?id=\(roomID)&day=\(day)&seatNum=\(seatNum)&backLevel=1&seatId=\(seatId)"
+        return try await postForm(
+            url: base.appendingPathComponent("data/apps/seatengine/submit"),
+            fields: fields,
+            referer: referer
+        )
+    }
+
+    /// 我的预约
+    static func myReserves() async throws -> [(id: String, seatNum: String, room: String, status: Int)] {
+        guard var components = URLComponents(
+            url: base.appendingPathComponent("data/apps/seatengine/reservelist"),
+            resolvingAgainstBaseURL: false
+        ) else { throw SeatError.message("座位接口 URL 拼接失败") }
+        components.queryItems = [
+            URLQueryItem(name: "cpage", value: "1"),
+            URLQueryItem(name: "pageSize", value: "20"),
+            URLQueryItem(name: "type", value: "-1"),
+            URLQueryItem(name: "seatId", value: seatId),
+            URLQueryItem(name: "seatIdEnc", value: seatIdEnc),
+            URLQueryItem(name: "showQrCode", value: "1"),
+        ]
+        guard let url = components.url else {
+            throw SeatError.message("座位接口 URL 拼接失败")
+        }
+        let text = try await getText(url: url)
+        guard let data = text.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let payload = root["data"] as? [String: Any],
+              let list = payload["reserveList"] as? [Any] else {
+            return []
+        }
+        return list.compactMap { element in
+            guard let item = element as? [String: Any] else { return nil }
+            let id = (item["id"] as? String) ?? ""
+            guard !id.isEmpty else { return nil }
+            let room = ["firstLevelName", "secondLevelName", "thirdLevelName"]
+                .compactMap { item[$0] as? String }
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            return (
+                id: id,
+                seatNum: (item["seatNum"] as? String) ?? "",
+                room: room,
+                status: (item["status"] as? NSNumber)?.intValue ?? 0
+            )
+        }
+    }
+
+    /// 签到 / 退座 / 取消。`action` 用真实接口名：
+    /// cancel / signlongout（退座）/ signlongback（签退）
+    static func seatAction(action: String, id: String) async throws -> String {
+        var components = URLComponents(
+            url: base.appendingPathComponent("data/apps/seatengine/\(action)"),
+            resolvingAgainstBaseURL: false
+        )
+        components?.queryItems = [URLQueryItem(name: "id", value: id)]
+        guard let url = components?.url else {
+            throw SeatError.message("座位接口 URL 拼接失败")
+        }
+        return try await getText(url: url)
+    }
+
+    // MARK: - 表单与文本请求
+
+    private static func postForm(
+        url: URL, fields: [(String, String)], referer: String
+    ) async throws -> String {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue(
+            "application/x-www-form-urlencoded; charset=UTF-8",
+            forHTTPHeaderField: "Content-Type"
+        )
+        request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+        request.setValue(referer, forHTTPHeaderField: "Referer")
+        // 少 X-Requested-With 时服务端会按「非页面请求」处理，提交恒报 303
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let body = fields.map { key, value in
+            let encoded = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+            return "\(key)=\(encoded)"
+        }.joined(separator: "&")
+        request.httpBody = Data(body.utf8)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            throw SeatError.message("座位接口 HTTP \(status)")
+        }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private static func getText(url: URL) async throws -> String {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue("https://reserve.chaoxing.com/", forHTTPHeaderField: "Referer")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            throw SeatError.message("座位接口 HTTP \(status)")
+        }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
     /// 某房间在某时段已被占用的座位号。
     ///
     /// 上游 `usedSeatNums`：`data/apps/seatengine/getusedseatnums`

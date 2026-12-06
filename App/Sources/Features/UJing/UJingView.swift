@@ -390,7 +390,7 @@ struct UJingView: View {
                             Text(order.statusText)
                                 .font(.caption2)
                                 .foregroundStyle(order.finished ? Color.secondary : Color.orange)
-                            Text(order.createAt.prefix(10))
+                            Text(order.createAtText)
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.tertiary)
                         }
@@ -417,7 +417,7 @@ struct UJingView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(order.storeName).font(.subheadline)
-                            Text("\(order.createAt) · \(order.payModeName)")
+                            Text("\(order.createAtText) · \(order.payModeName)")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
