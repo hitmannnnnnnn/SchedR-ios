@@ -237,4 +237,63 @@ final class EffectiveCoursesTests: XCTestCase {
             XCTFail("应判定为学期已结束")
         }
     }
+
+    // MARK: - 没设学期起始日时按校历推算
+
+    /// 旧实现：没设起始日 → currentWeek 返回 0 → 课表页显示「第 0 周」，
+    /// 而且不按周过滤，把整学期所有课都堆出来（真机上就是这个现象）。
+    func testCurrentWeekFallsBackToCalendarWhenUnset() {
+        var settings = AppSettings()
+        settings.termStartEpochDay = 0
+        settings.termWeeks = 16
+
+        let term = TermSpec(xnm: 2026, term: 1)
+        let start = TermCalculator.defaultTermStart(xnm: term.xnm, term: term.term)
+        // 开学后第 3 周的周三
+        let day3 = Calendar.current.date(byAdding: .day, value: 16, to: start)!
+
+        let week = EffectiveCourses.currentWeek(settings, term: term, now: day3)
+        XCTAssertEqual(week, 3, "没设起始日也应按校历推算，而不是 0")
+        XCTAssertGreaterThan(week, 0)
+    }
+
+    func testEffectiveStartReportsDerived() {
+        var settings = AppSettings()
+        settings.termStartEpochDay = 0
+        let (epochDay, derived) = EffectiveCourses.effectiveStart(
+            settings, term: TermSpec(xnm: 2026, term: 1)
+        )
+        XCTAssertTrue(derived, "推算出来的起始日必须标记为 derived，界面要说明来源")
+        XCTAssertGreaterThan(epochDay, 0)
+    }
+
+    func testExplicitStartIsNotDerived() {
+        var settings = AppSettings()
+        settings.termStartEpochDay = 20_000
+        let (epochDay, derived) = EffectiveCourses.effectiveStart(
+            settings, term: TermSpec(xnm: 2026, term: 1)
+        )
+        XCTAssertEqual(epochDay, 20_000)
+        XCTAssertFalse(derived)
+    }
+
+    /// 推算出来的起始日应与 TermCalculator 的规则完全一致
+    func testDerivedStartMatchesCalculator() {
+        var settings = AppSettings()
+        settings.termStartEpochDay = 0
+        let term = TermSpec(xnm: 2025, term: 2)
+        let (epochDay, _) = EffectiveCourses.effectiveStart(settings, term: term)
+        let expected = TermCalculator.defaultTermStart(xnm: term.xnm, term: term.term)
+        XCTAssertEqual(epochDay, EpochDay.day(from: expected))
+    }
+
+    /// 学期还没开始时仍显示第 1 周（不出现 0）
+    func testBeforeStartShowsWeekOne() {
+        var settings = AppSettings()
+        settings.termStartEpochDay = 0
+        let term = TermSpec(xnm: 2026, term: 1)
+        let start = TermCalculator.defaultTermStart(xnm: term.xnm, term: term.term)
+        let before = Calendar.current.date(byAdding: .day, value: -10, to: start)!
+        XCTAssertEqual(EffectiveCourses.currentWeek(settings, term: term, now: before), 1)
+    }
 }

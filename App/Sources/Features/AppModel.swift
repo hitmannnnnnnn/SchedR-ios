@@ -99,7 +99,19 @@ final class AppModel {
 
     /// 现在处于学期的哪个阶段。课表页与日程页都用它，避免两边各算一套。
     var termPhase: TermPhase {
-        EffectiveCourses.phase(settings)
+        EffectiveCourses.phase(settings, term: scheduleTerm)
+    }
+
+    /// 当前课表对应的学期；没有课表时返回 nil，由推算逻辑自己决定。
+    var scheduleTerm: TermSpec? {
+        guard let schedule else { return nil }
+        return TermSpec(xnm: schedule.xnm, term: schedule.term)
+    }
+
+    /// 学期起始日是用户设的，还是按校历推算的。
+    /// 推算值要在课表页说明来源，不能让用户以为是自己设的。
+    var termStartIsDerived: Bool {
+        EffectiveCourses.effectiveStart(settings, term: scheduleTerm).derived
     }
 
     /// 某周要显示的课程（已套用停课/调课/隐藏规则，并按周过滤）。
@@ -217,7 +229,7 @@ final class AppModel {
     func reloadAfterRestore() {
         settings = settingsStore.current
         schedule = cache.load()
-        week = EffectiveCourses.currentWeek(settings)
+        week = EffectiveCourses.currentWeek(settings, term: schedule.map { TermSpec(xnm: $0.xnm, term: $0.term) })
         phase = .idle
         refreshWidgetSnapshot()
         Task { await rescheduleReminders() }

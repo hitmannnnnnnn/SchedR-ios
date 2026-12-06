@@ -65,15 +65,46 @@ enum EffectiveCourses {
     /// 当前处于学期的哪个阶段。**这是唯一判定处**，其它地方都从它派生。
     static func phase(
         _ settings: AppSettings,
+        term: TermSpec? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> TermPhase {
-        phase(
-            termStartEpochDay: settings.termStartEpochDay,
+        let start = effectiveStart(settings, term: term, calendar: calendar)
+        return phase(
+            termStartEpochDay: start.epochDay,
             termWeeks: settings.termWeeks,
             now: now,
             calendar: calendar
         )
+    }
+
+    /// 实际使用的学期起始日。
+    ///
+    /// ★ 用户没设起始日时**按校历推算**（`TermCalculator.defaultTermStart`），
+    ///   而不是当成「未知」返回 0 周。旧实现直接返回 0，导致课表页显示
+    ///   「第 0 周」、且不按周过滤把整学期所有课都堆出来 —— 真机上就是这个现象。
+    ///
+    /// - Returns: `derived == true` 表示这是推算值，界面应当说明来源。
+    static func effectiveStart(
+        _ settings: AppSettings,
+        term: TermSpec? = nil,
+        calendar: Calendar = .current
+    ) -> (epochDay: Int64, derived: Bool) {
+        if settings.termStartEpochDay > 0 {
+            return (settings.termStartEpochDay, false)
+        }
+        let spec: TermSpec
+        if let term {
+            spec = term
+        } else if settings.termStartXnm > 0 {
+            spec = TermSpec(xnm: settings.termStartXnm, term: max(settings.termStartTerm, 1))
+        } else {
+            spec = TermCalculator.autoTerm(calendar: calendar)
+        }
+        let start = TermCalculator.defaultTermStart(
+            xnm: spec.xnm, term: spec.term, calendar: calendar
+        )
+        return (EpochDay.day(from: start, calendar: calendar), true)
     }
 
     /// 不依赖 `AppSettings` 的版本，给只有原始参数的地方用（例如日程页）。
@@ -99,10 +130,11 @@ enum EffectiveCourses {
     /// - Returns: 0 表示无法确定（用户没设学期起始日），调用方应按「不按周过滤」处理
     static func currentWeek(
         _ settings: AppSettings,
+        term: TermSpec? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> Int {
-        switch phase(settings, now: now, calendar: calendar) {
+        switch phase(settings, term: term, now: now, calendar: calendar) {
         case .unknown:
             return 0
         case .beforeStart:
