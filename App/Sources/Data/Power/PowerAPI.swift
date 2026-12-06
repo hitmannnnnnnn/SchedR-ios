@@ -57,6 +57,14 @@ enum PowerAPI {
         }
     }
 
+    /// 缴费平台首页（用于先登录，再进缴费页）
+    ///
+    /// 缴费页是平台自己的 H5 应用，鉴权走它自己的登录态，
+    /// 本 App 的 token 传不过去。上游 PowerApi.payUrl() 也只是打开这个网页。
+    static func homeURL() -> URL? {
+        URL(string: baseURL.absoluteString + "/charge-app/#/")
+    }
+
     // MARK: - 纯逻辑（可单测）
 
     /// 把密码里的数字按键盘表换掉，非数字原样保留。

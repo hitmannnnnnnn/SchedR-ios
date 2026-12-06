@@ -227,9 +227,22 @@ struct PowerView: View {
 
                 if let url = PowerAPI.payURL() {
                     Link(destination: url) {
-                        Label("打开缴费页", systemImage: "safari")
+                        Label("打开缴费页（Safari）", systemImage: "safari")
                     }
                 }
+                if let home = PowerAPI.homeURL() {
+                    Link(destination: home) {
+                        Label("先登录缴费平台", systemImage: "person.badge.key")
+                    }
+                    .font(.footnote)
+                }
+            } footer: {
+                // 缴费页是平台自己的 H5 应用，鉴权靠它自己的登录态（localStorage/cookie），
+                // 本 App 的 token 传不过去 —— 所以第一次点「缴费页」会看到「请求未授权」。
+                // 这不是本 App 的 bug：上游 Android 也只是打开同一个网页，没有做网页支付。
+                Text("缴费页需要用缴费平台自己的账号登录一次（Safari 会记住登录态）。第一次打开若显示「请求未授权」，请先用下面的「先登录缴费平台」登录，再回到缴费页。")
+                    .font(.caption2)
+            }
             }
 
             Section {
