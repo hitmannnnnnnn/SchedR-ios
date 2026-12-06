@@ -18,6 +18,19 @@ struct UJingAccount: Codable, Equatable {
 
     var loggedIn: Bool { !token.isEmpty }
 
+    /// 可显示的昵称。
+    ///
+    /// 平台在用户没设昵称时，`nickName` 返回的就是**手机号本身**
+    /// （实测 18511606327）——那是占位，不是昵称，所以这里视为空：
+    /// 界面不再把手机号当昵称显示一遍。
+    var nickText: String {
+        let text = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "" }
+        if text == mobile { return "" }
+        if text.allSatisfy({ $0.isNumber }) { return "" }
+        return text
+    }
+
     /// 余额文本，未知时显示「—」
     var balanceText: String {
         guard balanceFen >= 0 else { return "—" }

@@ -174,4 +174,36 @@ final class UJingModelsTests: XCTestCase {
         XCTAssertEqual(UJingModels.showerStatus(failed), UJingModels.ShowerStatus())
         XCTAssertEqual(UJingModels.waterFixCode(failed), UJingModels.WaterFixCode())
     }
+
+    // MARK: - 昵称（平台会把手机号塞进 nickName）
+
+    private func account(nick: String, mobile: String = "18511606327") -> UJingAccount {
+        var value = UJingAccount()
+        value.nick = nick
+        value.mobile = mobile
+        return value
+    }
+
+    /// 实测：没设昵称时服务端 `nickName` 就等于手机号 —— 不能当昵称显示
+    func testNickEqualsMobileIsHidden() {
+        XCTAssertEqual(account(nick: "18511606327").nickText, "")
+    }
+
+    func testPureDigitsNickIsHidden() {
+        XCTAssertEqual(account(nick: "1234567").nickText, "")
+    }
+
+    func testRealNickIsShown() {
+        XCTAssertEqual(account(nick: "小明").nickText, "小明")
+    }
+
+    func testEmptyNickIsHidden() {
+        XCTAssertEqual(account(nick: "").nickText, "")
+        XCTAssertEqual(account(nick: "   ").nickText, "")
+    }
+
+    /// 手机号不同但昵称是同一串数字时也隐藏（另一个账号的手机号）
+    func testDigitsDifferingFromMobileStillHidden() {
+        XCTAssertEqual(account(nick: "13800000000").nickText, "")
+    }
 }

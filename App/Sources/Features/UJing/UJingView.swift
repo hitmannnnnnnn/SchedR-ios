@@ -227,7 +227,9 @@ struct UJingView: View {
 
     private var accountSection: some View {
         Section("账号") {
-            LabeledContent("昵称", value: account.nick.isEmpty ? "—" : account.nick)
+            if !account.nickText.isEmpty {
+                LabeledContent("昵称", value: account.nickText)
+            }
             LabeledContent("手机号", value: account.mobile)
             if !account.college.isEmpty {
                 LabeledContent("学院", value: account.college)
