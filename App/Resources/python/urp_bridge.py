@@ -190,6 +190,45 @@ def _save_cookies(sess, base: str):
         pass
 
 
+def _student_name(data, account: str = "") -> str:
+    """从课表响应里取学生姓名。
+
+    ★ 只认响应里**真实存在**的字段，取不到就返回空串 —— 绝不拿学号冒充姓名。
+      （之前这里是 `"username": account`，界面上「姓名」就显示成了学号。）
+
+    URP 各版本放的位置不一样，这里按可能性依次尝试；
+    取到的值如果等于学号（有些接口把学号填在 xm 里），也视为没取到。
+    """
+    if not isinstance(data, dict):
+        return ""
+
+    values = []
+    for key in ("userName", "username", "xm", "studentName", "name"):
+        value = data.get(key)
+        if isinstance(value, str):
+            values.append(value)
+
+    for key in ("xsxx", "student", "user", "studentInfo", "userInfo"):
+        sub = data.get(key)
+        if isinstance(sub, dict):
+            for inner in ("xm", "userName", "name", "studentName", "username"):
+                value = sub.get(inner)
+                if isinstance(value, str):
+                    values.append(value)
+
+    target = (account or "").strip()
+    for value in values:
+        text = value.strip()
+        if not text:
+            continue
+        if text == target:          # 学号不是姓名
+            continue
+        if text.isdigit():          # 纯数字一律当成学号/工号，不当姓名
+            continue
+        return text
+    return ""
+
+
 def _norm_base(base_url: str) -> str:
     base = (base_url or "").strip()
     if not base:
@@ -1131,7 +1170,7 @@ def fetch_schedule(account: str, password: str, year: int, term: int,
     courses = _parse_courses(data)
 
     payload = {
-        "username": account,
+        "username": _student_name(data, account),
         "class_name": "",
         "year": int(year),
         "term": int(term),

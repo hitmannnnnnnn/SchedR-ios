@@ -22,6 +22,18 @@ for part in probe.split(","):
     name, _, status = part.partition("=")
     assert status == "ok", "扩展模块 %s 导入失败：%s" % (name, status)
 
+# ---- 1.45 学生姓名提取（不能拿学号冒充姓名） ----
+# 下面这些字典是**我自己构造的输入**，只用于验证提取器的逻辑；
+# 不代表教务真实响应结构（真实结构拿不到样本时不做断言）。
+assert urp_bridge._student_name({}, "2610920449") == ""
+assert urp_bridge._student_name({"userName": "张三"}, "2610920449") == "张三"
+assert urp_bridge._student_name({"username": "2610920449"}, "2610920449") == "", "学号不能当姓名"
+assert urp_bridge._student_name({"xm": "2610920449"}, "2610920449") == ""
+assert urp_bridge._student_name({"xsxx": {"xm": "李四"}}, "2610920449") == "李四"
+assert urp_bridge._student_name({"userName": "   "}, "2610920449") == ""
+assert urp_bridge._student_name({"name": "1234567"}, "2610920449") == "", "纯数字不当姓名"
+assert urp_bridge._student_name(None, "2610920449") == ""
+
 # ---- 1.5 平台信息（自检页依赖它） ----
 import urp_bridge
 info = urp_bridge.platform_info()

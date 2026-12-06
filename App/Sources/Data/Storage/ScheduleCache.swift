@@ -114,6 +114,12 @@ final class ScheduleCache {
 
     private func read(_ url: URL) -> CachedSchedule? {
         guard var schedule = JsonFileStore.read(CachedSchedule.self, from: url) else { return nil }
+        // 历史缓存里把学号填进了姓名（老版本桥接的占位），读出来时清掉，
+        // 否则「我的 → 姓名」会一直显示学号，直到下次同步。
+        if schedule.student.name == schedule.student.studentId
+            || schedule.student.name.allSatisfy({ $0.isNumber }) {
+            schedule.student.name = ""
+        }
         // 老缓存里同一门课是同一天按单节拆开的，读出来先合并 ——
         // 这样升级后不用重新同步，课表立刻是一整块。
         schedule.courses = schedule.courses.mergeContiguousCourses()
