@@ -118,7 +118,8 @@ enum PowerAPI {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw PowerError.badPayload("读表接口返回无法解析")
         }
-        let code = (root["code"] as? Int) ?? 0
+        // 服务端有的接口把 code 给成字符串（"200"），只认 Int 会误判成失败
+        let code = intValue(root["code"]) ?? 0
         if code != 200 {
             let message = (root["message"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 ?? (root["msg"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -142,6 +143,13 @@ enum PowerAPI {
             battery: battery, deviceName: deviceName,
             deviceCode: deviceCode, roomID: roomID
         )
+    }
+
+    /// 同时接受 JSON 数字与数字字符串
+    static func intValue(_ any: Any?) -> Int? {
+        if let number = any as? NSNumber { return number.intValue }
+        if let text = any as? String { return Int(text.trimmingCharacters(in: .whitespaces)) }
+        return nil
     }
 
     // MARK: - 网络

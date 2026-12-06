@@ -129,4 +129,90 @@ final class PowerAPITests: XCTestCase {
             XCTAssertEqual((error as? PowerAPI.PowerError)?.errorDescription, "服务异常")
         }
     }
+
+    // MARK: - 解析边界
+
+    /// 服务端把 code 给成字符串时要能识别，否则会误报「查询失败（0）」
+    func testStringStatusCodeIsAccepted() throws {
+        let json = """
+        {"code":"200","map":{"showData":{"剩余电量":"88.5"},"data":{"roomId":"r9"}}}
+        """
+        let meter = try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "fb")
+        XCTAssertEqual(meter.battery, "88.5")
+        XCTAssertEqual(meter.roomID, "r9")
+    }
+
+    /// 字符串形式的 401 也要识别成「登录过期」，而不是普通业务错误
+    func testStringStatus401MeansExpired() {
+        let json = """
+        {"code":"401","message":"token expired"}
+        """
+        XCTAssertThrowsError(try PowerAPI.parseMeter(Data(json.utf8), fallbackRoom: "fb")) { error in
+            guard let powerError = error as? PowerError,
+                  case .authExpired(let message) = powerError else {
+                return XCTFail("应判为 authExpired，实际：\(error)")
+            }
+            XCTAssertEqual(message, "token expired")
+        }
+    }
+
+    /// 键盘 keys 正好 10 位是下限，不能因为「刚好等于」被拒
+    func testKeyboardAcceptsExactlyTenKeys() throws {
+        let json = """
+        {"code":200,"data":{"numberKeyboard":"0123456789","uuid":"u-1"}}
+        """
+        let result = try PowerAPI.parseKeyboard(Data(json.utf8))
+        XCTAssertEqual(result.keys.count, 10)
+        XCTAssertEqual(result.uuid, "u-1")
+    }
+
+    /// 完全不是 JSON → 明确报 badPayload，而不是空结果
+    func testKeyboardRejectsNonJSON() {
+        XCTAssertThrowsError(try PowerAPI.parseKeyboard(Data("not json".utf8)))
+    }
+
+    /// 缺 data 字段 → 报 badPayload
+    func testKeyboardRejectsMissingData() {
+        XCTAssertThrowsError(try PowerAPI.parseKeyboard(Data(#"{"code":200}"#.utf8)))
+    }
+
+    /// 节点里 value 是数字而不是字符串 → 视为无值，跳过
+    func testNodeWithNumericValueIsSkipped() throws {
+        let json = """
+        {"map":{"data":[{"name":"5层","value":7771},{"name":"6层","value":"7772"}]}}
+        """
+        let nodes = try PowerAPI.parseNodes(Data(json.utf8))
+        XCTAssertEqual(nodes.count, 1, "数字型 value 不当作可用节点")
+        XCTAssertEqual(nodes[0].value, "7772")
+    }
+
+    /// 节点缺 name 但有 value → 保留，名字为空（界面会显示成未知）
+    func testNodeWithoutNameKept() throws {
+        let json = """
+        {"map":{"data":[{"value":"1001"}]}}
+        """
+        let nodes = try PowerAPI.parseNodes(Data(json.utf8))
+        XCTAssertEqual(nodes.count, 1, "有 value 就能继续往下点")
+        XCTAssertEqual(nodes[0].name, "")
+    }
+
+    /// 读表成功但 map 缺失 → badPayload
+    func testMeterMissingMap() {
+        XCTAssertThrowsError(try PowerAPI.parseMeter(Data(#"{"code":200}"#.utf8),
+                                                     fallbackRoom: "fb")) { error in
+            guard let powerError = error as? PowerError,
+                  case .badPayload = powerError else {
+                return XCTFail("应报 badPayload，实际：\(error)")
+            }
+        }
+    }
+
+    /// intValue 同时接受数字与字符串
+    func testIntValueAcceptsBoth() {
+        XCTAssertEqual(PowerAPI.intValue(200), 200)
+        XCTAssertEqual(PowerAPI.intValue("200"), 200)
+        XCTAssertEqual(PowerAPI.intValue(" 401 "), 401)
+        XCTAssertNil(PowerAPI.intValue("abc"))
+        XCTAssertNil(PowerAPI.intValue(nil))
+    }
 }
