@@ -71,13 +71,27 @@ enum FriendFetcher {
         guard !courses.isEmpty else { throw FetchError.emptySchedule }
 
         let periods = parseSections(root)
+
+        // 密码要加密后才存。加密失败（Keychain 不可用）时必须**明确报错**，
+        // 不能 `(try? ...) ?? ""` 存成空串 —— 那样「刷新这个好友的课表」
+        // 时没有密码可用，只会报「需要重新验证」，用户根本不知道
+        // 是当初加密就失败了，而且这个空串会一直留在本地。
+        let passwordEnc: String
+        do {
+            passwordEnc = try Crypto.encrypt(password)
+        } catch {
+            throw FetchError.failed(
+                "无法在本机加密保存密码（Keychain 不可用）：\(error.localizedDescription)"
+            )
+        }
+
         var friend = Friend(
             id: UUID().uuidString,
             code: code.trimmingCharacters(in: .whitespaces).uppercased(),
             nickname: nickname.trimmingCharacters(in: .whitespaces),
             baseUrl: baseUrl,
             account: account,
-            passwordEnc: (try? Crypto.encrypt(password)) ?? "",
+            passwordEnc: passwordEnc,
             cachedAt: Int64(now.timeIntervalSince1970 * 1000),
             xnm: intValue(root["year"]) ?? 0,
             term: intValue(root["term"]) ?? 1,
