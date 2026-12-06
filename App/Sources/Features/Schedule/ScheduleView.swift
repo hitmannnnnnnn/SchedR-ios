@@ -5,6 +5,8 @@ struct ScheduleView: View {
     @State private var selectedCourse: CourseBlock?
     /// 最近一次同步检测到的课表异动（顶部横幅用）
     @State private var changeSection: CourseChangeSummary.Section?
+    /// 正在编辑节次时间
+    @State private var editingPeriods = false
 
     var body: some View {
         NavigationStack {
@@ -34,6 +36,25 @@ struct ScheduleView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 6)
+                }
+
+                if usesDefaultPeriodTimes {
+                    Button {
+                        editingPeriods = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "clock.badge.exclamationmark")
+                            Text("节次时间还是默认表（第 1 节 08:00）；与你学校不同就点这里改")
+                                .lineLimit(2)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.caption2)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 6)
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 if let section = changeSection,
@@ -71,6 +92,11 @@ struct ScheduleView: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $editingPeriods) {
+                NavigationStack {
+                    PeriodTimesEditorView()
+                }
+            }
             .sheet(item: $selectedCourse) { course in
                 CourseDetailSheet(course: course)
                     .environment(model)
@@ -98,6 +124,14 @@ struct ScheduleView: View {
                 }
             }
         }
+    }
+
+    /// 节次时间是否还是出厂默认（用户没改过）
+    ///
+    /// 默认表从上游照抄（第 1 节 08:00），但各校作息不同 ——
+    /// 天津工业大学第 1 节其实是 08:20，所以这边要显眼地提示可以改。
+    private var usesDefaultPeriodTimes: Bool {
+        model.periodTimes == defaultPeriodTimes()
     }
 
     private func reloadChanges() {
