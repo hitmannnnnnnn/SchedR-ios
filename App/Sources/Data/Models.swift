@@ -300,17 +300,25 @@ struct BusyBlock: Codable, Hashable, Identifiable {
 /// 学校作息时间表默认值。上限 10 节。
 /// 注意这只是默认值：设置里已保存的时间表不会被覆盖。
 func defaultPeriodTimes() -> [PeriodTime] {
+    // 天津工业大学作息（全校通用）。
+    //
+    // 数据来源：使用者 2026-12 提供的教务作息表截图（第 1 节 08:20 开始），
+    // 不是推测值。上游 Models.kt 的默认表是 08:00 起，与本校不同，
+    // 直接照抄会让课表左侧时间和上课提醒整体提前 20 分钟。
+    //
+    // 其他学校/其他学期若作息不同，在「作息时间」里改；
+    // 改过之后课表页的「仍使用默认表」提示会自动消失。
     [
-        PeriodTime(period: 1, startHour: 8, startMinute: 0, endHour: 8, endMinute: 40),
-        PeriodTime(period: 2, startHour: 8, startMinute: 45, endHour: 9, endMinute: 25),
-        PeriodTime(period: 3, startHour: 9, startMinute: 35, endHour: 10, endMinute: 15),
-        PeriodTime(period: 4, startHour: 10, startMinute: 25, endHour: 11, endMinute: 5),
-        PeriodTime(period: 5, startHour: 11, startMinute: 10, endHour: 11, endMinute: 50),
-        PeriodTime(period: 6, startHour: 14, startMinute: 30, endHour: 15, endMinute: 10),
-        PeriodTime(period: 7, startHour: 15, startMinute: 15, endHour: 15, endMinute: 55),
-        PeriodTime(period: 8, startHour: 16, startMinute: 5, endHour: 16, endMinute: 45),
-        PeriodTime(period: 9, startHour: 16, startMinute: 50, endHour: 17, endMinute: 30),
-        PeriodTime(period: 10, startHour: 19, startMinute: 30, endHour: 20, endMinute: 10),
+        PeriodTime(period: 1, startHour: 8, startMinute: 20, endHour: 9, endMinute: 5),
+        PeriodTime(period: 2, startHour: 9, startMinute: 15, endHour: 10, endMinute: 0),
+        PeriodTime(period: 3, startHour: 10, startMinute: 20, endHour: 11, endMinute: 5),
+        PeriodTime(period: 4, startHour: 11, startMinute: 15, endHour: 12, endMinute: 0),
+        PeriodTime(period: 5, startHour: 14, startMinute: 0, endHour: 14, endMinute: 45),
+        PeriodTime(period: 6, startHour: 14, startMinute: 55, endHour: 15, endMinute: 40),
+        PeriodTime(period: 7, startHour: 16, startMinute: 0, endHour: 16, endMinute: 45),
+        PeriodTime(period: 8, startHour: 16, startMinute: 55, endHour: 17, endMinute: 40),
+        PeriodTime(period: 9, startHour: 18, startMinute: 30, endHour: 19, endMinute: 15),
+        PeriodTime(period: 10, startHour: 19, startMinute: 25, endHour: 20, endMinute: 10),
     ]
 }
 

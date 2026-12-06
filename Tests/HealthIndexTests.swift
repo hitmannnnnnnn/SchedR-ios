@@ -4,7 +4,23 @@ import XCTest
 /// 作息健康指数。默认作息：第 1 节 08:00–08:40 … 第 10 节 19:30–20:10。
 final class HealthIndexTests: XCTestCase {
 
-    private let periods = defaultPeriodTimes()
+    /// 固定作息（08:00 起的老默认表）。
+    ///
+    /// 这几个测试验的是**算法**（时长/连堂/空闲块），不该跟着学校预设漂移 ——
+    /// 之前它们直接用 defaultPeriodTimes()，改成天津工业大学真实作息后
+    /// 所有期望值都得跟着重算，测试就变成了「默认表的快照」而不是算法验证。
+    private let periods: [PeriodTime] = [
+        PeriodTime(period: 1, startHour: 8, startMinute: 0, endHour: 8, endMinute: 40),
+        PeriodTime(period: 2, startHour: 8, startMinute: 45, endHour: 9, endMinute: 25),
+        PeriodTime(period: 3, startHour: 9, startMinute: 35, endHour: 10, endMinute: 15),
+        PeriodTime(period: 4, startHour: 10, startMinute: 25, endHour: 11, endMinute: 5),
+        PeriodTime(period: 5, startHour: 11, startMinute: 10, endHour: 11, endMinute: 50),
+        PeriodTime(period: 6, startHour: 14, startMinute: 30, endHour: 15, endMinute: 10),
+        PeriodTime(period: 7, startHour: 15, startMinute: 15, endHour: 15, endMinute: 55),
+        PeriodTime(period: 8, startHour: 16, startMinute: 5, endHour: 16, endMinute: 45),
+        PeriodTime(period: 9, startHour: 16, startMinute: 50, endHour: 17, endMinute: 30),
+        PeriodTime(period: 10, startHour: 19, startMinute: 30, endHour: 20, endMinute: 10),
+    ]
 
     private func course(
         _ name: String = "课", day: Int = 1, start: Int, end: Int,

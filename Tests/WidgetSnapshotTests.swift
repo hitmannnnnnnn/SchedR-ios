@@ -57,7 +57,7 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.courses.map(\.name), ["周一课"])
         XCTAssertEqual(snapshot.studentName, "张三")
         XCTAssertEqual(snapshot.week, 3)
-        XCTAssertEqual(snapshot.courses.first?.timeText, "08:00", "第 1 节 08:00")
+        XCTAssertEqual(snapshot.courses.first?.timeText, "08:20", "第 1 节 08:20（本校作息）")
         XCTAssertEqual(snapshot.courses.first?.periodText, "1-2节")
     }
 

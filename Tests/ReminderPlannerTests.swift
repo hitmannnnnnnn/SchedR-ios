@@ -55,9 +55,9 @@ final class ReminderPlannerTests: XCTestCase {
 
         XCTAssertEqual(planned.count, 2, "课前 + 上课各一条")
         XCTAssertEqual(planned[0].kind, .before)
-        XCTAssertEqual(planned[0].fireDate, date(2026, 9, 21, 7, 50), "08:00 提前 10 分钟")
+        XCTAssertEqual(planned[0].fireDate, date(2026, 9, 21, 8, 10), "第 1 节 08:20 提前 10 分钟")
         XCTAssertEqual(planned[1].kind, .start)
-        XCTAssertEqual(planned[1].fireDate, date(2026, 9, 21, 8, 0))
+        XCTAssertEqual(planned[1].fireDate, date(2026, 9, 21, 8, 20))
     }
 
     func testPlansEndReminderWhenEnabled() {
@@ -190,7 +190,7 @@ final class ReminderPlannerTests: XCTestCase {
         XCTAssertEqual(groups[0].title, "今天")
         XCTAssertEqual(groups[0].items.count, 2)
         XCTAssertEqual(groups[0].items.map(\.courseName), ["周一课", "周一课"])
-        // 组内必须按时间升序：07:50 的课前提醒排在 08:00 的上课提醒前面
+        // 组内必须按时间升序：08:10 的课前提醒排在 08:20 的上课提醒前面
         XCTAssertLessThan(groups[0].items[0].fireDate, groups[0].items[1].fireDate)
         XCTAssertEqual(groups[1].title, "明天")
         XCTAssertEqual(groups[2].title, "周三 9 月 23 日", "不是今天明天时显示 周X + 日期")
