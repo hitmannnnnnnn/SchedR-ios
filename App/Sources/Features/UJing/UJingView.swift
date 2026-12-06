@@ -376,7 +376,7 @@ struct UJingView: View {
     private func load<T>(
         _ label: String,
         _ operation: () async throws -> UJingAPI.UJingResult,
-        _ parse: (UJingAPI.UJingResult) -> T
+        parse: (UJingAPI.UJingResult) -> T
     ) async -> Loaded<T> {
         do {
             let result = try await operation()
