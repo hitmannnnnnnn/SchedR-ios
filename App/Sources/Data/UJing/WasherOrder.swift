@@ -1,18 +1,15 @@
 import Foundation
 
-/// 洗衣下单 + 小票支付。
+/// 洗衣下单与支付结果的解析。
 ///
-/// 与上游 `UJingViewModel` 对齐：
-///   ① `devices/scanWasherCode`  — 扫机身二维码，拿 deviceId / deviceTypeId / 能否下单
-///   ② `app/washer/devices/program/info` — 该设备的套餐（deviceWashModel[]）
-///   ③ `orders/create`           — 下单（type=1 洗衣机）
-///   ④ `payment/arguments?channel=ticketPay` — 小票余额支付：
-///      `skipPay` / `jumpToQuery` 为真表示服务端直接扣款成功，不需要跳转支付
-///   ⑤ `app/payment/{id}/lastPayStatus` — 轮询支付结果（status == "3" 成功）
+/// 流程（与上游 `startWasher` / `payWasher` 对齐）：
+///   ① `app/washer/scan`           → 设备 id / 能否下单
+///   ② `app/washer/devices/program/info` → 套餐与加购项
+///   ③ `orders/create`             → 订单号
+///   ④ `payment/arguments?channel=alipay` → 支付宝支付参数
+///   ⑤ `app/payment/{id}/lastPayStatus`   → 支付结果（status == 3 成功）
 ///
-/// 支付宝通道在 iOS 上不可用（没有商户 SDK/注册），所以这里只走小票余额；
-/// 如果服务端返回 `orderInfo`（需要支付宝 SDK），要**明确告诉用户做不到**，
-/// 而不是静默当作失败或成功。
+/// 洗衣机在平台上只支持支付宝；本文件只做解析/拼装，不决定界面。
 struct WasherOrder {
 
     /// 扫码结果

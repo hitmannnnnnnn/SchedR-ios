@@ -274,7 +274,7 @@ struct UJingView: View {
                 Label("吹风机", systemImage: "wind")
             }
         } footer: {
-            Text("取水与洗衣走余额（小票）支付；吹风机下单可做，支付需支付宝（iOS 受限）。")
+            Text("取水走余额（小票）支付；洗衣与吹风机用支付宝付款。")
         }
     }
 
