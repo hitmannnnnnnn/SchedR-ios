@@ -69,7 +69,7 @@ final class StoreWriteFailureTests: XCTestCase {
     func testNoteUpsertSucceedsNormally() {
         let store = CourseNotesStore(directory: directory)
         XCTAssertTrue(store.upsert(note()))
-        XCTAssertEqual(store.load().count, 1)
+        XCTAssertEqual(store.all().count, 1)
     }
 
     func testNoteUpsertReportsWriteFailure() throws {
