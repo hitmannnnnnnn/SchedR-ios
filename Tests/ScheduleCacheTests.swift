@@ -45,8 +45,8 @@ final class ScheduleCacheTests: XCTestCase {
 
     // MARK: - 写入
 
-    func testSaveWritesLatestAndTermFile() {
-        XCTAssertTrue(cache.save(schedule(xnm: 2026, term: 1)))
+    func testSaveWritesLatestAndTermFile() throws {
+        XCTAssertTrue(try cache.save(schedule(xnm: 2026, term: 1)))
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: latestFile.path))
         XCTAssertTrue(
@@ -57,9 +57,9 @@ final class ScheduleCacheTests: XCTestCase {
         )
     }
 
-    func testSavingOlderTermDoesNotOverwriteLatest() {
-        cache.save(schedule(xnm: 2026, term: 2))
-        let replaced = cache.save(schedule(xnm: 2026, term: 1))
+    func testSavingOlderTermDoesNotOverwriteLatest() throws {
+        try cache.save(schedule(xnm: 2026, term: 2))
+        let replaced = try cache.save(schedule(xnm: 2026, term: 1))
 
         XCTAssertFalse(replaced, "旧学期不应替换最新快照")
         XCTAssertEqual(cache.load()?.term, 2, "最新的仍应是第 2 学期")
@@ -75,7 +75,7 @@ final class ScheduleCacheTests: XCTestCase {
         let legacy = schedule(xnm: 2025, term: 2, courses: [course("旧课", start: 3, end: 4)])
         XCTAssertTrue(JsonFileStore.write(legacy, to: latestFile))
 
-        cache.save(schedule(xnm: 2026, term: 1))
+        try cache.save(schedule(xnm: 2026, term: 1))
 
         let archived = termsDir.appendingPathComponent("2025_2.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: archived.path),
@@ -84,9 +84,9 @@ final class ScheduleCacheTests: XCTestCase {
 
     // MARK: - 读取
 
-    func testLoadPicksNewestTerm() {
-        cache.save(schedule(xnm: 2025, term: 2))
-        cache.save(schedule(xnm: 2026, term: 1))
+    func testLoadPicksNewestTerm() throws {
+        try cache.save(schedule(xnm: 2025, term: 2))
+        try cache.save(schedule(xnm: 2026, term: 1))
         XCTAssertEqual(cache.load()?.xnm, 2026)
         XCTAssertEqual(cache.load()?.term, 1)
     }
@@ -121,8 +121,8 @@ final class ScheduleCacheTests: XCTestCase {
         XCTAssertNil(cache.load(), "全坏时返回 nil，不崩")
     }
 
-    func testLoadSpecificTermReturnsNilWhenAbsent() {
-        cache.save(schedule(xnm: 2026, term: 1))
+    func testLoadSpecificTermReturnsNilWhenAbsent() throws {
+        try cache.save(schedule(xnm: 2026, term: 1))
         XCTAssertNil(cache.load(term: TermSpec(xnm: 2024, term: 2)))
     }
 
@@ -154,8 +154,8 @@ final class ScheduleCacheTests: XCTestCase {
 
     // MARK: - 清理
 
-    func testClearRemovesEverything() {
-        cache.save(schedule(xnm: 2026, term: 1))
+    func testClearRemovesEverything() throws {
+        try cache.save(schedule(xnm: 2026, term: 1))
         cache.clear()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: latestFile.path))
@@ -167,5 +167,38 @@ final class ScheduleCacheTests: XCTestCase {
         cache.clear()
         cache.clear()
         XCTAssertNil(cache.load())
+    }
+
+    // MARK: - 写盘失败
+
+    /// 最新文件的位置被目录占住 → 写入必然失败。
+    /// 这时必须抛错，而不是静默返回：调用方会据此决定要不要记「同步成功」。
+    func testSaveThrowsWhenLatestCannotBeWritten() throws {
+        AppPaths.ensure(termsDir)
+        // 用目录占住 schedule_cache.json 的位置
+        try FileManager.default.createDirectory(at: latestFile, withIntermediateDirectories: true)
+
+        XCTAssertThrowsError(try cache.save(schedule(xnm: 2026, term: 1))) { error in
+            XCTAssertEqual(
+                error as? ScheduleCache.CacheError,
+                .writeFailed("schedule_cache.json")
+            )
+        }
+    }
+
+    /// 学期归档写不进去时也要抛 —— 否则「换学期不丢旧数据」的保证是假的
+    func testSaveThrowsWhenTermFileCannotBeWritten() throws {
+        // 把 terms 目录名占成普通文件，导致无法创建归档目录/文件
+        XCTAssertTrue(JsonFileStore.write("占位".data(using: .utf8)!, to: termsDir))
+
+        XCTAssertThrowsError(try cache.save(schedule(xnm: 2026, term: 1)))
+    }
+
+    /// 写失败的错误文案要说清是哪份文件，便于排障
+    func testWriteFailureMessageMentionsFile() throws {
+        let error = ScheduleCache.CacheError.writeFailed("schedule_cache.json")
+        let message = try XCTUnwrap(error.errorDescription)
+        XCTAssertTrue(message.contains("schedule_cache.json"))
+        XCTAssertTrue(message.contains("磁盘"))
     }
 }

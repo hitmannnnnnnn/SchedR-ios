@@ -15,10 +15,24 @@ final class ScheduleCache {
         termsDir = directory.appendingPathComponent("schedule_terms", isDirectory: true)
     }
 
+    enum CacheError: LocalizedError, Equatable {
+        case writeFailed(String)
+
+        var errorDescription: String? {
+            guard case .writeFailed(let path) = self else { return nil }
+            return "本地课表缓存写入失败（\(path)）：可能磁盘空间不足"
+        }
+    }
+
     /// 保存一份快照。
     /// - Returns: 这份快照是否比已有的「最新」更新（false 表示只是归档了旧学期）
+    /// - Throws: 写盘失败时抛 `CacheError.writeFailed`。
+    ///
+    /// ★ 为什么必须抛而不是返回 false：调用方（同步流程）会按返回值决定是否
+    ///   记录「同步成功时间」。写盘失败却静默返回，用户就会看到「同步成功」
+    ///   但课表没变 —— 下次进来还是旧课表，而且没有任何线索。
     @discardableResult
-    func save(_ schedule: CachedSchedule) -> Bool {
+    func save(_ schedule: CachedSchedule) throws -> Bool {
         lock.lock()
         defer { lock.unlock() }
 
@@ -41,9 +55,14 @@ final class ScheduleCache {
             incoming: TermSpec(xnm: schedule.xnm, term: schedule.term)
         )
 
-        JsonFileStore.write(schedule, to: termFile(xnm: schedule.xnm, term: schedule.term))
+        let termTarget = termFile(xnm: schedule.xnm, term: schedule.term)
+        guard JsonFileStore.write(schedule, to: termTarget) else {
+            throw CacheError.writeFailed(termTarget.lastPathComponent)
+        }
         if newerOrSame {
-            JsonFileStore.write(schedule, to: latestFile)
+            guard JsonFileStore.write(schedule, to: latestFile) else {
+                throw CacheError.writeFailed(latestFile.lastPathComponent)
+            }
         }
         return newerOrSame
     }

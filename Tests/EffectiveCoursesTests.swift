@@ -38,14 +38,14 @@ final class EffectiveCoursesTests: XCTestCase {
         )
     }
 
-    private func save(_ courses: [CourseBlock]) {
-        cache.save(CachedSchedule(xnm: 2026, term: 1, courses: courses))
+    private func save(_ courses: [CourseBlock]) throws {
+        try cache.save(CachedSchedule(xnm: 2026, term: 1, courses: courses))
     }
 
     // MARK: - 测试
 
-    func testWeekFilteringDropsCoursesOfOtherWeeks() {
-        save([course(weeks: [1, 2]), course(name: "大学英语", day: 2, weeks: [5, 6])])
+    func testWeekFilteringDropsCoursesOfOtherWeeks() throws {
+        try save([course(weeks: [1, 2]), course(name: "大学英语", day: 2, weeks: [5, 6])])
         let settings = AppSettings()
 
         let week3 = EffectiveCourses.visibleCourses(
@@ -59,9 +59,9 @@ final class EffectiveCoursesTests: XCTestCase {
         XCTAssertEqual(week5.map(\.name), ["大学英语"])
     }
 
-    func testSuspendedCourseIsExcluded() {
+    func testSuspendedCourseIsExcluded() throws {
         let target = course()
-        save([target])
+        try save([target])
 
         store.upsert(
             CourseAdjustment(
@@ -86,9 +86,9 @@ final class EffectiveCoursesTests: XCTestCase {
         )
     }
 
-    func testMovedCourseRelocates() {
+    func testMovedCourseRelocates() throws {
         let target = course()
-        save([target])
+        try save([target])
 
         store.upsert(
             CourseAdjustment(
@@ -119,10 +119,10 @@ final class EffectiveCoursesTests: XCTestCase {
         XCTAssertEqual(week4[0].dayOfWeek, 1, "第 4 周应回到原时间")
     }
 
-    func testHiddenCourseIsFiltered() {
+    func testHiddenCourseIsFiltered() throws {
         let target = course()
         let other = course(name: "大学英语", day: 2)
-        save([target, other])
+        try save([target, other])
 
         var settings = AppSettings()
         settings.hiddenCourses = [target.stableKey]
@@ -133,8 +133,8 @@ final class EffectiveCoursesTests: XCTestCase {
         XCTAssertEqual(visible.map(\.name), ["大学英语"])
     }
 
-    func testUnknownWeekReturnsEverything() {
-        save([course(weeks: [1]), course(name: "大学英语", day: 2, weeks: [9])])
+    func testUnknownWeekReturnsEverything() throws {
+        try save([course(weeks: [1]), course(name: "大学英语", day: 2, weeks: [9])])
         let settings = AppSettings()
 
         let visible = EffectiveCourses.visibleCourses(

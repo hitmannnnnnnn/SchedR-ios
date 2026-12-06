@@ -125,7 +125,7 @@ final class ScheduleRepository: @unchecked Sendable {
 
             var toSave = schedule
             toSave.baseUrl = s.baseUrl
-            let isLatest = cache.save(toSave)
+            let isLatest = try cache.save(toSave)
             if isLatest {
                 changes.save(detected)
                 settings.setLastSync(xnm: target.xnm, term: target.term, at: now)

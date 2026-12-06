@@ -141,7 +141,7 @@ final class ScheduleRepositoryTests: XCTestCase {
                                                term: TermSpec(xnm: 2026, term: 1))
         )
 
-        XCTAssertTrue(cache.save(schedule))
+        XCTAssertTrue(try cache.save(schedule))
         let loaded = try XCTUnwrap(cache.load())
         XCTAssertEqual(loaded.xnm, 2026)
         XCTAssertEqual(loaded.term, 1)
@@ -166,12 +166,12 @@ final class ScheduleRepositoryTests: XCTestCase {
         var newer = CachedSchedule(xnm: 2026, term: 1)
         newer.courses = []
 
-        XCTAssertTrue(cache.save(older))
-        XCTAssertTrue(cache.save(newer), "更新的学期应成为 latest")
+        XCTAssertTrue(try cache.save(older))
+        XCTAssertTrue(try cache.save(newer), "更新的学期应成为 latest")
         XCTAssertEqual(cache.load()?.xnm, 2026)
 
         // 回写更旧的学期不应覆盖 latest
-        XCTAssertFalse(cache.save(older), "更旧的学期不应覆盖 latest")
+        XCTAssertFalse(try cache.save(older), "更旧的学期不应覆盖 latest")
         XCTAssertEqual(cache.load()?.xnm, 2026)
     }
 }
