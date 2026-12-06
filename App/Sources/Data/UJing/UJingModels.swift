@@ -179,6 +179,75 @@ enum UJingModels {
         return orders
     }
 
+    // MARK: - 饮水下单
+
+    /// 扫码切主体后的会话信息（上游 `water/serviceSubject/changeWithScan` 的 data）
+    struct WaterSession: Equatable {
+        /// 设备码（二维码里的 cd）
+        var deviceCode: String = ""
+        /// 切完之后要用的服务主体
+        var subjectID: String = ""
+        var subjectName: String = ""
+        /// 余额（分）；-1 表示服务端没给
+        var balanceFen: Int64 = -1
+        /// 一卡通模式：机器上刷卡才出水
+        var forceSmartCard: Bool = false
+    }
+
+    /// 取水订单状态。
+    ///
+    /// 上游注释：orderStatus 50 完成 / 51 超时 / 53 取消。
+    struct WaterOrderState: Equatable {
+        enum Phase: Equatable {
+            case running
+            case finished
+            case timeout
+            case cancelled
+            case unknown
+        }
+
+        var orderID: String = ""
+        var rawStatus: Int = 0
+        var message: String = ""
+
+        var phase: Phase {
+            switch rawStatus {
+            case 50: return .finished
+            case 51: return .timeout
+            case 53: return .cancelled
+            default: return rawStatus == 0 ? .unknown : .running
+            }
+        }
+    }
+
+    static func waterSession(_ result: UJingAPI.UJingResult) -> WaterSession? {
+        guard result.ok, let data = result.data as? [String: Any] else { return nil }
+        let subject = string(data["newServiceSubjectId"])
+        return WaterSession(
+            deviceCode: string(data["cd"]),
+            // 有的返回是数字、有的是字符串，统一成字符串
+            subjectID: subject.isEmpty ? "0" : subject,
+            subjectName: string(data["newServiceSubjectName"]),
+            balanceFen: int64Optional(data["balance"]),
+            forceSmartCard: int(data["waterForceSmartCard"]) == 1
+        )
+    }
+
+    static func waterOrderState(_ result: UJingAPI.UJingResult, orderID: String) -> WaterOrderState {
+        var state = WaterOrderState(orderID: orderID)
+        state.message = result.message
+        guard let data = result.data as? [String: Any] else { return state }
+        state.rawStatus = int(data["orderStatus"])
+        if state.message.isEmpty { state.message = string(data["orderStatusName"]) }
+        return state
+    }
+
+    /// 下单成功时从 data 里取订单号
+    static func waterOrderID(_ result: UJingAPI.UJingResult) -> String {
+        guard let data = result.data as? [String: Any] else { return "" }
+        return string(data["orderId"])
+    }
+
     // MARK: - 余额
 
     /// 账户余额，三个字段单位都是**分**。
@@ -279,6 +348,12 @@ enum UJingModels {
     // MARK: - 充值档位
 
     // MARK: - 私有
+
+    private static func int64Optional(_ any: Any?) -> Int64 {
+        if let n = any as? NSNumber { return n.int64Value }
+        if let s = any as? String, let v = Int64(s) { return v }
+        return -1
+    }
 
     private static func int64(_ any: Any?) -> Int64 {
         if let number = any as? NSNumber { return number.int64Value }

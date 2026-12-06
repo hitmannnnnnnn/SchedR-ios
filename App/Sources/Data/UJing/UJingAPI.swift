@@ -208,6 +208,78 @@ enum UJingAPI {
     // MARK: - 洗浴（只读）
 
     /// 门店列表
+    // MARK: - 饮水（付费：下单取水）
+
+    /// 切服务主体 / 校验设备（扫码后第一步）。
+    ///
+    /// 上游：`water/changeWithScan`，body 里的 `moduleId` 固定 "7"（饮水机档位）。
+    /// 返回的 `data` 里有 `newServiceSubjectId`、`balance`（分）、
+    /// `waterForceSmartCard`（=1 表示一卡通模式，机器上刷卡才出水）。
+    static func waterChangeSubject(
+        token: String, deviceCode: String, moduleID: String = "7"
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "water/serviceSubject/changeWithScan",
+            appCode: codeWater, token: token,
+            body: ["cd": deviceCode, "moduleId": moduleID],
+            h5: true
+        )
+    }
+
+    /// 下单取水。成功后 `data.orderId` 用于轮询。
+    static func waterCreateOrder(
+        token: String, deviceCode: String, moduleID: String = "7",
+        subjectID: String, productNum: Int = 1
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "water/createWaterOrder",
+            appCode: codeWater, token: token,
+            body: [
+                "deviceId": deviceCode,
+                "moduleId": moduleID,
+                "serviceSubjectId": subjectID,
+                "productNum": productNum,
+            ],
+            h5: true
+        )
+    }
+
+    /// 订单详情（轮询用）。orderStatus：50 完成 / 51 超时 / 53 取消。
+    static func waterOrderDetail(
+        token: String, orderID: String
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "water/waterOrderDetail",
+            appCode: codeWater, token: token,
+            body: ["orderId": orderID, "orderType": 0],
+            h5: true
+        )
+    }
+
+    /// 设置取水码（4 位/任意长度关键词，上游叫 keyword）。
+    static func waterFixCodeSet(
+        token: String, subjectID: Int, keyword: String
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "water/fixCode",
+            appCode: codeWater, token: token,
+            body: ["serviceSubjectId": subjectID, "keyword": keyword],
+            h5: true
+        )
+    }
+
+    /// 启停取水码。`disable` 1 = 停用，0 = 启用。
+    static func waterFixCodeStatus(
+        token: String, subjectID: Int, disable: Bool
+    ) async throws -> UJingResult {
+        try await call(
+            method: "POST", path: "water/fixCodeStatus",
+            appCode: codeWater, token: token,
+            body: ["serviceSubjectId": subjectID, "disable": disable ? 1 : 0],
+            h5: true
+        )
+    }
+
     static func showerStores(token: String, subjectID: Int) async throws -> UJingResult {
         try await call(
             method: "GET",

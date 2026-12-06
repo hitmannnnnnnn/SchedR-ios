@@ -333,6 +333,11 @@ struct UJingView: View {
     @ViewBuilder
     private var waterSection: some View {
         Section("饮水") {
+            NavigationLink {
+                WaterTakeView()
+            } label: {
+                Label("取水（付费）", systemImage: "drop.fill")
+            }
             LabeledContent("取水码", value: fixCode.displayCode)
             LabeledContent("状态", value: fixCode.enabled ? "启用" : "已停用")
         }
