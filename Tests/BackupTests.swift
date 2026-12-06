@@ -362,4 +362,76 @@ final class BackupManagerTests: XCTestCase {
         let another = BackupManager(container: container, appVersion: "2.1.64")
         XCTAssertFalse(another.autoEnabled, "开关要落盘，而不是只存在内存里")
     }
+
+    // MARK: - 恢复的两阶段与失败语义
+
+    /// 路径越界必须在**动真实数据之前**被拦住：
+    /// 一个包里同时有合法条目和越界条目时，合法条目也不能先被写进去。
+    func testTraversalIsRejectedBeforeTouchingData() throws {
+        try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        try Data("原始内容".utf8).write(to: container.appendingPathComponent("settings.json"))
+
+        let archive = ZipArchive.write([
+            ZipArchive.Entry(path: "manifest.json",
+                             data: Data(#"{"schemaVersion":1,"fileCount":2}"#.utf8)),
+            ZipArchive.Entry(path: "settings.json", data: Data("新内容".utf8)),
+            ZipArchive.Entry(path: "../evil.txt", data: Data("x".utf8)),
+        ])
+        let url = backupsDir.appendingPathComponent("mixed.zip")
+        try archive.write(to: url)
+
+        XCTAssertThrowsError(try manager.restore(url))
+        let kept = try Data(contentsOf: container.appendingPathComponent("settings.json"))
+        XCTAssertEqual(String(decoding: kept, as: UTF8.self), "原始内容",
+                       "有越界条目时，合法条目也不该被写入")
+    }
+
+    /// 成功恢复后不该留下临时目录
+    func testStagingDirectoryIsCleanedUp() throws {
+        let url = try manager.create(now: Date(timeIntervalSince1970: 1_766_000_500))
+        _ = try manager.restore(url, now: Date(timeIntervalSince1970: 1_766_000_600))
+
+        let leftovers = (try? FileManager.default.contentsOfDirectory(
+            at: container, includingPropertiesForKeys: nil
+        ))?.filter { $0.lastPathComponent.hasPrefix(".restore-staging-") } ?? []
+        XCTAssertTrue(leftovers.isEmpty, "应清理临时目录")
+    }
+
+    /// 恢复失败时的错误信息必须说清三件事：已恢复几个、哪一步失败、怎么回滚
+    func testPartialRestoreErrorMessage() throws {
+        let safety = URL(fileURLWithPath: "/tmp/backup.zip")
+        let error = BackupManager.RestoreError.partial(
+            restored: 3, total: 10, failure: "data/notes.txt：磁盘已满", safetyBackup: safety
+        )
+        let message = try XCTUnwrap(error.errorDescription)
+
+        XCTAssertTrue(message.contains("3"), "要说已恢复几个")
+        XCTAssertTrue(message.contains("10"), "要说总共几个")
+        XCTAssertTrue(message.contains("data/notes.txt"), "要说哪一步失败")
+        XCTAssertTrue(message.contains("半恢复"), "要明确提示当前状态")
+        XCTAssertTrue(message.contains("回滚"), "要告诉用户怎么退回去")
+    }
+
+    /// 一个都没恢复成功时，文案要说明「容器未被改动」
+    func testPartialRestoreMessageWhenNothingRestored() throws {
+        let error = BackupManager.RestoreError.partial(
+            restored: 0, total: 5, failure: "第一个文件就失败", safetyBackup: nil
+        )
+        let message = try XCTUnwrap(error.errorDescription)
+        XCTAssertTrue(message.contains("没有被改动"))
+        XCTAssertTrue(message.contains("没能生成"), "没备份成功也要说清楚")
+    }
+
+    /// 恢复成功后，文件内容应与备份里一致（两阶段不能把内容弄丢）
+    func testTwoPhaseRestoreKeepsContent() throws {
+        try Data("备份里的内容".utf8).write(to: container.appendingPathComponent("notes.txt"))
+        let url = try manager.create(now: Date(timeIntervalSince1970: 1_766_000_700))
+
+        try Data("被改坏的内容".utf8).write(to: container.appendingPathComponent("notes.txt"))
+        let outcome = try manager.restore(url, now: Date(timeIntervalSince1970: 1_766_000_800))
+        XCTAssertTrue(outcome.ok)
+
+        let restored = try Data(contentsOf: container.appendingPathComponent("notes.txt"))
+        XCTAssertEqual(String(decoding: restored, as: UTF8.self), "备份里的内容")
+    }
 }

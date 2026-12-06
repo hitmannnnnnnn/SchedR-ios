@@ -174,9 +174,47 @@ final class BackupManager {
         return url
     }
 
+    /// 恢复进行到一半失败。
+    ///
+    /// 单独一种错误类型，是因为它需要告诉用户三件事：已经动了多少、
+    /// 哪一步失败、以及**回滚用的自动备份在哪** —— 只说「恢复了」或「失败」
+    /// 都不足以让用户判断当前数据处于什么状态。
+    enum RestoreError: LocalizedError, Equatable {
+        case partial(restored: Int, total: Int, failure: String, safetyBackup: URL?)
+
+        var errorDescription: String? {
+            guard case .partial(let restored, let total, let failure, let safety) = self else {
+                return nil
+            }
+            var text = "恢复到第 \(restored + 1) 个文件时失败（共 \(total) 个）：\(failure)"
+            if restored > 0 {
+                text += "。\n注意：已有 \(restored) 个文件被覆盖，当前处于**半恢复状态**。"
+            } else {
+                text += "。\n容器里的数据没有被改动。"
+            }
+            if safety != nil {
+                text += "\n恢复前的自动备份还在「备份与恢复」列表里，可以选它回滚。"
+            } else {
+                text += "\n没能生成恢复前的自动备份，请谨慎操作。"
+            }
+            return text
+        }
+    }
+
     // MARK: - 恢复
 
-    /// 恢复前会先给当前数据留一份自动备份，恢复错了还能退回来。
+    /// 恢复。**两阶段**：先全部解到临时目录验证，再逐个落到容器。
+    ///
+    /// 为什么不是「边解边写」：那样一旦中途失败（磁盘满、某个路径写不进去），
+    /// 容器里就是**半恢复状态** —— 一部分旧数据、一部分新数据，而用户只看到
+    /// 一条错误，根本不知道哪些已经被覆盖了。
+    ///
+    /// 现在的顺序：
+    ///   ① 解压到容器内的临时目录（同时校验路径越界、可写性）；
+    ///   ② 给当前数据留一份自动备份；
+    ///   ③ 逐个 move 到位。这一步仍可能失败（极端情况），
+    ///      但会抛 `RestoreError.partial`，明确告诉用户「已恢复 N/M」以及
+    ///      自动备份在哪，可以回滚。
     @discardableResult
     func restore(_ url: URL, now: Date = Date()) throws -> Outcome {
         guard let data = try? Data(contentsOf: url) else {
@@ -194,27 +232,66 @@ final class BackupManager {
             throw BackupError.schemaTooNew(schema)
         }
 
-        // 安全网：先把现在的内容备份一份
-        _ = try? create(auto: true, includeAccounts: true, now: now)
-
         // manifest.json 只用于校验 schema，不落进容器：
         // 它描述的是「这个备份包」，不是应用数据；下次 create 会重新生成。
-        for entry in entries where entry.path != "manifest.json" {
-            let target = try safeURL(for: entry.path)
-            try FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true
-            )
+        let payload = entries.filter { $0.path != "manifest.json" }
+
+        // ① 先全部解到临时目录。这一步在任何真实数据被改动之前完成，
+        //    路径越界、磁盘不足都会在这里失败，容器保持原样。
+        // 目录名用点号开头（隐藏）：collectFiles 枚举时带 .skipsHiddenFiles，
+        // 否则「恢复前的那份自动备份」会把临时目录里的内容也打进去，
+        // 万一以后又用那份备份回滚，就会把过期的临时文件恢复进容器。
+        let staging = container.appendingPathComponent(
+            ".restore-staging-\(UUID().uuidString)", isDirectory: true
+        )
+        AppPaths.ensure(staging)
+        defer { try? FileManager.default.removeItem(at: staging) }
+
+        var staged: [(path: String, file: URL)] = []
+        for entry in payload {
+            let target = try safeURL(for: entry.path)      // 越界在这里就被拦住
+            let temp = staging.appendingPathComponent(entry.path)
             do {
-                try entry.data.write(to: target, options: .atomic)
+                try FileManager.default.createDirectory(
+                    at: temp.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+                try entry.data.write(to: temp, options: .atomic)
             } catch {
-                throw BackupError.io("写入 \(entry.path) 失败：\(error.localizedDescription)")
+                throw BackupError.io("准备 \(entry.path) 失败：\(error.localizedDescription)")
+            }
+            staged.append((entry.path, temp))
+            _ = target                                        // 只为触发越界校验
+        }
+
+        // ② 安全网：先把现在的内容备份一份，失败也不阻塞（但要记下来）
+        let safety = try? create(auto: true, includeAccounts: true, now: now)
+
+        // ③ 逐个落位
+        var restored = 0
+        for item in staged {
+            let target = try safeURL(for: item.path)
+            do {
+                try FileManager.default.createDirectory(
+                    at: target.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+                if FileManager.default.fileExists(atPath: target.path) {
+                    try FileManager.default.removeItem(at: target)
+                }
+                try FileManager.default.moveItem(at: item.file, to: target)
+                restored += 1
+            } catch {
+                throw RestoreError.partial(
+                    restored: restored,
+                    total: staged.count,
+                    failure: "\(item.path)：\(error.localizedDescription)",
+                    safetyBackup: safety
+                )
             }
         }
 
-        let count = entries.count - 1
         return Outcome(
             ok: true,
-            message: "已恢复 \(count) 个文件；当前数据已先自动备份一份",
+            message: "已恢复 \(restored) 个文件；当前数据已先自动备份一份",
             needRestart: true
         )
     }
