@@ -84,7 +84,8 @@ enum AlipayLauncher {
         // 已经编码过的（带 %XX）必须原样透传，否则 `+` 会被当成空格编码错，签名对不上
         let alreadyEncoded = orderInfo.contains("%")
         let candidates: [URL?] = alreadyEncoded
-            ? [payURLRaw(orderInfo: orderInfo),
+            ? [payURLDoubleEncoded(orderInfo: orderInfo),
+               payURLRaw(orderInfo: orderInfo),
                payURL(orderInfo: orderInfo),
                payURLMinimalEncoding(orderInfo: orderInfo)]
             : [payURL(orderInfo: orderInfo),
@@ -94,6 +95,38 @@ enum AlipayLauncher {
             if let candidate, !list.contains(candidate) { list.append(candidate) }
         }
         return list
+    }
+
+    /// 在已编码的串上再编码一层（`%` → `%25`）。
+    ///
+    /// 支付宝对 `url` 参数的解码次数并不固定：有的版本解一次，
+    /// 有的版本内部还会再解一次 —— 后者要求我们多编码一层。
+    /// 实测（2026-12-07，充值单）单层编码白屏，所以这一种也要试。
+    static func payURLDoubleEncoded(orderInfo: String) -> URL? {
+        let raw = orderInfo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        guard let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed) else {
+            return nil
+        }
+        return URL(string: "alipays://platformapi/startapp?appId=\(cashierAppID)&url=\(encoded)")
+    }
+
+    /// 轮流尝试：每次点击换下一个候选，界面上显示「第 n 种」。
+    ///
+    /// 为什么不是一次性全试：`UIApplication.open` 只要系统能交给支付宝就返回成功，
+    /// 哪怕支付宝那边解析失败、只显示白屏。所以「自动重试」在这里没有意义，
+    /// 必须由人看到结果后手动换下一个 —— 这就是这个函数的用途。
+    static func openRotating(
+        _ targets: [URL], attempt: inout Int, completion: @escaping (Int, Int, Bool) -> Void
+    ) {
+        guard !targets.isEmpty else { completion(0, 0, false); return }
+        let index = attempt % targets.count
+        attempt = (index + 1) % targets.count
+        UIApplication.shared.open(targets[index], options: [:]) { ok in
+            completion(index + 1, targets.count, ok)
+        }
     }
 
     /// 逐个尝试打开，返回是否有一个成功

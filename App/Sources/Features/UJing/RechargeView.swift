@@ -21,6 +21,8 @@ struct RechargeView: View {
     /// 支付参数原文（白屏时反馈用）
     @State private var payRaw = ""
     @State private var copied = false
+    /// 轮换尝试的下一个候选下标
+    @State private var attempt = 0
 
     private let store = UJingStore()
 
@@ -110,13 +112,14 @@ struct RechargeView: View {
             if let url = alipayURL {
                 Section {
                     Button {
-                        AlipayLauncher.openFirstAvailable(alipayTargets) { ok in
-                            if !ok {
+                        AlipayLauncher.openRotating(alipayTargets, attempt: &attempt) { n, total, ok in
+                            if ok {
+                                message = "已用第 \(n)/\(total) 种参数形态拉起支付宝。若仍白屏，返回后再点一次换下一种。"
+                            } else {
                                 message = "打不开支付宝。可能是没安装，或系统拦了这个跳转。"
                                 failed = true
                             }
                         }
-                        Task { await pollPaid() }
                     } label: {
                         HStack {
                             if busy { ProgressView().controlSize(.small) }

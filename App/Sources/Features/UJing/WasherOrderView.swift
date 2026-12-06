@@ -150,8 +150,10 @@ struct WasherOrderView: View {
 
                     if state.alipayURL != nil {
                         Button {
-                            AlipayLauncher.openFirstAvailable(state.alipayTargets) { ok in
-                                if !ok {
+                            AlipayLauncher.openRotating(state.alipayTargets, attempt: &state.attempt) { n, total, ok in
+                                if ok {
+                                    state.message = "已用第 \(n)/\(total) 种参数形态拉起支付宝。若仍白屏，返回后再点一次换下一种。"
+                                } else {
                                     state.message = "打不开支付宝。可能没安装，或系统拦了这个跳转。"
                                     state.failed = true
                                 }
@@ -283,6 +285,8 @@ final class WasherOrderState: ObservableObject {
     @Published var alipayTargets: [URL] = []
     /// 支付参数原文（仅用于支付失败时反馈，不主动显示）
     @Published var payRaw = ""
+    /// 轮换尝试的下一个候选下标
+    @Published var attempt = 0
     /// 最近的洗衣订单（从 U净 主页搬过来）
     @Published var history: [UJingModels.WasherOrder] = []
     /// 这一单可用的支付渠道（服务端给不出就退回已知候选）

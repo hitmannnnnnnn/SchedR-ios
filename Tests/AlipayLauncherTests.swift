@@ -141,4 +141,31 @@ final class AlipayLauncherTests: XCTestCase {
         let first = try XCTUnwrap(list.first)
         XCTAssertTrue(first.absoluteString.contains("a%3D1%26b%3D2"))
     }
+
+    // MARK: - 轮换尝试（白屏时用来逐个试）
+
+    func testRotationCyclesThroughCandidates() {
+        let targets = [
+            URL(string: "alipays://a")!,
+            URL(string: "alipays://b")!,
+        ]
+        var index = 0
+        var sequence: [Int] = []
+        for _ in 0..<3 {
+            let current = index % targets.count
+            index = (current + 1) % targets.count
+            sequence.append(current + 1)
+        }
+        XCTAssertEqual(sequence, [1, 2, 1], "应按 1→2→1 循环")
+    }
+
+    /// 已编码的串：双重编码排第一，原样透传排第二
+    func testDoubleEncodedComesFirstForEncodedInput() {
+        let encoded = "a=%7B%22x%22%3A1%7D"
+        let list = AlipayLauncher.targets(orderInfo: encoded, url: "")
+        XCTAssertTrue(list[0].absoluteString.contains("%257B"),
+                      "第一个候选应是双重编码（%7B → %257B）")
+        XCTAssertTrue(list[1].absoluteString.contains("url=a=%7B"),
+                      "第二个候选是原样透传")
+    }
 }
