@@ -9,8 +9,8 @@
    "payMode": 4,
    "payModeName": "小票支付",
    "no": "001",
-   "createAt": "2025-12-02T09:55:02Z",
-   "paidAt": "2025-12-02T09:55:28Z",
+   "createAt": "2024-03-02T11:07:00Z",
+   "paidAt": "2024-03-03T14:14:00Z",
    "payFlag": 1,
    "payment": 0.28
   },
@@ -21,8 +21,8 @@
    "payMode": 4,
    "payModeName": "小票支付",
    "no": "002",
-   "createAt": "2025-12-01T09:44:43Z",
-   "paidAt": "2025-12-01T09:44:58Z",
+   "createAt": "2024-03-04T17:21:00Z",
+   "paidAt": "2024-03-05T08:28:00Z",
    "payFlag": 1,
    "payment": 0.06
   },
@@ -33,8 +33,8 @@
    "payMode": 4,
    "payModeName": "小票支付",
    "no": "003",
-   "createAt": "2025-12-01T09:43:49Z",
-   "paidAt": "2025-12-01T09:44:11Z",
+   "createAt": "2024-03-06T11:35:00Z",
+   "paidAt": "2024-03-07T14:42:00Z",
    "payFlag": 1,
    "payment": 0.23
   }
