@@ -423,4 +423,43 @@ with patch.object(urp_bridge, "ensure_session", return_value=replay), \
         raise AssertionError("登录失效必须向桥接层报错")
     except RuntimeError as exc:
         assert str(exc) == "NEED_CAPTCHA"
+# 新 HAR 的真实渲染片段，gzip 仅用于减少仓库体积。
+import gzip
+
+empty_page = gzip.decompress((fixtures / "classroom_today_empty.html.gz").read_bytes()).decode("utf-8")
+tomorrow_page = gzip.decompress((fixtures / "classroom_tomorrow_all.html.gz").read_bytes()).decode("utf-8")
+empty = urp_bridge.parse_classroom_today_html(empty_page)
+assert empty["recognized"] and empty["sections"] == []
+assert not urp_bridge.parse_classroom_today_html("<html></html>").get("recognized")
+parsed_tomorrow = urp_bridge.parse_classroom_today_html(tomorrow_page)
+assert [s["period"] for s in parsed_tomorrow["sections"]] == list(range(1, 11))
+assert [len(s["rooms"]) for s in parsed_tomorrow["sections"]] == [430, 430, 418, 418, 428, 428, 441, 441, 483, 483]
+assert sum(len(s["rooms"]) for s in parsed_tomorrow["sections"]) == 4400
+replay = ClassroomReplay(empty_page)
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu"))
+assert result["ok"] and result["sections"] == [] and result["note"]
+assert result["diag"]["parsed"]["recognized"]
+
+
+class TomorrowReplay(ClassroomReplay):
+    def get(self, url, **kwargs):
+        if url.endswith("/freeClassroomQuery/tomrrowDate"):
+            self.calls.append(("GET", url, kwargs))
+            return requests.Response(200, {}, self.page.encode("utf-8"), url)
+        return super().get(url, **kwargs)
+
+
+tomorrow_date = (urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=1)).isoformat()
+replay = TomorrowReplay(tomorrow_page)
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", date=tomorrow_date))
+assert result["ok"] and len(result["sections"]) == 10, result
+assert result["endpoint"] == "page-get" and result["diag"]["parsed"]["rooms"] == 4400
+assert replay.calls[0][0:2] == ("GET", "https://example.edu/student/teachingResources/freeClassroomQuery/tomrrowDate")
+assert not json.loads(urp_bridge.fetch_free_classroom(building="02|03", date=tomorrow_date))["ok"]
+assert not json.loads(urp_bridge.fetch_free_classroom(
+    date=(urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=2)).isoformat()))["ok"]
 print("ALL PYTHON CHECKS PASSED")

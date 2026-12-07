@@ -77,4 +77,4 @@ xcodebuild test  -project SchedR.xcodeproj -scheme SchedR \
 
 ## 7. 当前未完成的主线
 
-见 `HANDOVER.md` 第 6 节。空闲教室今天查询已根据真实 HAR 修复解析与 POST 协议，CI 和 IPA 包内核验已通过，待真机验收。数据在 `/today` 响应的内联 `buildingClassroom()` 中。其他日期缺真实请求与响应样本，必须明确报出限制。
+见 `HANDOVER.md` 第 6 节。空闲教室今天与明天查询均已有真实 HAR 依据。明天只支持东区不限教学楼，楼栋按钮仍提交到今天接口。后天与其他自选日期缺真实响应，必须明确报出限制。今天可识别的空渲染应显示服务端未返回节次，结构异常继续报解析失败。

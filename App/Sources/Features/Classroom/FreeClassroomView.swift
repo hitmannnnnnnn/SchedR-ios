@@ -60,6 +60,9 @@ struct FreeClassroomView: View {
         .searchable(text: $query, prompt: "教室号")
         // 日期或教学楼一变就重查：用户要求「选完之后立刻自动刷新」
         .task(id: reloadKey) { await load() }
+        .onChange(of: effectiveDateText) { _, _ in
+            buildingValue = ""
+        }
         .onChange(of: model.phase) { _, newValue in
             guard awaitingRelogin, !newValue.isSyncing else { return }
             awaitingRelogin = false
@@ -85,7 +88,7 @@ struct FreeClassroomView: View {
                 DatePicker("选择日期", selection: $customDate, displayedComponents: .date)
             }
 
-            if page.buildings.isEmpty {
+            if page.buildings.isEmpty || Calendar.current.isDateInTomorrow(effectiveDate) {
                 LabeledContent("教学楼", value: "不限")
             } else {
                 Picker("教学楼", selection: $buildingValue) {
@@ -365,6 +368,7 @@ struct FreeClassroomView: View {
             let fetched = try await Task.detached(priority: .userInitiated) {
                 try FreeClassroomRepository().fetch(building: building, date: target)
             }.value
+            guard !Task.isCancelled else { return }
             page = fetched
             if !fetched.buildings.isEmpty && !buildingValue.isEmpty
                 && !fetched.buildings.contains(where: { $0.value == buildingValue }) {

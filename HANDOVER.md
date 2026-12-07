@@ -164,6 +164,10 @@ CPython 3.12（App/Resources/python/*.py）
 
 ### 6.1 空闲教室查询
 
+新 HAR 已验证 `GET /student/teachingResources/freeClassroomQuery/tomrrowDate`，无查询参数，东区不限教学楼响应含第 1–10 节、4,400 条记录。已接入明天查询，真实函数片段以 gzip 存于 Fixtures，减少体积。明天的楼栋按钮仍 POST 到今天地址，当前明天仅支持东区不限教学楼，界面切换日期清空楼栋选择。后天和其他自选日期仍缺响应证据。
+
+同一 HAR 的今天响应为 58,255 字符，渲染函数仅含表头、没有节次行。解析器现在区分可识别的空渲染与结构异常，前者显示“教务页面未返回可查询节次”，后者继续报失败。此证据确认当天页面没有节次，尚不能证明服务端清空的具体原因。
+
 用户提供的 HAR 共 69 条请求，2 条 XHR 均为教学楼列表。切换机械学院楼发送 `POST /student/teachingResources/freeClassroom/today`，表单为 `position=02_03&xqm=东区`。不限楼栋为 `position=02_n`，页面隐藏楼号为空。
 
 数据在响应内联 `buildingClassroom()` 的字符串拼接语句中，网页最后写入 `#tbodyFreeClassroom`。旧版 `room_hits=0` 不能证明响应没有教室数据。两个响应都只包含第 10 节，时间为 19:25–20:10，不得补出其他节次。

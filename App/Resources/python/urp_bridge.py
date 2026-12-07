@@ -35,6 +35,7 @@ import json
 import os
 import re
 import time
+from datetime import date as CalendarDate, timedelta
 from html.parser import HTMLParser
 
 import requests
@@ -2509,7 +2510,12 @@ def parse_classroom_today_html(html: str):
                 "time": "%s-%s" % (time_match.group(1), time_match.group(2)),
                 "rooms": rooms,
             })
-        return {"sections": sections, "current": classroom_current_building(html)}
+        recognized = bool(rows) or (
+            "空闲教室" in source and "<th" in source
+            and not re.search(r"tbody\s*\+=", source)
+        )
+        return {"sections": sections, "current": classroom_current_building(html),
+                "recognized": recognized}
     text = _text_of(html or "")
     hits = list(CLASSROOM_SECTION_RE.finditer(text))
     merged, order = {}, []
@@ -3132,23 +3138,34 @@ def classroom_buildings(base_url: str = ""):
 
 
 def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "", period: int = 0):
-    """按真实 HAR 的 goDetail 表单查询今天的空闲教室。"""
+    """按真实 HAR 查询今天或明天的空闲教室。"""
     base = _norm_base(base_url)
     diag = {}
-    if date and date != time.strftime("%Y-%m-%d"):
+    today = CalendarDate.today()
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    is_tomorrow = date == tomorrow
+    if date and date not in (today.isoformat(), tomorrow):
         return json.dumps({"ok": False, "date": date,
-                           "note": "该日期的查询协议尚未验证，请先查询今天"}, ensure_ascii=False)
+                           "note": "该日期的查询协议尚未验证，请查询今天或明天"}, ensure_ascii=False)
     campus, code = _classroom_split_building(building)
     campus = campus or "02"
     if campus not in ("02", "01") or (code and not re.fullmatch(r"[A-Za-z0-9]+", code)):
         return json.dumps({"ok": False, "note": "教学楼编号无效，请重新选择教学楼"}, ensure_ascii=False)
+    if is_tomorrow and (code or campus != "02"):
+        return json.dumps({"ok": False, "note": "明天目前支持东区不限教学楼查询，请选择不限教学楼"},
+                          ensure_ascii=False)
     payload = {"position": campus + "_" + (code or "n"),
                "xqm": {"02": "东区", "01": "西区"}[campus]}
     sess = ensure_session(base)
+    path = ("/student/teachingResources/freeClassroomQuery/tomrrowDate"
+            if is_tomorrow else CLASSROOM_TODAY_PATH)
     try:
-        resp = sess.post(base + CLASSROOM_TODAY_PATH, data=payload,
-                         headers={"Referer": base + CLASSROOM_TODAY_PATH},
-                         timeout=30, allow_redirects=True)
+        headers = {"Referer": base + CLASSROOM_TODAY_PATH}
+        if is_tomorrow:
+            resp = sess.get(base + path, headers=headers, timeout=30, allow_redirects=True)
+        else:
+            resp = sess.post(base + path, data=payload, headers=headers,
+                             timeout=30, allow_redirects=True)
         body = resp.text or ""
         final = (getattr(resp, "url", "") or "").lower()
         if any(key in final for key in ("/login", "gotologin")) or _looks_like_login(body):
@@ -3157,13 +3174,18 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
             raise RuntimeError("NEED_CAPTCHA")
         diag["page"] = {"status": resp.status_code, "len": len(body)}
         resp.raise_for_status()
+        if is_tomorrow and (getattr(resp, "url", "") or "").split("?", 1)[0] != base + path:
+            raise ValueError("明天查询被重定向到其他页面")
         fields = {}
         for tag in re.findall(r"<input\b[^>]*>", body, re.I):
             fields[_attr(tag, "id")] = _attr(tag, "value")
         if fields.get("xqh") != campus or fields.get("jxlh") != code:
             raise ValueError("页面返回的校区或教学楼与请求不一致")
         parsed = parse_classroom_today_html(body)
-        if not parsed["sections"]:
+        diag["parsed"] = {"recognized": parsed.get("recognized", False),
+                          "sections": len(parsed["sections"]),
+                          "rooms": sum(len(section["rooms"]) for section in parsed["sections"])}
+        if not parsed["sections"] and not parsed.get("recognized"):
             raise ValueError("页面没有可识别的节次数据")
         buildings = []
         for campus_code in ("02", "01"):
@@ -3177,9 +3199,10 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
                         if item["value"] == campus + "|" + code), "")
         _save_cookies(sess, base)
         return json.dumps({
-            "ok": True, "index": CLASSROOM_TODAY_PATH, "endpoint": "page-post",
+            "ok": True, "index": path, "endpoint": "page-get" if is_tomorrow else "page-post",
             "date": date, "building": building, "buildings": buildings,
             "sections": parsed["sections"], "current": current,
+            "note": "教务页面未返回可查询节次" if not parsed["sections"] else "",
             "payload": payload, "diag": diag,
         }, ensure_ascii=False)
     except RuntimeError as exc:
