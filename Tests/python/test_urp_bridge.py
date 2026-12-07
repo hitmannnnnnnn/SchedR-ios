@@ -291,4 +291,31 @@ assert urp_bridge._classroom_absolute("https://a.edu", "/p") == "https://a.edu/p
 assert urp_bridge._classroom_absolute("https://a.edu", "p") == "https://a.edu/p"
 assert urp_bridge._classroom_absolute("https://a.edu", "https://b.edu/x") == "https://b.edu/x"
 
+
+# 这一页是 JS 壳子：教室数据走 XHR（浏览器 Network 里看到的是
+# /student/teachingResources/freeClassroom/queryCodeTeaBuildingList?xqh=02）
+assert urp_bridge._classroom_campus('xqh: "02"') == "02"
+assert urp_bridge._classroom_campus("") == "02"
+assert "queryCodeTeaBuildingList" in urp_bridge._classroom_ajax_names(
+    '<a href="/student/teachingResources/freeClassroom/queryCodeTeaBuildingList?xqh=02">x</a>')
+# /today 和 /index 是页面本身，不是数据接口
+assert urp_bridge._classroom_ajax_names("freeClassroom/today freeClassroom/index") == []
+
+buildings_json = '[{"jzwbh":"02_11","jzwmc":"第二公共教学楼"},{"jzwbh":"02_03","jzwmc":"机械学院楼"}]'
+parsed_buildings = urp_bridge.parse_classroom_buildings_json(buildings_json)
+assert {b["name"] for b in parsed_buildings} == {"第二公共教学楼", "机械学院楼"}, parsed_buildings
+assert {b["name"]: b["value"] for b in parsed_buildings}["第二公共教学楼"] == "02_11", parsed_buildings
+assert urp_bridge.parse_classroom_buildings_json("not json") == []
+
+sections_json = '{"data":[{"jsmc":"C419","jc":7,"rl":84},{"jsmc":"C417","jc":7,"rl":84},{"jsmc":"D103","jc":8,"rl":250}]}'
+parsed_sections = urp_bridge.parse_classroom_sections_json(sections_json)
+assert sorted(parsed_sections) == [7, 8], parsed_sections
+assert [r["room"] for r in parsed_sections[7]["rooms"]] == ["C419", "C417"]
+assert parsed_sections[8]["rooms"][0]["capacity"] == 250
+assert urp_bridge.parse_classroom_sections_json("<html></html>") == {}
+
+variants = urp_bridge._classroom_param_variants("02", "02_11", "2026-12-08")
+assert variants[0] == {"xqh": "02"}, variants[0]
+assert any(v.get("date") == "2026-12-08" for v in variants), variants
+assert any(v.get("jzwbh") == "02_11" for v in variants), variants
 print("ALL PYTHON CHECKS PASSED")
