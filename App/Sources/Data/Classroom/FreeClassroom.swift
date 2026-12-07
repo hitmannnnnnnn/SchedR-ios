@@ -1,55 +1,137 @@
 import Foundation
 
-/// 空闲教室查询。
+/// 空闲教室的数据模型与仓库。
 ///
-/// 教务（金智 URP）没有公开文档，各校部署的路径、参数名、返回形态都不一样，
-/// 网上能查到的写法只有单一来源、本机也无法验证（未登录时网关对 `/student/*` 一律 502）。
-/// 所以这里不硬编码参数：Python 侧 `urp_bridge.fetch_free_classroom` 先读入口页，
-/// 用页面自己给出的 action / 隐藏字段 / 教学楼下拉去提交，再把结果转成 JSON。
-/// Swift 只负责三件事：解析、把失败原因原样抬到界面、保留原始响应供排障。
-final class FreeClassroomRepository {
+/// 教务（金智 URP）的真实页面是 `/student/teachingResources/freeClassroom/today`，
+/// 表格两列：「节次 | 空闲教室」，单元格里是一串 `C419 (84),C417 (84)`。
+/// 也就是说服务端直接给的是**空闲**教室，界面不需要再做「占用/空闲」的猜测。
+enum FreeClassroom {
 
-    struct Building: Identifiable, Equatable {
-        let value: String
-        let name: String
-        var id: String { value.isEmpty ? name : value + "|" + name }
-
-        var label: String { name.isEmpty ? value : name }
-    }
-
-    struct Row: Identifiable, Equatable {
+    /// 一个教室 + 它的座位数
+    struct Entry: Identifiable, Hashable {
         let room: String
-        let building: String
-        let cells: [String]
-        var id: String { building + "|" + room }
+        let capacity: Int
 
-        /// 与 Python 侧 `_classroom_free` 保持一致：空、空闲、短横线都算没课。
-        var occupied: [Bool] { cells.map { !FreeClassroomRepository.isFree($0) } }
+        var id: String { room }
+
+        var capacityText: String { capacity > 0 ? "\(capacity) 座" : "" }
     }
 
-    struct Page {
-        var ok = false
-        var columns: [String] = []
-        var rows: [Row] = []
+    /// 一个节次下所有空闲教室
+    struct Section: Identifiable, Hashable {
+        let period: Int
+        let label: String
+        let time: String
+        let rooms: [Entry]
+
+        var id: Int { period }
+
+        var title: String { time.isEmpty ? label : "\(label)  \(time)" }
+    }
+
+    /// 教学楼（右侧竖排）
+    struct Building: Identifiable, Hashable {
+        let name: String
+        let value: String
+
+        var id: String { value }
+    }
+
+    /// 把「节次 → 教室」翻过来：某间教室这一天哪几节空着
+    struct RoomRow: Identifiable, Hashable {
+        let room: String
+        let capacity: Int
+        let periods: Set<Int>
+
+        var id: String { room }
+
+        /// 1…10 节，每节一个状态，界面按顺序画格子
+        func isFree(_ period: Int) -> Bool { periods.contains(period) }
+    }
+
+    struct Page: Equatable {
+        var sections: [Section] = []
         var buildings: [Building] = []
-        var buildingField = ""
-        var note = ""
-        /// true 表示教务会话失效，需要重新过验证码 —— 不能让界面显示成「没有教室」
-        var needsLogin = false
-        /// 排障用：接口每一步的状态码、长度、片段、实际提交的表单
-        var diagnostics = ""
+        /// 教务页面自己高亮的那栋楼。参数被忽略时它会和用户选的不一样，
+        /// 界面必须照实说，不能让用户以为选的那栋生效了。
+        var currentBuilding: String = ""
+        var note: String = ""
+        var needsLogin: Bool = false
+        var diagnostics: String = ""
 
-        var classroomCount: Int { rows.count }
-    }
+        var isEmpty: Bool { sections.isEmpty }
 
-    enum ClassroomError: LocalizedError {
-        case failed(String)
+        var totalRooms: Int { roomRows.count }
 
-        var errorDescription: String? {
-            if case .failed(let message) = self { return message }
-            return nil
+        /// 按教室汇总，节次升序、教室按自然顺序（C2 < C10）
+        var roomRows: [RoomRow] {
+            var order: [String] = []
+            var capacity: [String: Int] = [:]
+            var periods: [String: Set<Int>] = [:]
+            for section in sections {
+                for entry in section.rooms {
+                    if periods[entry.room] == nil {
+                        order.append(entry.room)
+                        periods[entry.room] = []
+                        capacity[entry.room] = entry.capacity
+                    }
+                    periods[entry.room, default: []].insert(section.period)
+                    if entry.capacity > 0 {
+                        capacity[entry.room] = entry.capacity
+                    }
+                }
+            }
+            return order
+                .map { RoomRow(room: $0, capacity: capacity[$0] ?? 0, periods: periods[$0] ?? []) }
+                .sorted { FreeClassroom.naturalLess($0.room, $1.room) }
+        }
+
+        /// 所有出现过的节次（升序），界面画表头用
+        var periods: [Int] {
+            Array(Set(sections.map(\.period))).sorted()
         }
     }
+
+    /// 教室号的自然顺序：先比字母前缀，再比数字（避免 C10 排在 C2 前面）
+    static func naturalLess(_ lhs: String, _ rhs: String) -> Bool {
+        let left = split(lhs)
+        let right = split(rhs)
+        if left.prefix != right.prefix {
+            return left.prefix < right.prefix
+        }
+        if let a = left.number, let b = right.number, a != b {
+            return a < b
+        }
+        return lhs < rhs
+    }
+
+    static func split(_ text: String) -> (prefix: String, number: Int?) {
+        var prefix = ""
+        var digits = ""
+        for character in text.uppercased() {
+            if character.isNumber {
+                digits.append(character)
+            } else if digits.isEmpty {
+                prefix.append(character)
+            }
+        }
+        return (prefix, digits.isEmpty ? nil : Int(digits))
+    }
+}
+
+enum FreeClassroomError: LocalizedError {
+    case failed(String)
+    case needsLogin(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .failed(let text): return text
+        case .needsLogin(let text): return text
+        }
+    }
+}
+
+final class FreeClassroomRepository {
 
     private let bridge: PyBridge
 
@@ -57,132 +139,116 @@ final class FreeClassroomRepository {
         self.bridge = bridge
     }
 
-    // MARK: - 对外
-
-    /// 只取教学楼清单（入口页下拉），给界面先填选择器。
-    func buildings() -> Page {
+    /// 查某教学楼某一天的空闲教室；`building` 传空表示教务默认的那栋
+    func fetch(building: String, date: String) throws -> FreeClassroom.Page {
+        try bridge.start()
+        let args: [PythonArgument] = [.string(""), .string(building), .string(date)]
+        let raw: String
         do {
-            let raw = try bridge.call("urp_bridge", "classroom_buildings", [.string("")])
-            return Self.parse(raw)
+            raw = try bridge.call("urp_bridge", "fetch_free_classroom", args)
         } catch {
-            return Self.failure(error)
+            throw Self.failure(error)
         }
+        return try Self.parse(raw)
     }
 
-    /// 查某个教学楼某一周的空闲教室。`building` 传下拉里的 value；`week` 传 0 表示用页面默认周。
-    func fetch(building: String, week: Int) -> Page {
+    /// 只取教学楼清单（页面右侧竖排）
+    func buildings() throws -> [FreeClassroom.Building] {
+        try bridge.start()
+        let raw: String
         do {
-            let raw = try bridge.call(
-                "urp_bridge", "fetch_free_classroom",
-                [.string(""), .string(building), .int(week)]
-            )
-            return Self.parse(raw)
+            raw = try bridge.call("urp_bridge", "classroom_buildings", [.string("")])
         } catch {
-            return Self.failure(error)
+            throw Self.failure(error)
         }
+        return try Self.parse(raw).buildings
     }
 
-    // MARK: - 解析（internal 供测试）
-
-    static func parse(_ raw: String) -> Page {
-        var page = Page()
-        guard let root = jsonObject(raw) else {
-            page.note = "空闲教室数据解析失败"
-            return page
-        }
-
-        page.ok = bool(root["ok"])
-        page.note = string(root["note"])
-        page.buildingField = string(root["building_field"])
-
-        for case let item as [String: Any] in (root["buildings"] as? [Any]) ?? [] {
-            let value = string(item["value"])
-            let name = string(item["name"])
-            if value.isEmpty && name.isEmpty { continue }
-            page.buildings.append(Building(value: value, name: name))
-        }
-
-        for case let item as [String: Any] in (root["rows"] as? [Any]) ?? [] {
-            let room = string(item["room"])
-            if room.isEmpty { continue }
-            let cells = ((item["cells"] as? [Any]) ?? []).map { string($0) }
-            page.rows.append(
-                Row(room: room, building: string(item["building"]), cells: cells)
-            )
-        }
-
-        page.columns = ((root["columns"] as? [Any]) ?? []).map { string($0) }
-
-        var diag: [String: Any] = [:]
-        if let tried = root["diag"] { diag["diag"] = tried }
-        if let payload = root["payload"] { diag["payload"] = payload }
-        if let index = root["index"] { diag["index"] = index }
-        diag["ok"] = page.ok
-        if !page.note.isEmpty { diag["note"] = page.note }
-        page.diagnostics = diag.isEmpty ? "" : Self.pretty(diag)
-
-        // 解析不出教室但 Python 说成功，属于「结构变了」，不能当成没有教室
-        if page.ok && page.rows.isEmpty {
-            page.note = "接口返回成功，但没有解析到教室行（可能返回结构与预期不同）"
-        }
-        return page
-    }
-
-    /// 单元格文本是不是「空闲」。与 Python 侧规则一致。
-    static func isFree(_ text: String) -> Bool {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ["", "空闲", "-", "—", "无", "空"].contains(value)
-    }
-
-    private static func failure(_ error: Error) -> Page {
-        var page = Page()
+    private static func failure(_ error: Error) -> FreeClassroomError {
         if let bridgeError = error as? PyBridgeError, bridgeError.isNeedCaptcha {
-            page.needsLogin = true
-            page.note = "需要重新登录教务系统"
-            return page
+            return .needsLogin("教务会话已过期（登录页被重定向回来了）")
         }
-        if let localized = error as? LocalizedError, let text = localized.errorDescription {
-            page.note = text
-        } else {
-            page.note = error.localizedDescription
+        return .failed(error.localizedDescription)
+    }
+
+    // MARK: - JSON
+
+    static func parse(_ raw: String) throws -> FreeClassroom.Page {
+        guard let data = raw.data(using: .utf8), !data.isEmpty else {
+            throw FreeClassroomError.failed("教务返回了空内容")
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw FreeClassroomError.failed("教务返回的不是 JSON")
+        }
+
+        var page = FreeClassroom.Page()
+        let ok = (object["ok"] as? Bool) ?? false
+        page.note = string(object["note"])
+        page.currentBuilding = string(object["current"])
+
+        if let list = object["buildings"] as? [[String: Any]] {
+            page.buildings = list.compactMap { item in
+                let name = string(item["name"])
+                guard !name.isEmpty else { return nil }
+                let value = string(item["value"])
+                return FreeClassroom.Building(name: name, value: value.isEmpty ? name : value)
+            }
+        }
+
+        if let list = object["sections"] as? [[String: Any]] {
+            page.sections = list.compactMap { item in
+                let period = int(item["period"])
+                guard period > 0 else { return nil }
+                let rooms = (item["rooms"] as? [[String: Any]] ?? []).compactMap { raw -> FreeClassroom.Entry? in
+                    let room = string(raw["room"])
+                    guard !room.isEmpty else { return nil }
+                    return FreeClassroom.Entry(room: room, capacity: int(raw["capacity"]))
+                }
+                return FreeClassroom.Section(
+                    period: period,
+                    label: string(item["label"]).isEmpty ? "第\(period)节" : string(item["label"]),
+                    time: string(item["time"]),
+                    rooms: rooms
+                )
+            }
+        }
+
+        if !ok {
+            page.needsLogin = page.note.contains("NEED_CAPTCHA")
+                || page.note.contains("重新登录")
+                || page.note.contains("登录")
+        }
+
+        // 失败时把整份响应留下来，用户一粘就能定位；成功时只留尝试记录，避免界面太吵
+        page.diagnostics = ok ? brief(object) : raw
+        if ok && page.sections.isEmpty && page.note.isEmpty {
+            page.note = "接口返回成功，但这一天没有空闲教室（可能整栋楼都有课）"
         }
         return page
     }
 
-    private static func jsonObject(_ raw: String) -> [String: Any]? {
-        guard let data = raw.data(using: .utf8) else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    }
-
-    private static func string(_ any: Any?) -> String {
-        if let text = any as? String {
-            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func brief(_ object: [String: Any]) -> String {
+        guard let payload = object["payload"] as? [String: Any], !payload.isEmpty else { return "" }
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+           let text = String(data: data, encoding: .utf8) {
+            return "查询参数：\(text)"
         }
-        if let number = any as? NSNumber { return number.stringValue }
         return ""
     }
 
-    private static func bool(_ any: Any?) -> Bool {
-        if let number = any as? NSNumber { return number.boolValue }
-        if let text = any as? String { return text == "true" || text == "1" }
-        return false
+    private static func string(_ value: Any?) -> String {
+        switch value {
+        case let text as String: return text
+        case let number as NSNumber: return number.stringValue
+        default: return ""
+        }
     }
 
-    private static func pretty(_ object: [String: Any]) -> String {
-        JSONText.encode(object)
-    }
-}
-
-/// 把任意 JSON 对象压成一行文本（排障复制用）。
-enum JSONText {
-    static func encode(_ object: Any) -> String {
-        guard JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(
-                withJSONObject: object,
-                options: [.sortedKeys, .withoutEscapingSlashes]
-              ),
-              let text = String(data: data, encoding: .utf8)
-        else { return "" }
-        return text
+    private static func int(_ value: Any?) -> Int {
+        switch value {
+        case let number as NSNumber: return number.intValue
+        case let text as String: return Int(text) ?? 0
+        default: return 0
+        }
     }
 }

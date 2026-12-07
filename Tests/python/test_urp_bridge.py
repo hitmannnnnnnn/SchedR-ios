@@ -214,4 +214,46 @@ assert urp_bridge.parse_free_classroom_json("not json") == {"columns": [], "rows
 assert urp_bridge.parse_free_classroom_json('{"data":[]}') == {"columns": [], "rows": []}
 assert urp_bridge.parse_free_classroom_html("<html></html>") == {"columns": [], "rows": []}
 
+# ---- 7. 空闲教室：我校 today 页（节次 → 一串「教室(容量)」）----
+# 结构照真机截图：表格两列「节次 | 空闲教室」，单元格里是 C419 (84),C417 (84)
+today_html = """
+<html><body>
+<a href="/student/teachingResources/freeClassroom/today?building=2_3">第二公共教学楼</a>
+<a href="/student/teachingResources/freeClassroom/today?building=2_1">机械学院楼</a>
+<a href="#">更多...</a>
+<table>
+  <tr><th>节次</th><th>空闲教室</th></tr>
+  <tr><td>第7节<br>16:00-16:45</td><td>C419 (84),C417 (84),C415 (84)</td></tr>
+  <tr><td>第8节<br>16:55-17:40</td><td>D103 (250),D101 (250)</td></tr>
+  <tr><td>第9节<br>18:30-19:15</td><td></td></tr>
+</table>
+</body></html>
+"""
+
+buildings = urp_bridge.parse_classroom_buildings(today_html)
+assert [b["name"] for b in buildings] == ["第二公共教学楼", "机械学院楼"], buildings
+assert buildings[0]["value"] == "2_3", buildings[0]
+# 「更多...」不是教学楼，不能混进来
+assert all(b["name"] != "更多..." for b in buildings), buildings
+
+today = urp_bridge.parse_classroom_today_html(today_html)
+assert [s["period"] for s in today["sections"]] == [7, 8], today["sections"]
+assert today["sections"][0]["time"] == "16:00-16:45", today["sections"][0]
+assert [r["room"] for r in today["sections"][0]["rooms"]] == ["C419", "C417", "C415"]
+assert today["sections"][0]["rooms"][0]["capacity"] == 84
+assert today["sections"][1]["rooms"][0]["room"] == "D103"
+# 只有节次没有教室的行（第9节）不算数据
+assert all(s["period"] != 9 for s in today["sections"]), today["sections"]
+
+# 空页面 / 乱码都不能抛
+assert urp_bridge.parse_classroom_today_html("") == {"sections": [], "current": ""}
+assert urp_bridge.parse_classroom_buildings("") == []
+assert urp_bridge.parse_classroom_today_html("<table><tr><td>x</td></tr></table>") == {
+    "sections": [], "current": ""}
+
+# 页面高亮的教学楼要和用户选的分开报，避免「参数被忽略却显示成选中了」
+highlight_html = '<li class="active">第二公共教学楼</li><li>机械学院楼</li>'
+assert urp_bridge.classroom_current_building(highlight_html) == "第二公共教学楼"
+assert urp_bridge.classroom_current_building("") == ""
+
 print("ALL PYTHON CHECKS PASSED")

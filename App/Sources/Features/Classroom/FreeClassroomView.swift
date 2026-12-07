@@ -1,183 +1,250 @@
 import SwiftUI
+import UIKit
 
-/// 空闲教室：选教学楼 + 周次，逐间逐节看占用情况。
+/// 空闲教室查询：选日期 + 选教学楼 → 立刻查，结果两种看法（按教室 / 按节次）。
 ///
-/// 数据来自 Python 侧 `urp_bridge.fetch_free_classroom`（先读入口页表单再提交），
-/// 因为 URP 各校部署差异很大，本机无法验证具体字段，所以：
-///   · 解析失败时把原始响应摊在界面上（可复制），而不是显示一张空表；
-///   · 列名、楼栋名全部用教务页面自己给的值，不写死。
+/// 数据本身来自教务「自习查询 → 空闲教室查询」页，服务端给的就是空闲教室，
+/// 所以这里不画「占用」状态，也不做「只看有空位」这种没有意义的开关。
 struct FreeClassroomView: View {
-    @Environment(AppModel.self) private var model
 
-    @State private var buildings: [FreeClassroomRepository.Building] = []
-    @State private var buildingValue = ""
-    @State private var week = 0
-    @State private var page = FreeClassroomRepository.Page()
-    @State private var loading = false
-    @State private var loadingBuildings = false
-    @State private var message = ""
-    @State private var messageIsError = false
-    @State private var onlyFree = false
-    @State private var query = ""
-    @State private var copied = false
+    private enum DayChoice: Int, CaseIterable, Identifiable {
+        case today, tomorrow, after, custom
 
-    private var filteredRows: [FreeClassroomRepository.Row] {
-        let text = query.trimmingCharacters(in: .whitespaces)
-        return page.rows.filter { row in
-            if !text.isEmpty && !row.room.localizedCaseInsensitiveContains(text) { return false }
-            if onlyFree && row.occupied.allSatisfy({ $0 }) { return false }
-            return true
+        var id: Int { rawValue }
+
+        var title: String {
+            switch self {
+            case .today: return "今天"
+            case .tomorrow: return "明天"
+            case .after: return "后天"
+            case .custom: return "自选"
+            }
         }
     }
+
+    private enum Mode: Int, CaseIterable, Identifiable {
+        case byRoom, bySection
+
+        var id: Int { rawValue }
+
+        var title: String {
+            switch self {
+            case .byRoom: return "按教室"
+            case .bySection: return "按节次"
+            }
+        }
+    }
+
+    @Environment(AppModel.self) private var model
+
+    @State private var day: DayChoice = .today
+    @State private var customDate = Date()
+    @State private var buildingValue = ""
+    @State private var mode: Mode = .byRoom
+    @State private var query = ""
+    @State private var page = FreeClassroom.Page()
+    @State private var loading = false
+    @State private var message = ""
+    @State private var awaitingRelogin = false
+    @State private var copied = false
 
     var body: some View {
         List {
             conditionSection
-            if !message.isEmpty {
-                Section {
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(messageIsError ? .red : .secondary)
-                }
-            }
-            if page.needsLogin {
-                Section {
-                    Button {
-                        model.reloginWithSavedCredentials()
-                    } label: {
-                        Label("需要重新登录教务系统", systemImage: "person.badge.key")
-                    }
-                } footer: {
-                    Text("用保存的账号密码重新登录一次教务，成功后回到本页再查。")
-                }
-            }
-            if page.ok {
-                resultSection
-            }
+            statusSection
+            resultSection
             diagnosticsSection
         }
         .navigationTitle("空闲教室")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: "教室名称或代码")
-        .task { await loadBuildings() }
+        .searchable(text: $query, prompt: "教室号")
+        // 日期或教学楼一变就重查：用户要求「选完之后立刻自动刷新」
+        .task(id: reloadKey) { await load() }
+        .onChange(of: model.phase) { _, newValue in
+            guard awaitingRelogin, !newValue.isSyncing else { return }
+            awaitingRelogin = false
+            if page.needsLogin {
+                Task { await load() }
+            }
+        }
     }
 
     // MARK: - 条件
 
     private var conditionSection: some View {
         Section {
-            HStack {
+            Picker("日期", selection: $day) {
+                ForEach(DayChoice.allCases) { choice in
+                    Text(label(for: choice)).tag(choice)
+                }
+            }
+            .pickerStyle(.segmented)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+
+            if day == .custom {
+                DatePicker("选择日期", selection: $customDate, displayedComponents: .date)
+            }
+
+            if page.buildings.isEmpty {
+                LabeledContent("教学楼", value: "不限")
+            } else {
                 Picker("教学楼", selection: $buildingValue) {
                     Text("不限").tag("")
-                    ForEach(buildings) { item in
-                        Text(item.label).tag(item.value)
+                    ForEach(page.buildings) { item in
+                        Text(item.name).tag(item.value)
                     }
                 }
-                .pickerStyle(.menu)
-                if loadingBuildings {
-                    ProgressView().controlSize(.mini)
+            }
+
+            Picker("显示", selection: $mode) {
+                ForEach(Mode.allCases) { item in
+                    Text(item.title).tag(item)
                 }
             }
-            Stepper(
-                week == 0 ? "周次：默认" : "周次：第 \(week) 周",
-                value: $week, in: 0...max(model.weekCount, 1)
-            )
-            Toggle("只看还有空位的教室", isOn: $onlyFree)
-            Button {
-                Task { await load() }
-            } label: {
-                HStack {
-                    Text(loading ? "查询中…" : "查询")
-                    if loading { Spacer(); ProgressView().controlSize(.mini) }
-                }
-            }
-            .disabled(loading)
+            .pickerStyle(.segmented)
         } header: {
             Text("条件")
         } footer: {
-            Text("教学楼清单来自教务「空闲教室」页的下拉框；取不到时说明入口页没打开，可在下方「原始响应」里看到每一步的结果。")
+            Text("\(dateText) · \(buildingName)\(page.sections.isEmpty ? "" : " · 空闲 \(page.totalRooms) 间")")
+            if !page.currentBuilding.isEmpty && page.currentBuilding != buildingName {
+                Text("教务实际返回的是「\(page.currentBuilding)」——它忽略了教学楼参数，不是你以为的那栋。")
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    // MARK: - 状态
+
+    @ViewBuilder
+    private var statusSection: some View {
+        if loading {
+            Section {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("正在查询…")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } else if page.needsLogin {
+            Section {
+                Button {
+                    awaitingRelogin = model.reloginWithSavedCredentials()
+                    if !awaitingRelogin { message = model.phase.message }
+                } label: {
+                    Label("重新登录教务系统", systemImage: "person.badge.key")
+                }
+            } footer: {
+                Text(awaitingRelogin
+                     ? "正在用保存的账号密码登录，成功后本页会自动重新查询。"
+                     : "登录成功后本页会自动重新查询，不用再点一次。")
+            }
+        } else if !message.isEmpty {
+            Section {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+        } else if !page.note.isEmpty && page.sections.isEmpty {
+            Section {
+                Text(page.note)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
     // MARK: - 结果
 
+    @ViewBuilder
     private var resultSection: some View {
-        Section {
-            if page.rows.isEmpty {
-                Text("这次查询没有返回教室行")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(filteredRows) { row in
-                    rowView(row)
+        if !page.sections.isEmpty {
+            switch mode {
+            case .byRoom:
+                Section {
+                    ForEach(rows) { row in
+                        roomRow(row)
+                    }
+                } header: {
+                    HStack {
+                        Text("空闲教室（\(rows.count)）")
+                        Spacer()
+                        Text("①～⑩ 为空闲节次")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            case .bySection:
+                Section {
+                    ForEach(sections) { section in
+                        sectionRow(section)
+                    }
+                } header: {
+                    Text("按节次")
                 }
             }
-        } header: {
-            HStack {
-                Text("教室（\(filteredRows.count) / \(page.classroomCount) 间）")
-                Spacer()
-                Text("■ 占用　□ 空闲").font(.caption2).foregroundStyle(.secondary)
-            }
-        } footer: {
-            Text(columnsLine)
         }
     }
 
-    private func rowView(_ row: FreeClassroomRepository.Row) -> some View {
+    private func roomRow(_ row: FreeClassroom.RoomRow) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(row.room).font(.subheadline.weight(.semibold))
-                if !row.building.isEmpty {
-                    Text(row.building).font(.caption2).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(row.room)
+                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                if row.capacity > 0 {
+                    Text("\(row.capacity) 座")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer()
+                Text(periodsText(row.periods))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
             HStack(spacing: 4) {
-                ForEach(Array(row.cells.enumerated()), id: \.offset) { index, text in
-                    cell(text: text, index: index)
+                ForEach(1...10, id: \.self) { period in
+                    let free = row.isFree(period)
+                    Text("\(period)")
+                        .font(.system(size: 11, weight: free ? .semibold : .regular))
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(free ? Color.accentColor.opacity(0.22) : Color.clear)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(free ? Color.accentColor : Color.secondary.opacity(0.25),
+                                              lineWidth: free ? 0 : 0.8)
+                        )
+                        .foregroundStyle(free ? Color.accentColor : Color.secondary.opacity(0.35))
                 }
             }
         }
         .padding(.vertical, 2)
     }
 
-    private func cell(text: String, index: Int) -> some View {
-        let occupied = !FreeClassroomRepository.isFree(text)
-        return RoundedRectangle(cornerRadius: 5)
-            .fill(occupied ? Color.accentColor : Color.clear)
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(occupied ? Color.clear : Color.secondary.opacity(0.55), lineWidth: 1)
-            )
-            .overlay(
-                Text(tag(index))
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(occupied ? Color.white : Color.secondary)
-                    .minimumScaleFactor(0.8)
-                    .lineLimit(1)
-            )
-            .frame(height: 20)
-    }
-
-    /// 列标签里的节次数字；没有数字就退回列序号（不猜含义）。
-    private func tag(_ index: Int) -> String {
-        guard index < page.columns.count else { return "\(index + 1)" }
-        let label = page.columns[index]
-        var digits = ""
-        for character in label {
-            if character.isNumber {
-                digits.append(character)
-            } else if !digits.isEmpty {
-                break
+    private func sectionRow(_ section: FreeClassroom.Section) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(section.title)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text("\(section.rooms.count) 间")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
+            Text(roomList(section.rooms))
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        return digits.isEmpty ? "\(index + 1)" : digits
+        .padding(.vertical, 2)
     }
 
-    private var columnsLine: String {
-        guard !page.columns.isEmpty else { return "" }
-        return "列：" + page.columns.enumerated()
-            .map { "\($0.offset + 1). \($0.element)" }
-            .joined(separator: "　")
+    private func roomList(_ rooms: [FreeClassroom.Entry]) -> String {
+        rooms
+            .filter { matches($0.room) }
+            .map { $0.capacity > 0 ? "\($0.room)(\($0.capacity))" : $0.room }
+            .joined(separator: " ")
     }
 
     // MARK: - 排障
@@ -188,59 +255,130 @@ struct FreeClassroomView: View {
             Section {
                 Text(page.diagnostics)
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                 Button {
                     UIPasteboard.general.string = page.diagnostics
                     copied = true
                 } label: {
-                    Label(copied ? "已复制" : "复制原始响应（排障）", systemImage: "doc.on.doc")
+                    Label(copied ? "已复制" : "复制原始响应（排障）", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
             } header: {
-                Text("原始响应（排障）")
-            } footer: {
-                Text("教务接口没有公开文档，字段名各家不同。查询不成功时把这段发出来，就能直接定位是入口路径、表单字段还是返回结构不一致。")
+                Text("原始响应")
             }
         }
     }
 
-    // MARK: - 动作
+    // MARK: - 数据
 
-    private func loadBuildings() async {
-        guard buildings.isEmpty, !loadingBuildings else { return }
-        loadingBuildings = true
-        let result = await Task.detached(priority: .userInitiated) {
-            FreeClassroomRepository().buildings()
-        }.value
-        buildings = result.buildings
-        loadingBuildings = false
-        if buildings.isEmpty && !result.note.isEmpty {
-            page = result
-            message = result.note
-            messageIsError = true
-        } else if !buildings.isEmpty {
-            page.diagnostics = result.diagnostics
+    private var rows: [FreeClassroom.RoomRow] {
+        page.roomRows.filter { matches($0.room) }
+    }
+
+    private var sections: [FreeClassroom.Section] {
+        guard !query.isEmpty else { return page.sections }
+        return page.sections
+            .map { section in
+                FreeClassroom.Section(period: section.period,
+                                      label: section.label,
+                                      time: section.time,
+                                      rooms: section.rooms.filter { matches($0.room) })
+            }
+            .filter { !$0.rooms.isEmpty }
+    }
+
+    private func matches(_ room: String) -> Bool {
+        let key = query.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !key.isEmpty else { return true }
+        return room.uppercased().contains(key)
+    }
+
+    private func periodsText(_ periods: Set<Int>) -> String {
+        guard !periods.isEmpty else { return "" }
+        return periods.sorted().map { "\($0)" }.joined(separator: "、") + " 节"
+    }
+
+    private var reloadKey: String {
+        "\(effectiveDateText)|\(buildingValue)"
+    }
+
+    private var effectiveDate: Date {
+        let calendar = Calendar(identifier: .gregorian)
+        switch day {
+        case .today: return Date()
+        case .tomorrow: return calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        case .after: return calendar.date(byAdding: .day, value: 2, to: Date()) ?? Date()
+        case .custom: return customDate
         }
     }
+
+    private var effectiveDateText: String {
+        Self.dayFormatter.string(from: effectiveDate)
+    }
+
+    private var dateText: String {
+        let text = effectiveDateText
+        let weekday = Self.weekdayFormatter.string(from: effectiveDate)
+        return "\(text) \(weekday)"
+    }
+
+    private var buildingName: String {
+        guard !buildingValue.isEmpty else { return "不限教学楼" }
+        return page.buildings.first { $0.value == buildingValue }?.name ?? buildingValue
+    }
+
+    private func label(for choice: DayChoice) -> String {
+        if choice == .custom { return choice.title }
+        let calendar = Calendar(identifier: .gregorian)
+        let offset = choice == .today ? 0 : (choice == .tomorrow ? 1 : 2)
+        let date = calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date()
+        let weekday = Self.weekdayFormatter.string(from: date)
+        return "\(choice.title) \(weekday)"
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static let weekdayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "EEE"
+        return formatter
+    }()
 
     private func load() async {
         loading = true
         message = ""
-        copied = false
-        let value = buildingValue
-        let targetWeek = week
-        let result = await Task.detached(priority: .userInitiated) {
-            FreeClassroomRepository().fetch(building: value, week: targetWeek)
-        }.value
-        page = result
-        loading = false
-        messageIsError = !result.ok
-        if !result.ok { message = result.note }
-        if !result.buildings.isEmpty && buildings.isEmpty {
-            buildings = result.buildings
-            if buildingValue.isEmpty, let first = buildings.first {
-                buildingValue = first.value
+        let target = effectiveDateText
+        let building = buildingValue
+        do {
+            let fetched = try await Task.detached(priority: .userInitiated) {
+                try FreeClassroomRepository().fetch(building: building, date: target)
+            }.value
+            page = fetched
+            if !fetched.buildings.isEmpty && !buildingValue.isEmpty
+                && !fetched.buildings.contains(where: { $0.value == buildingValue }) {
+                // 教务把教学楼编号换了：回到「不限」，避免显示上一栋楼的旧数据
+                buildingValue = ""
             }
+        } catch let error as FreeClassroomError {
+            let needsLogin: Bool
+            if case .needsLogin = error {
+                needsLogin = true
+            } else {
+                needsLogin = false
+            }
+            page = FreeClassroom.Page(note: error.errorDescription ?? "查询失败", needsLogin: needsLogin)
+            message = needsLogin ? "" : page.note
+        } catch {
+            page = FreeClassroom.Page()
+            message = error.localizedDescription
         }
+        loading = false
     }
 }

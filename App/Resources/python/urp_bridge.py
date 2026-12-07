@@ -2359,6 +2359,114 @@ def parse_free_classroom_json(text: str):
     return {"columns": columns, "rows": rows}
 
 
+# 我校（金智 URP）空闲教室的真实入口（用户真机截图核对）：
+#   /student/teachingResources/freeClassroom/today
+#   右侧竖排教学楼：机械学院楼 / 电气学院楼 / … / 第二公共教学楼 / 其他校区
+#   顶部节次按钮 1..10（可多选）；表格两列「节次 | 空闲教室」
+#   单元格内容长这样：C419 (84),C417 (84),C415 (84)
+CLASSROOM_TODAY_PATH = "/student/teachingResources/freeClassroom/today"
+
+CLASSROOM_ROOM_RE = re.compile(r"([A-Za-z]{0,3}\d{1,4}[A-Za-z]?)\s*[（(]\s*(\d{1,4})\s*[)）]")
+CLASSROOM_SECTION_RE = re.compile(r"第\s*(\d{1,2})\s*节")
+CLASSROOM_TIME_RE = re.compile(r"(\d{1,2}:\d{2})\s*[-–~—]\s*(\d{1,2}:\d{2})")
+CLASSROOM_BUILDING_SUFFIXES = ("楼", "中心", "校区", "馆", "场", "区")
+
+
+def parse_classroom_buildings(html: str):
+    """从页面里抠教学楼清单。
+
+    优先取带参数的链接/属性（拿到服务端要的 value），拿不到就把显示名当 value
+    ——页面很可能就是按名字过滤的，试一次比不给选强。
+    """
+    items, seen = [], set()
+    for found in re.finditer(r"<a\b([^>]*)>(.*?)</a>", html or "", re.S | re.I):
+        attrs, inner = found.group(1), found.group(2)
+        name = _text_of(inner)
+        if not name or len(name) > 24:
+            continue
+        if not name.endswith(CLASSROOM_BUILDING_SUFFIXES):
+            continue
+        if name in seen:
+            continue
+        value = ""
+        href = _attr(attrs, "href")
+        for key in ("building", "jxl", "jxlmc", "buildingId", "buildingCode", "codeCampusListNumber"):
+            hit = re.search(r"[?&]%s=([^&#]+)" % key, href or "")
+            if hit:
+                value = hit.group(1)
+                break
+        if not value:
+            for key in ("data-building", "data-value", "data-id", "data-code", "value"):
+                value = _attr(attrs, key)
+                if value:
+                    break
+        if not value:
+            hit = re.search(r"""\(['"]([^'"]+)['"]\)""", _attr(attrs, "onclick"))
+            if hit:
+                value = hit.group(1)
+        seen.add(name)
+        items.append({"name": name, "value": value or name})
+    return items
+
+
+def classroom_current_building(html: str) -> str:
+    """页面当前选中的教学楼（右侧高亮项）。
+
+    为什么要它：URP 可能忽略我们的 building 参数，直接返回它上次选中的那栋楼。
+    这时界面必须显示「教务返回的是 X」，而不是让用户以为自己选的生效了。
+    """
+    for found in re.finditer(
+            r"""class=["'][^"']*\b(?:active|selected|current|cur|on|checked)\b[^"']*["'][^>]*>(.*?)<""",
+            html or "", re.S | re.I):
+        name = _text_of(found.group(1))
+        if name and len(name) <= 24 and name.endswith(CLASSROOM_BUILDING_SUFFIXES):
+            return name
+    return ""
+
+
+def parse_classroom_today_html(html: str):
+    """解析 today 表格：每行「节次 | 一串空闲教室(容量)」。"""
+    sections = []
+    for table in _html_tables(html or ""):
+        for row in _grid(table):
+            cells = [str(cell) for cell in row]
+            joined = " ".join(cells)
+            hit = CLASSROOM_SECTION_RE.search(joined)
+            if not hit:
+                continue
+            period = int(hit.group(1))
+            time = CLASSROOM_TIME_RE.search(joined)
+            rooms, seen = [], set()
+            for cell in cells:
+                for found in CLASSROOM_ROOM_RE.finditer(cell):
+                    room = found.group(1).upper()
+                    if room in seen:
+                        continue
+                    seen.add(room)
+                    rooms.append({"room": room, "capacity": int(found.group(2))})
+            if not rooms:
+                continue
+            sections.append({
+                "label": "第%d节" % period,
+                "period": period,
+                "time": ("%s-%s" % (time.group(1), time.group(2))) if time else "",
+                "rooms": rooms,
+            })
+    # 同一节次出现多行（一个节次可能被拆成几段）时合并
+    merged, order = {}, []
+    for sec in sections:
+        key = sec["period"]
+        if key not in merged:
+            merged[key] = {"label": sec["label"], "period": key, "time": sec["time"], "rooms": []}
+            order.append(key)
+        known = {item["room"] for item in merged[key]["rooms"]}
+        for item in sec["rooms"]:
+            if item["room"] not in known:
+                merged[key]["rooms"].append(item)
+    return {"sections": [merged[key] for key in order],
+            "current": classroom_current_building(html)}
+
+
 def _classroom_snippet(html: str, limit: int = 260) -> str:
     """页面前若干字，给排障用。"""
     return _text_of(html or "")[:limit]
@@ -2568,201 +2676,138 @@ def _open_classroom_index(base: str, sess, diag: dict):
 
 
 def classroom_buildings(base_url: str = ""):
-    """只取教学楼清单（页面下拉），给 UI 先填选择器。
+    """只取教学楼清单（右侧竖排），给 UI 先填选择器。
 
-    返回 {"ok","source","buildings":[{"value","name"}],"building_field","action","diag"}
+    返回 {"ok","index","buildings":[{"name","value"}],"html_len","diag"}
+    """
+    base = _norm_base(base_url)
+    sess = ensure_session(base)
+    diag = {}
+    try:
+        html = _fetch_page(base, sess, CLASSROOM_TODAY_PATH, referer=base + "/index")
+    except RuntimeError as exc:
+        _save_cookies(sess, base)
+        if "NEED_CAPTCHA" in str(exc):
+            discard_cookies(base)
+            _SESSIONS.pop(base, None)
+            raise RuntimeError("NEED_CAPTCHA")
+        return json.dumps({
+            "ok": False, "buildings": [], "index": CLASSROOM_TODAY_PATH,
+            "note": "打不开空闲教室页：%s" % exc,
+            "diag": diag,
+        }, ensure_ascii=False)
+
+    buildings = parse_classroom_buildings(html)
+    parsed = parse_classroom_today_html(html)
+    _save_cookies(sess, base)
+    return json.dumps({
+        "ok": True, "index": CLASSROOM_TODAY_PATH,
+        "buildings": buildings,
+        "sections": len(parsed["sections"]),
+        "html_len": len(html),
+        "diag": diag,
+    }, ensure_ascii=False)
+
+
+# 教学楼、日期的参数名各版本不一样，逐个试（多试几个名字不会有害）
+CLASSROOM_BUILDING_KEYS = ("building", "jxlmc", "jxl", "buildingCode")
+CLASSROOM_DATE_KEYS = ("date", "rq", "day")
+CLASSROOM_SECTION_KEYS = ("sections", "jc", "period")
+
+
+def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "", period: int = 0):
+    """查某一教学楼、某一天的空闲教室。
+
+    building 用 classroom_buildings() 给的 value（拿不到 value 时就是楼名）；
+    date 是 "YYYY-MM-DD"，空表示服务端默认（今天）；period 传 0 表示全部节次。
+
+    页面返回的是「节次 → 一串空闲教室(容量)」，本函数只负责原样搬到 JSON，
+    绝不编造：解析不到就返回 ok=false + diag（每次尝试的参数、状态码、长度、片段）。
     """
     base = _norm_base(base_url)
     sess = ensure_session(base)
     diag = {"tried": []}
 
-    form, index_path, _html = _open_classroom_index(base, sess, diag)
-    _save_cookies(sess, base)
-    if form and form.get("buildings"):
-        return json.dumps({
-            "ok": True, "source": "page", "index": index_path,
-            "action": form.get("action") or "",
-            "building_field": form.get("building_field") or "",
-            "buildings": form["buildings"],
-            "diag": diag,
-        }, ensure_ascii=False)
+    variants = []
+    if building or date or period:
+        for bkey in (CLASSROOM_BUILDING_KEYS if building else (None,)):
+            for dkey in (CLASSROOM_DATE_KEYS if date else (None,)):
+                for skey in (CLASSROOM_SECTION_KEYS if period else (None,)):
+                    params = {}
+                    if bkey:
+                        params[bkey] = building
+                    if dkey:
+                        params[dkey] = date
+                    if skey:
+                        params[skey] = str(period)
+                    if params not in variants:
+                        variants.append(params)
+    if not variants:
+        variants = [{}]
 
-    hints = diag.get("hints") or {}
-    return json.dumps({
-        "ok": False, "source": "", "buildings": [],
-        "index": index_path,
-        "page_title": hints.get("title") or "",
-        # 用户看到这句就知道下一步该发什么：页面里的真实路径已经带回来了
-        "note": "入口页打开了，但里面没有「教学楼」下拉（页面靠脚本渲染）。"
-                "把下面的 diag.hints.paths 发出来，就能按真实路径接上。"
-                if hints.get("paths") else
-                "没有在候选入口页里找到「教学楼」下拉，可能是路径不同或需要先手动打开一次空闲教室页面",
-        "diag": diag,
-    }, ensure_ascii=False)
-
-
-def fetch_free_classroom(base_url: str = "", building: str = "", week: int = 0):
-    """查某个教学楼某一周的空闲教室。
-
-    building 传入口页下拉里的 value（不是显示文本）；week 是教学周序号（1 起），
-    传 0 表示用页面隐藏字段里的默认周。
-
-    返回
-      {"ok": true, "columns": [...], "rows": [{"room","building","cells":[...]}], ...}
-      或者 {"ok": false, "note": "...", "diag": {...}}（绝不伪造空表冒充成功）
-    """
-    base = _norm_base(base_url)
-    sess = ensure_session(base)
-    diag = {"tried": [], "posts": []}
-
-    form, index_path, _html = _open_classroom_index(base, sess, diag)
-
-    if form is None:
-        # 入口页是脚本渲染的壳子（我校实测：200、39KB、0 表格、0 表单）。
-        # 这时不猜参数，改成把页面里出现的 /student/... 路径 + 同族后缀当线索探测一遍，
-        # 一次把 status 与响应片段都记进 diag，下一轮就能按真实接口接上。
-        hints = diag.get("hints") or {}
-        probes = []
-        for path in (hints.get("paths") or []):
-            if path not in probes:
-                probes.append(path)
-        for path in _classroom_sibling_targets(hints, diag):
-            if path not in probes:
-                probes.append(path)
-        for path in CLASSROOM_QUERY_PATHS:
-            if path not in probes:
-                probes.append(path)
-
-        columns, rows, source = [], [], ""
-        diag["probes"] = []
-        params = {"pageNum": "1", "pageSize": "200"}
-        if week > 0:
-            params["weeks"] = str(week)
-
-        for path in probes[:16]:
-            try:
-                resp = sess.get(base + _strip_hash(path), params=params,
-                                headers={"Referer": base + (index_path or "/"),
-                                         "X-Requested-With": "XMLHttpRequest"},
-                                timeout=20, allow_redirects=True)
-            except Exception as exc:
-                diag["probes"].append({"path": path,
-                                       "error": "%s: %s" % (type(exc).__name__, exc)})
-                continue
-            body = resp.text or ""
-            final_url = (getattr(resp, "url", "") or "").lower()
-            if any(k in final_url for k in ("/login", "gotologin")) or _looks_like_login(body):
-                discard_cookies(base)
-                _SESSIONS.pop(base, None)
-                raise RuntimeError("NEED_CAPTCHA")
-            parsed = parse_free_classroom_json(body)
-            got = "json"
-            if not parsed["rows"]:
-                parsed = parse_free_classroom_html(body)
-                got = "html"
-            status = getattr(resp, "status_code", 0)
-            if parsed["rows"]:
-                columns, rows, source = parsed["columns"], parsed["rows"], "probe-" + got
-                diag["probes"].append({"path": path, "status": status,
-                                       "len": len(body), "rows": len(rows), "ok": True})
-                break
-            diag["probes"].append({"path": path, "status": status, "len": len(body),
-                                   "rows": 0, "snippet": _classroom_snippet(body)})
-
-        _save_cookies(sess, base)
-        if not rows:
-            return json.dumps({
-                "ok": False,
-                "note": "入口页是脚本渲染的壳子（有内容但没有表单），已按页面里的路径探测 %d 个地址仍未取到教室数据"
-                        % len(diag["probes"]),
-                "index": index_path,
-                "page_title": hints.get("title") or "",
-                "diag": diag,
-            }, ensure_ascii=False)
-        return json.dumps({
-            "ok": True, "source": source, "index": index_path,
-            "building_field": "", "buildings": [],
-            "columns": columns, "rows": rows, "diag": diag,
-        }, ensure_ascii=False)
-
-    # 页面里如果有「教学楼」下拉，就用它的字段名填 value；否则不填（让服务端用默认）
-    payload = dict(form.get("inputs") or {})
-    building_field = form.get("building_field") or ""
-    if building and building_field:
-        payload[building_field] = building
-
-    # 周次字段：页面隐藏字段里常见 weeks/xq/zhouci，只覆盖已存在的键；
-    # 一个都没有就按同族 URP 的写法加一个 weeks（有则覆盖）
-    if week > 0:
-        week_fields = [k for k in payload if k.lower() in ("weeks", "week", "zc", "zhouci")]
-        if week_fields:
-            for key in week_fields:
-                payload[key] = str(week)
-        else:
-            payload["weeks"] = str(week)
-
-    targets = []
-    if form.get("action"):
-        action = form["action"]
-        if action.startswith("http"):
-            action = re.sub(r"^https?://[^/]+", "", action)
-        targets.append(action)
-    for path in CLASSROOM_QUERY_PATHS:
-        if path not in targets:
-            targets.append(path)
-
-    columns, rows, source = [], [], ""
-    for path in targets:
+    best = None
+    for params in variants:
         try:
-            resp = sess.post(base + _strip_hash(path), data=payload,
-                             headers={"Referer": base + index_path,
-                                      "X-Requested-With": "XMLHttpRequest"},
-                             timeout=30, allow_redirects=True)
+            resp = sess.get(base + CLASSROOM_TODAY_PATH, params=params or None,
+                            headers={"Referer": base + CLASSROOM_TODAY_PATH},
+                            timeout=30, allow_redirects=True)
         except Exception as exc:
-            diag["posts"].append({"path": path, "error": "%s: %s" % (type(exc).__name__, exc)})
+            diag["tried"].append({"params": params,
+                                  "error": "%s: %s" % (type(exc).__name__, exc)})
             continue
+
         body = resp.text or ""
-        final_url = (getattr(resp, "url", "") or "").lower()
-        if any(k in final_url for k in ("/login", "gotologin")) or _looks_like_login(body):
+        final = (getattr(resp, "url", "") or "").lower()
+        if any(k in final for k in ("/login", "gotologin")) or _looks_like_login(body):
             discard_cookies(base)
             _SESSIONS.pop(base, None)
             raise RuntimeError("NEED_CAPTCHA")
-        status = getattr(resp, "status_code", 0)
-        parsed = parse_free_classroom_html(body)
-        if not parsed["rows"]:
-            parsed = parse_free_classroom_json(body)
-            if parsed["rows"]:
-                source = "json"
-        if parsed["rows"]:
-            columns, rows = parsed["columns"], parsed["rows"]
-            source = source or "html"
-            diag["posts"].append({"path": path, "status": status, "html_len": len(body),
-                                  "rows": len(rows), "ok": True})
+
+        parsed = parse_classroom_today_html(body)
+        buildings = parse_classroom_buildings(body)
+        diag["tried"].append({
+            "params": params,
+            "status": getattr(resp, "status_code", 0),
+            "len": len(body),
+            "sections": len(parsed["sections"]),
+            "buildings": len(buildings),
+        })
+        if best is None:
+            best = (parsed, buildings, body, params)
+        if parsed["sections"]:
+            best = (parsed, buildings, body, params)
             break
-        diag["posts"].append({"path": path, "status": status, "html_len": len(body),
-                              "rows": 0, "snippet": _classroom_snippet(body)})
 
     _save_cookies(sess, base)
-    if not rows:
+    if best is None:
         return json.dumps({
             "ok": False,
-            "note": "接口打开了但没有解析到教室数据（可能路径不同，或需要先手动进入一次空闲教室页面）",
-            "index": index_path,
-            "building_field": building_field,
-            "buildings": form.get("buildings") or [],
-            "payload": payload,
+            "note": "请求空闲教室页全部失败（见 diag.tried）",
+            "index": CLASSROOM_TODAY_PATH,
+            "diag": diag,
+        }, ensure_ascii=False)
+
+    parsed, buildings, body, params = best
+    if not parsed["sections"]:
+        return json.dumps({
+            "ok": False,
+            "note": "页面打开了，但没有解析到「节次 → 空闲教室」的行",
+            "index": CLASSROOM_TODAY_PATH,
+            "buildings": buildings,
+            "payload": params,
+            "snippet": _classroom_snippet(body, 600),
             "diag": diag,
         }, ensure_ascii=False)
 
     return json.dumps({
         "ok": True,
-        "source": source,
-        "index": index_path,
-        "building_field": building_field,
-        "buildings": form.get("buildings") or [],
-        "columns": columns,
-        "rows": rows,
-        "payload": payload,
+        "index": CLASSROOM_TODAY_PATH,
+        "date": date,
+        "building": building,
+        "buildings": buildings,
+        "sections": parsed["sections"],
+        "current": parsed.get("current") or "",
+        "payload": params,
         "diag": diag,
     }, ensure_ascii=False)
 
