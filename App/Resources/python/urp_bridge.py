@@ -3138,26 +3138,35 @@ def classroom_buildings(base_url: str = ""):
 
 
 def _classroom_future_page(base, sess, path, payload, diag):
-    """记录首次 500，并按 HAR 的校区初始化顺序恢复一次。"""
+    """先按真实HAR初始化校区，再读取日期页；首次500仅恢复一次。"""
     headers = {"Referer": base + CLASSROOM_TODAY_PATH}
-    response = sess.get(base + path, headers=headers, timeout=30, allow_redirects=True)
-    diag.setdefault("page_tries", []).append({"stage": "query", "path": path,
-        "status": response.status_code, "len": len(response.text or "")})
-    if response.status_code != 500:
-        return response
-    initialized = sess.post(base + CLASSROOM_TODAY_PATH, data=payload,
-                            headers=headers, timeout=30, allow_redirects=True)
-    diag["page_tries"].append({"stage": "initialize", "path": CLASSROOM_TODAY_PATH,
-        "status": initialized.status_code, "len": len(initialized.text or "")})
-    initialized.raise_for_status()
-    if _looks_like_login(initialized.text or ""):
-        discard_cookies(base)
-        _SESSIONS.pop(base, None)
-        raise RuntimeError("NEED_CAPTCHA")
-    response = sess.get(base + path, headers=headers, timeout=30, allow_redirects=True)
-    diag["page_tries"].append({"stage": "retry", "path": path,
-        "status": response.status_code, "len": len(response.text or "")})
-    return response
+
+    def initialize(stage):
+        response = sess.post(base + CLASSROOM_TODAY_PATH, data=payload,
+                             headers=headers, timeout=30, allow_redirects=True)
+        diag.setdefault("page_tries", []).append({"stage": stage, "path": CLASSROOM_TODAY_PATH,
+            "status": response.status_code, "len": len(response.text or "")})
+        response.raise_for_status()
+        if _looks_like_login(response.text or "") or any(
+                key in (getattr(response, "url", "") or "").lower() for key in ("/login", "gotologin")):
+            discard_cookies(base)
+            _SESSIONS.pop(base, None)
+            raise RuntimeError("NEED_CAPTCHA")
+        fields = {_attr(tag, "id"): _attr(tag, "value")
+                  for tag in re.findall(r"<input\b[^>]*>", response.text or "", re.I)}
+        campus, _, code = payload["position"].partition("_")
+        if fields.get("xqh") != campus or fields.get("jxlh") != ("" if code == "n" else code):
+            raise ValueError("校区初始化返回的校区或教学楼与请求不一致")
+
+    if path.endswith(("/tomrrowDate", "/afTomrrowDate")):
+        initialize("initialize")
+    for attempt in range(2):
+        response = sess.get(base + path, headers=headers, timeout=30, allow_redirects=True)
+        diag.setdefault("page_tries", []).append({"stage": "query" if attempt == 0 else "retry", "path": path,
+            "status": response.status_code, "len": len(response.text or "")})
+        if response.status_code != 500 or attempt == 1:
+            return response
+        initialize("recover")
 
 
 def _classroom_search_page(text, page, campus):
@@ -3342,7 +3351,9 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     campus = campus or "02"
     if campus not in ("02", "01") or (code and not re.fullmatch(r"[\w-]+", code)):
         return json.dumps({"ok": False, "note": "教学楼编号无效，请重新选择教学楼"}, ensure_ascii=False)
-    if is_future and (code or campus != "02"):
+    if is_future and campus == "01" and date != tomorrow:
+        return json.dumps({"ok": False, "note": "西区后天查询尚无真实响应验证"}, ensure_ascii=False)
+    if is_future and code:
         if campus != "02":
             return json.dumps({"ok": False, "note": "后续日期楼栋查询目前只支持东区"}, ensure_ascii=False)
         if week < 1:
@@ -3386,7 +3397,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         buildings = []
         building_errors = []
         # 明天的楼栋筛选尚未打通，不请求界面用不到的列表。
-        for campus_code in (("02",) if is_future else ("02", "01")):
+        for campus_code in ((campus,) if is_future else ("02", "01")):
             entry = {"endpoint": "queryCodeTeaBuildingList", "xqh": campus_code}
             try:
                 listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": campus_code})
@@ -3434,7 +3445,10 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0,
                               week: int = 0, page: int = 1):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
-    if period or (building and date and date != CalendarDate.today().isoformat()):
+    campus, code = _classroom_split_building(building)
+    west_tomorrow = (campus == "01" and not code and
+                     date == (CalendarDate.today() + timedelta(days=1)).isoformat())
+    if period or (building and date and date != CalendarDate.today().isoformat() and not west_tomorrow):
         return json.dumps({"ok": False,
             "note": "该查询的周次与节次筛选尚未验证有效，已暂停展示空闲状态，等待真实筛选响应确认",
             "date": date, "building": building}, ensure_ascii=False)
