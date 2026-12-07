@@ -5,6 +5,11 @@ import SwiftUI
 /// 所有位置都来自 `TimetableLayout`（纯函数、有单元测试），
 /// 这里**只用显式 offset 放置**，不再用「HStack 撑开 + offset」混写 ——
 /// 那种写法在真机上出现过表头与课程错位、节次列跑到中间的问题。
+///
+/// 视觉上参考 XDYOU（traintime_pda）的日程表，三件事让它「一眼能看懂」：
+///  1. 表头有两行：周几 + 具体日号，今天用实心圆包住；
+///  2. 课程块里教室单独一行、始终显示（不是只在跨两节时才显示）；
+///  3. 有一条「现在」红线，并把它上面（已经上完）的课压暗。
 struct TimetableGrid: View {
     let courses: [CourseBlock]
     let days: Int
@@ -16,10 +21,20 @@ struct TimetableGrid: View {
     var highlightDay: Int?
     /// 表头的节假日标注（列 → 标记）
     var dayMarks: [Int: HolidayMarks.Mark] = [:]
+    /// 表头日期（选中那一周每天的日号）。为空时退化成只有「一二三…」的窄表头。
+    var weekDays: [TimetableDay] = []
+    /// 左上角的月份标签，如「12月」
+    var monthText: String?
+    /// 传值时才画「现在」这条线（只在看当前周时传）
+    var now: Date?
 
-    private let cellHeight: CGFloat = 64
-    private let timeColumnWidth: CGFloat = 36
-    private var headerHeight: CGFloat { dayMarks.isEmpty ? 26 : 34 }
+    private let cellHeight: CGFloat = 68
+    private let timeColumnWidth: CGFloat = 34
+
+    private var headerHeight: CGFloat {
+        let base: CGFloat = weekDays.isEmpty ? 26 : 40
+        return dayMarks.isEmpty ? base : base + 10
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -32,6 +47,11 @@ struct TimetableGrid: View {
                 timeColumnWidth: timeColumnWidth
             )
             let lanes = TimetableLanes.resolve(courses, days: days, rows: rows)
+            let nowY = now.flatMap {
+                TimetableNow.y(
+                    now: $0, periodTimes: periodTimes, rows: rows, cellHeight: cellHeight
+                )
+            }
 
             ZStack(alignment: .topLeading) {
                 headerCells(layout)
@@ -49,8 +69,12 @@ struct TimetableGrid: View {
                     if let rect = layout.rect(
                         for: lane.course, lane: lane.lane, laneCount: lane.laneCount
                     ) {
-                        courseCell(lane.course, rect: rect)
+                        courseCell(lane.course, rect: rect, ended: ended(lane.course))
                     }
+                }
+
+                if let now, let nowY {
+                    nowLine(layout, offset: nowY, at: now)
                 }
             }
             .frame(
@@ -62,32 +86,65 @@ struct TimetableGrid: View {
         .frame(height: headerHeight + CGFloat(max(rows, 1)) * cellHeight)
     }
 
+    /// 今天已经上完的课（只对今天那一列有意义）
+    private func ended(_ course: CourseBlock) -> Bool {
+        guard let now else { return false }
+        return TimetableNow.hasEnded(course, now: now, periodTimes: periodTimes)
+    }
+
     // MARK: - 表头
 
     private func headerCells(_ layout: TimetableLayout) -> some View {
-        ForEach(1...max(days, 1), id: \.self) { day in
-            let isToday = highlightDay == day
-            let mark = dayMarks[day]
-            VStack(spacing: 0) {
-                Text(isToday ? "今天" : Self.weekdaySymbol(day))
-                    .font(.caption2)
-                    .fontWeight(isToday ? .semibold : .regular)
-                    .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
-                if let mark {
-                    Text(mark.name)
-                        .font(.system(size: 8))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .foregroundStyle(
-                            mark.off
-                                ? Color(red: 0.89, green: 0.28, blue: 0.24)
-                                : Color(red: 0.88, green: 0.54, blue: 0.18)
-                        )
-                }
+        ZStack(alignment: .topLeading) {
+            if let monthText {
+                Text(monthText)
+                    .font(.system(size: 8))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: layout.timeColumnWidth, height: layout.headerHeight)
+                    .offset(x: 0, y: 0)
             }
-            .frame(width: layout.dayWidth, height: layout.headerHeight)
-            .offset(x: layout.x(forDay: day), y: 0)
+
+            ForEach(1...max(days, 1), id: \.self) { day in
+                let isToday = highlightDay == day
+                let mark = dayMarks[day]
+                let info = weekDays.first { $0.day == day }
+                VStack(spacing: 1) {
+                    Text(info?.weekdayText ?? (isToday ? "今天" : Self.weekdaySymbol(day)))
+                        .font(.system(size: 10))
+                        .fontWeight(isToday ? .semibold : .regular)
+                        .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
+                    if let info {
+                        dateBadge(info)
+                    }
+                    if let mark {
+                        Text(mark.name)
+                            .font(.system(size: 7.5))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .foregroundStyle(
+                                mark.off
+                                    ? Color(red: 0.89, green: 0.28, blue: 0.24)
+                                    : Color(red: 0.88, green: 0.54, blue: 0.18)
+                            )
+                    }
+                }
+                .frame(width: layout.dayWidth, height: layout.headerHeight)
+                .offset(x: layout.x(forDay: day), y: 0)
+            }
         }
+    }
+
+    private func dateBadge(_ info: TimetableDay) -> some View {
+        ZStack {
+            Circle()
+                .fill(info.isToday ? Color.accentColor : Color.clear)
+                .frame(width: 19, height: 19)
+            Text(info.dateText)
+                .font(.system(size: 10, weight: info.isToday ? .semibold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(info.isToday ? Color.white : Color.primary)
+        }
+        .frame(width: 19, height: 19)
     }
 
     // MARK: - 网格线
@@ -115,7 +172,7 @@ struct TimetableGrid: View {
         ForEach(0..<layout.safeRows, id: \.self) { row in
             let period = row + 1
             let time = periodTimes.first { $0.period == period }
-            // 与教务作息表一致的排法：节次号在上，开始与结束时间各一行
+            // 节次号在上，开始与结束时间各一行
             VStack(spacing: 0) {
                 Text("\(period)")
                     .font(.system(size: 13, weight: .medium))
@@ -136,34 +193,79 @@ struct TimetableGrid: View {
 
     // MARK: - 课程块
 
-    private func courseCell(_ course: CourseBlock, rect: CGRect) -> some View {
-        let span = max(course.endPeriod - course.startPeriod + 1, 1)
+    private func courseCell(_ course: CourseBlock, rect: CGRect, ended: Bool) -> some View {
         let color = CoursePalette.color(for: course.name)
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: 1.5) {
             Text(course.name)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11.5, weight: .semibold))
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-            if span >= 2, !course.place.isEmpty {
-                Text(course.place)
-                    .font(.system(size: 9))
-                    .lineLimit(1)
-                    .opacity(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+            if !course.place.isEmpty {
+                // 教室始终显示：这是「一眼定位」的关键，跨几节都要看得见
+                Text("@\(course.place)")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(0.92)
             }
             Spacer(minLength: 0)
         }
-        .padding(4)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 4)
         .frame(width: rect.width, height: rect.height, alignment: .topLeading)
-        .background(color.opacity(0.18))
+        .background(color.opacity(0.20))
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(color.opacity(0.55), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(color.opacity(0.6), lineWidth: 0.9)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .opacity(ended ? 0.45 : 1)
         .contentShape(Rectangle())
         .onTapGesture { onSelect?(course) }
         .offset(x: rect.minX, y: rect.minY)
     }
+
+    // MARK: - 现在
+
+    private func nowLine(_ layout: TimetableLayout, offset: CGFloat, at now: Date) -> some View {
+        let color = Color(red: 0.93, green: 0.34, blue: 0.30)
+        let y = layout.headerHeight + offset
+        let width = max(layout.size.width - layout.timeColumnWidth, 1)
+        let hour = Calendar.current.component(.hour, from: now)
+        let minute = Calendar.current.component(.minute, from: now)
+        let clock = (hour < 10 ? "0\(hour)" : "\(hour)") + ":" + (minute < 10 ? "0\(minute)" : "\(minute)")
+        return ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(color)
+                .frame(width: width, height: 1.5)
+                .offset(x: layout.timeColumnWidth, y: y)
+            Circle()
+                .fill(color)
+                .frame(width: 5, height: 5)
+                .offset(x: layout.timeColumnWidth - 2.5, y: y - 1.75)
+            Text(clock)
+                .font(.system(size: 8, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color)
+                )
+                .offset(x: 0, y: y - 14)
+            // 供课表页 scrollTo 用的锚点（零尺寸，不参与绘制）
+            Color.clear
+                .frame(width: 1, height: 1)
+                .offset(x: 0, y: y)
+                .id(Self.nowAnchor)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// 滚动到「现在」用的锚点 id
+    static let nowAnchor = "timetable-now"
 
     // MARK: - 工具
 
