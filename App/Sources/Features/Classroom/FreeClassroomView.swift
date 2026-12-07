@@ -147,7 +147,7 @@ struct FreeClassroomView: View {
                     .font(.callout)
                     .foregroundStyle(.red)
             }
-        } else if !page.note.isEmpty && page.sections.isEmpty {
+        } else if !page.note.isEmpty {
             Section {
                 Text(page.note)
                     .font(.callout)

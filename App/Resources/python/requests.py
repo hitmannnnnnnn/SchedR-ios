@@ -165,7 +165,12 @@ class Session:
 
     # -- 公开接口 ----------------------------------------------------------
 
-    def get(self, url, headers=None, timeout=20, allow_redirects=True, **kwargs):
+    def get(self, url, headers=None, timeout=20, allow_redirects=True, params=None, **kwargs):
+        if params:
+            query = params if isinstance(params, str) else urllib.parse.urlencode(params, doseq=True)
+            parts = urllib.parse.urlsplit(url)
+            combined = parts.query + "&" + query if parts.query else query
+            url = urllib.parse.urlunsplit(parts._replace(query=combined))
         return self._request("GET", url, headers=headers, timeout=timeout,
                              allow_redirects=allow_redirects)
 

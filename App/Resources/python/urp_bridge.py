@@ -3188,13 +3188,28 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         if not parsed["sections"] and not parsed.get("recognized"):
             raise ValueError("页面没有可识别的节次数据")
         buildings = []
-        for campus_code in ("02", "01"):
-            listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": campus_code})
-            listing.raise_for_status()
-            items = parse_classroom_buildings_json(listing.text or "")
-            if not items:
-                raise ValueError("教学楼列表解析失败（校区 %s）" % campus_code)
-            buildings.extend(item for item in items if item.get("campus") == campus_code)
+        building_errors = []
+        # 明天的楼栋筛选尚未打通，不请求界面用不到的列表。
+        for campus_code in (() if is_tomorrow else ("02", "01")):
+            entry = {"endpoint": "queryCodeTeaBuildingList", "xqh": campus_code}
+            try:
+                listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": campus_code})
+                entry["status"] = listing.status_code
+                listing.raise_for_status()
+                items = parse_classroom_buildings_json(listing.text or "")
+                if not items:
+                    raise ValueError("教学楼列表解析失败")
+                buildings.extend(item for item in items if item.get("campus") == campus_code)
+                entry["count"] = len(items)
+            except Exception as exc:
+                entry["error"] = "%s: %s" % (type(exc).__name__, exc)
+                building_errors.append("校区 %s：%s" % (campus_code, entry["error"]))
+            diag.setdefault("building_tries", []).append(entry)
+        notes = []
+        if not parsed["sections"]:
+            notes.append("教务页面未返回可查询节次")
+        if building_errors:
+            notes.append("教学楼列表加载失败（%s）" % "；".join(building_errors))
         current = next((item["name"] for item in buildings
                         if item["value"] == campus + "|" + code), "")
         _save_cookies(sess, base)
@@ -3202,7 +3217,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
             "ok": True, "index": path, "endpoint": "page-get" if is_tomorrow else "page-post",
             "date": date, "building": building, "buildings": buildings,
             "sections": parsed["sections"], "current": current,
-            "note": "教务页面未返回可查询节次" if not parsed["sections"] else "",
+            "note": "；".join(notes),
             "payload": payload, "diag": diag,
         }, ensure_ascii=False)
     except RuntimeError as exc:
@@ -3212,7 +3227,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     except Exception as exc:
         note = "%s: %s" % (type(exc).__name__, exc)
     return json.dumps({"ok": False, "note": "空闲教室查询失败：" + note,
-                       "index": CLASSROOM_TODAY_PATH, "payload": payload, "diag": diag}, ensure_ascii=False)
+                       "index": path, "payload": payload, "diag": diag}, ensure_ascii=False)
 
 
 def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0):

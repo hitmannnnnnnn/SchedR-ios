@@ -459,7 +459,33 @@ with patch.object(urp_bridge, "ensure_session", return_value=replay), \
 assert result["ok"] and len(result["sections"]) == 10, result
 assert result["endpoint"] == "page-get" and result["diag"]["parsed"]["rooms"] == 4400
 assert replay.calls[0][0:2] == ("GET", "https://example.edu/student/teachingResources/freeClassroomQuery/tomrrowDate")
+assert len(replay.calls) == 1
 assert not json.loads(urp_bridge.fetch_free_classroom(building="02|03", date=tomorrow_date))["ok"]
 assert not json.loads(urp_bridge.fetch_free_classroom(
     date=(urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=2)).isoformat()))["ok"]
+# 合成 URL 输入：直接验证实际 HTTP 封装，避免重放 Session 绕过参数拼接。
+from urllib.parse import parse_qs, urlsplit
+
+with patch.object(requests.Session, "_request", return_value=requests.Response(200, {}, b"[]")) as request_call:
+    session = requests.Session()
+    session.get("https://example.edu/list?existing=1#part", params={"xqh": "02", "multi": ["a", "b"]})
+    sent_url = request_call.call_args.args[1]
+    assert parse_qs(urlsplit(sent_url).query) == {"existing": ["1"], "xqh": ["02"], "multi": ["a", "b"]}
+    assert urlsplit(sent_url).fragment == "part"
+    urp_bridge._classroom_json_get("https://example.edu", session, "queryCodeTeaBuildingList", {"xqh": "01"})
+    assert parse_qs(urlsplit(request_call.call_args.args[1]).query) == {"xqh": ["01"]}
+    session.get("https://example.edu/list", params="xqh=02")
+    assert request_call.call_args.args[1] == "https://example.edu/list?xqh=02"
+    session.get("https://example.edu/list", params={})
+    assert request_call.call_args.args[1] == "https://example.edu/list"
+
+# 合成楼栋 HTTP 400：真实教室响应仍应返回，并明确记录楼栋加载失败。
+replay = ClassroomReplay(building_page)
+replay.get = Mock(return_value=requests.Response(400, {}, b"bad request"))
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|03"))
+assert result["ok"] and len(result["sections"][0]["rooms"]) == 47
+assert "400" in result["note"] and len(result["diag"]["building_tries"]) == 2
+assert all(item["status"] == 400 for item in result["diag"]["building_tries"])
 print("ALL PYTHON CHECKS PASSED")
