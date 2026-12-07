@@ -87,6 +87,7 @@ struct ScoreView: View {
         .navigationTitle("成绩")
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }
+        .onChange(of: model.sessionRevision) { _, _ in load() }
         .refreshable { load() }
     }
 
@@ -99,13 +100,7 @@ struct ScoreView: View {
                 : text
             return
         }
-        Task {
-            let deadline = Date().addingTimeInterval(90)
-            while model.isSyncing, Date() < deadline {
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
-            load()
-        }
+
     }
 
     private func load() {

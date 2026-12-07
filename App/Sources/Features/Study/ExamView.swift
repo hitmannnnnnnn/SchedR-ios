@@ -76,6 +76,7 @@ struct ExamView: View {
         .navigationTitle("考试安排")
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }
+        .onChange(of: model.sessionRevision) { _, _ in load() }
         .refreshable { load() }
     }
 
@@ -90,14 +91,7 @@ struct ExamView: View {
                 : text
             return
         }
-        Task {
-            // 等同步结束（最多 90 秒），再重查考试安排
-            let deadline = Date().addingTimeInterval(90)
-            while model.isSyncing, Date() < deadline {
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
-            load()
-        }
+
     }
 
     private func load() {
