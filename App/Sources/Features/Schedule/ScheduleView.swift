@@ -12,10 +12,22 @@ struct ScheduleView: View {
     @State private var nowTick = Date()
     /// 「现在」只自动滚一次，避免用户自己滚动后被拽回去
     @State private var didAutoScroll = false
+    /// 右上角「更多」里能打开的设置页
+    @State private var settingsSheet: SettingsSheet?
+
+    /// 「更多」菜单里可以弹出的两个设置页
+    private enum SettingsSheet: String, Identifiable {
+        case periodTimes
+        case termStart
+
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                header
+
                 weekStrip
 
                 if let line = syncLine {
@@ -83,8 +95,9 @@ struct ScheduleView: View {
                     }
                 }
             }
-            .navigationTitle("日程表")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $selectedCourse) { course in
                 CourseDetailSheet(course: course)
                     .environment(model)
@@ -107,26 +120,107 @@ struct ScheduleView: View {
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { tick in
                 nowTick = tick
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if backToCurrentVisible {
-                        Button {
-                            model.setWeek(currentWeekNo)
-                        } label: {
-                            Text("本周").font(.footnote)
-                        }
-                    }
+        }
+    }
+
+    /// 标题与「更多」按钮同一行：两者垂直居中对齐，避免大标题沉到按钮下面
+    private var header: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text("日程表")
+                .font(.system(size: 34, weight: .bold))
+
+            Spacer(minLength: 8)
+
+            if backToCurrentVisible {
+                Button {
+                    model.setWeek(currentWeekNo)
+                } label: {
+                    Text("本周").font(.footnote)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        model.startSync(captcha: nil)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .disabled(isSyncing)
+                .buttonStyle(.borderless)
+            }
+
+            Menu {
+                settingsMenu
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 44, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("更多")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 2)
+        .padding(.bottom, 2)
+        .sheet(item: $settingsSheet) { which in
+            NavigationStack {
+                switch which {
+                case .periodTimes:
+                    PeriodTimesEditorView()
+                case .termStart:
+                    TermStartView()
                 }
             }
+            .environment(model)
         }
+    }
+
+    /// 「更多」下拉菜单：把「我的 → 课表设置」里跟日程表直接相关的项放到这里
+    @ViewBuilder
+    private var settingsMenu: some View {
+        Section("课表") {
+            Toggle("显示周末", isOn: settingsBinding(\.showWeekend))
+            Picker(
+                "学期总周数（\(model.settings.termWeeks) 周）",
+                selection: settingsBinding(\.termWeeks)
+            ) {
+                ForEach(4...30, id: \.self) { weeks in
+                    Text("\(weeks) 周").tag(weeks)
+                }
+            }
+            Button {
+                settingsSheet = .periodTimes
+            } label: {
+                Label("作息时间（\(model.settings.periodTimes().count) 节）", systemImage: "clock")
+            }
+            Button {
+                settingsSheet = .termStart
+            } label: {
+                Label("学期起始日（\(termStartShortText)）", systemImage: "calendar")
+            }
+        }
+
+        Section("标注") {
+            Toggle("法定节假日", isOn: settingsBinding(\.holidayMark))
+            Toggle("调休补班", isOn: settingsBinding(\.holidayRestMark))
+        }
+
+        Section {
+            Button {
+                model.startSync(captcha: nil)
+            } label: {
+                Label(isSyncing ? "同步中…" : "刷新日程表", systemImage: "arrow.clockwise")
+            }
+            .disabled(isSyncing)
+        }
+    }
+
+    /// 直接读写 AppSettings 某个字段，写入走 model.updateSettings 才会落盘并刷新界面
+    private func settingsBinding<T>(_ keyPath: WritableKeyPath<AppSettings, T>) -> Binding<T> {
+        Binding(
+            get: { model.settings[keyPath: keyPath] },
+            set: { newValue in
+                model.updateSettings { $0[keyPath: keyPath] = newValue }
+            }
+        )
+    }
+
+    private var termStartShortText: String {
+        guard model.settings.termStartEpochDay > 0 else { return "按校历推算" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "M 月 d 日"
+        return formatter.string(from: EpochDay.date(from: model.settings.termStartEpochDay))
     }
 
     // MARK: - 周条
