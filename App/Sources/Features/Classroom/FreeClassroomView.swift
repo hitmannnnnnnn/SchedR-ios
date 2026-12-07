@@ -42,6 +42,8 @@ struct FreeClassroomView: View {
     }
 
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var clock = Date()
 
     @State private var day: DayChoice = .today
     @State private var customDate = Date()
@@ -87,6 +89,10 @@ struct FreeClassroomView: View {
         .searchable(text: $query, prompt: "教室号")
         // 日期或教学楼一变就重查：用户要求「选完之后立刻自动刷新」
         .task(id: reloadKey) { await load() }
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { clock = $0 }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { clock = Date() }
+        }
         .onChange(of: effectiveDateText) { _, _ in
             buildingValue = ""
             queryPage = 1
@@ -253,9 +259,6 @@ struct FreeClassroomView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(periodsText(row.periods))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
             HStack(spacing: 4) {
                 ForEach(1...10, id: \.self) { period in
@@ -387,11 +390,6 @@ struct FreeClassroomView: View {
         return room.uppercased().contains(key)
     }
 
-    private func periodsText(_ periods: Set<Int>) -> String {
-        guard !periods.isEmpty else { return "" }
-        return periods.sorted().map { "\($0)" }.joined(separator: "、") + " 节"
-    }
-
     private var reloadKey: String {
         "\(day.rawValue)|\(effectiveDateText)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
     }
@@ -399,9 +397,9 @@ struct FreeClassroomView: View {
     private var effectiveDate: Date {
         let calendar = Calendar(identifier: .gregorian)
         switch day {
-        case .today: return Date()
-        case .tomorrow: return calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-        case .after: return calendar.date(byAdding: .day, value: 2, to: Date()) ?? Date()
+        case .today: return clock
+        case .tomorrow: return calendar.date(byAdding: .day, value: 1, to: clock) ?? clock
+        case .after: return calendar.date(byAdding: .day, value: 2, to: clock) ?? clock
         case .custom: return customDate
         }
     }
@@ -425,7 +423,7 @@ struct FreeClassroomView: View {
         if choice == .custom { return choice.title }
         let calendar = Calendar(identifier: .gregorian)
         let offset = choice == .today ? 0 : (choice == .tomorrow ? 1 : 2)
-        let date = calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date()
+        let date = calendar.date(byAdding: .day, value: offset, to: clock) ?? clock
         let weekday = Self.weekdayFormatter.string(from: date)
         return "\(choice.title) \(weekday)"
     }

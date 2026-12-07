@@ -3434,6 +3434,10 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0,
                               week: int = 0, page: int = 1):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
+    if period or (building and date and date != CalendarDate.today().isoformat()):
+        return json.dumps({"ok": False,
+            "note": "该查询的周次与节次筛选尚未验证有效，已暂停展示空闲状态，等待真实筛选响应确认",
+            "date": date, "building": building}, ensure_ascii=False)
     return fetch_free_classroom(base_url, building, date, period, week, page)
 
 
