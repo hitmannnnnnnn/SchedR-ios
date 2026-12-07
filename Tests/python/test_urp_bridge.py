@@ -637,4 +637,9 @@ assert not result["ok"] and "500" in result["note"] and "sections" not in result
 # 安全出口必须暂停未证实筛选有效的数据。此前测试仅验证协议结构与合成故障。
 assert not json.loads(urp_bridge.fetch_free_classroom_json(period=5, week=17))["ok"]
 assert not json.loads(urp_bridge.fetch_free_classroom_json(building="02|03", date="2099-01-01"))["ok"]
+# 合成西区空页面，仅验证校区参数传递和响应校验，不代表真实西区可用性。
+replay = ClassroomReplay(empty_page.replace('id="xqh" value="02"', 'id="xqh" value="01"'))
+with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|"))
+assert result["ok"] and replay.calls[0][2] == {"position": "01_n", "xqm": "西区"}
 print("ALL PYTHON CHECKS PASSED")

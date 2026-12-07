@@ -48,6 +48,7 @@ struct FreeClassroomView: View {
     @State private var day: DayChoice = .today
     @State private var customDate = Date()
     @State private var buildingValue = ""
+    @State private var campusValue = "02"
     @State private var mode: Mode = .byRoom
     @State private var query = ""
     @State private var page = FreeClassroom.Page()
@@ -100,6 +101,10 @@ struct FreeClassroomView: View {
         .onChange(of: customPeriod) { _, _ in queryPage = 1 }
         .onChange(of: customWeek) { _, _ in queryPage = 1 }
         .onChange(of: buildingValue) { _, _ in queryPage = 1 }
+        .onChange(of: campusValue) { _, _ in
+            buildingValue = ""
+            queryPage = 1
+        }
         .onChange(of: day) { _, _ in
             buildingValue = ""
             queryPage = 1
@@ -121,6 +126,11 @@ struct FreeClassroomView: View {
             }
             .pickerStyle(.segmented)
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+
+            Picker("校区", selection: $campusValue) {
+                Text("东区").tag("02")
+                Text("西区").tag("01")
+            }
 
             if day == .custom {
                 DatePicker("选择日期", selection: $customDate, displayedComponents: .date)
@@ -340,7 +350,7 @@ struct FreeClassroomView: View {
 
     private var buildingOptions: [FreeClassroom.Building] {
         let options = page.buildingOptions.isEmpty ? savedBuildings : page.buildingOptions
-        return day == .today ? options : options.filter { $0.campus == "02" }
+        return options.filter { $0.campus == campusValue }
     }
 
     private var roomGroups: [RoomGroup] {
@@ -391,7 +401,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
+        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
     }
 
     private var effectiveDate: Date {
@@ -448,7 +458,7 @@ struct FreeClassroomView: View {
         loading = true
         message = ""
         let target = effectiveDateText
-        let building = buildingValue
+        let building = buildingValue.isEmpty && campusValue == "01" ? "01|" : buildingValue
         let period = day == .custom ? customPeriod : 0
         let week = day == .today ? 0 : customWeek
         let requestedPage = queryPage
