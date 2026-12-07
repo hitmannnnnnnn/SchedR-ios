@@ -47,7 +47,6 @@ struct FreeClassroomView: View {
     @State private var message = ""
     @State private var awaitingRelogin = false
     @State private var copied = false
-    @State private var customWeek = ""
     @State private var customPeriod = 1
     @State private var queryPage = 1
 
@@ -111,8 +110,9 @@ struct FreeClassroomView: View {
 
             if day == .custom {
                 DatePicker("选择日期", selection: $customDate, displayedComponents: .date)
-                TextField("该日期对应的教学周", text: $customWeek)
-                    .keyboardType(.numberPad)
+                LabeledContent("教学周", value: customWeek > 0
+                    ? "第\(customWeek)周\(model.termStartIsDerived ? "（按课表起始日推算）" : "")"
+                    : "所选日期早于学期起始日")
                 Picker("节次", selection: $customPeriod) {
                     ForEach(1...10, id: \.self) { period in
                         Text("第\(period)节").tag(period)
@@ -338,6 +338,12 @@ struct FreeClassroomView: View {
         return periods.sorted().map { "\($0)" }.joined(separator: "、") + " 节"
     }
 
+    private var customWeek: Int {
+        let start = model.settings.termStart(for: model.termSpec)
+        guard Calendar.current.startOfDay(for: effectiveDate) >= Calendar.current.startOfDay(for: start) else { return 0 }
+        return TermCalculator.weekOf(termStart: start, today: effectiveDate)
+    }
+
     private var reloadKey: String {
         "\(day.rawValue)|\(effectiveDateText)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
     }
@@ -398,7 +404,7 @@ struct FreeClassroomView: View {
         let target = effectiveDateText
         let building = day == .custom ? "" : buildingValue
         let period = day == .custom ? customPeriod : 0
-        let week = day == .custom ? (Int(customWeek) ?? 0) : 0
+        let week = day == .custom ? customWeek : 0
         let requestedPage = queryPage
         do {
             let fetched = try await Task.detached(priority: .userInitiated) {

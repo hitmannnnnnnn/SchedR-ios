@@ -173,6 +173,19 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(model.sessionRevision, 1)
     }
 
+    func testSelectedDateUsesConfiguredTermStart() {
+        // 合成校历：验证周次随所选日期自动换周。
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        var settings = AppSettings()
+        settings.termStartEpochDay = EpochDay.day(from: date(2026, 8, 31, 0, calendar), calendar: calendar)
+        settings.termStartXnm = 2026
+        settings.termStartTerm = 1
+        let start = settings.termStart(for: TermSpec(xnm: 2026, term: 1), calendar: calendar)
+        XCTAssertEqual(TermCalculator.weekOf(termStart: start, today: date(2026, 12, 13, 12, calendar), calendar: calendar), 15)
+        XCTAssertEqual(TermCalculator.weekOf(termStart: start, today: date(2026, 12, 14, 12, calendar), calendar: calendar), 16)
+    }
+
     private func date(
         _ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ calendar: Calendar
     ) -> Date {
