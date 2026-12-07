@@ -314,8 +314,34 @@ assert [r["room"] for r in parsed_sections[7]["rooms"]] == ["C419", "C417"]
 assert parsed_sections[8]["rooms"][0]["capacity"] == 250
 assert urp_bridge.parse_classroom_sections_json("<html></html>") == {}
 
-variants = urp_bridge._classroom_param_variants("02", "02_11", "2026-12-08")
-assert variants[0] == {"xqh": "02"}, variants[0]
+variants = urp_bridge._classroom_param_variants("02", "02|03", "2026-12-08")
+# 第一个变体必须同时带楼号和日期：点楼栋是整页渲染，两个参数缺一不可
+assert variants[0] == {"xqh": "02", "jzwbh": "03", "rq": "2026-12-08"}, variants[0]
 assert any(v.get("date") == "2026-12-08" for v in variants), variants
-assert any(v.get("jzwbh") == "02_11" for v in variants), variants
+assert any(v.get("jzwbh") == "03" for v in variants), variants
+# 纯楼号也能用（校区号沿用页面里的）
+assert urp_bridge._classroom_param_variants("02", "03", "")[0]["jzwbh"] == "03"
+assert urp_bridge._classroom_split_building("01|20") == ("01", "20")
+assert urp_bridge._classroom_split_building("20") == ("", "20")
+
+# 我校真实返回：校区号在 id 里，值要拼成 "校区|楼号"
+official_buildings = ('[{"id":{"campusNumber":"02","teachingBuildingNumber":"03"},'
+                      '"remark":"","teachingBuildingName":"机械学院楼"},'
+                      '{"id":{"campusNumber":"02","teachingBuildingNumber":"20"},'
+                      '"remark":"","teachingBuildingName":"第二公共教学楼"}]')
+real = urp_bridge.parse_classroom_buildings_json(official_buildings)
+assert [b["name"] for b in real] == ["机械学院楼", "第二公共教学楼"], real
+assert real[0]["value"] == "02|03", real[0]
+assert real[0]["campus"] == "02", real[0]
+
+# 教室号两种写法都要认：C419（字母打头）、4F411（数字打头）
+today_html = (
+    '<table><tr><td>第8节<br>16:55-17:40</td>'
+    '<td>C419 (84),C417 (84),4F411 (71),4F410 (120)</td></tr></table>')
+parsed_today = urp_bridge.parse_classroom_today_html(today_html)
+assert [r["room"] for r in parsed_today["sections"][0]["rooms"]] == [
+    "C419", "C417", "4F411", "4F410"], parsed_today
+# 纯数字不能当教室号（容量误配）
+assert not urp_bridge._classroom_room_ok("84")
+assert urp_bridge._classroom_room_ok("4F411")
 print("ALL PYTHON CHECKS PASSED")

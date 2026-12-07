@@ -2366,7 +2366,15 @@ def parse_free_classroom_json(text: str):
 #   单元格内容长这样：C419 (84),C417 (84),C415 (84)
 CLASSROOM_TODAY_PATH = "/student/teachingResources/freeClassroom/today"
 
-CLASSROOM_ROOM_RE = re.compile(r"([A-Za-z]{0,3}\d{1,4}[A-Za-z]?)\s*[（(]\s*(\d{1,4})\s*[)）]")
+# 教室号两种写法：C419 / A-506（字母打头），4F411 / 4E511（数字打头）。
+CLASSROOM_ROOM_RE = re.compile(r"([A-Za-z0-9][A-Za-z0-9\-]{0,9})\s*[（(]\s*(\d{1,4})\s*[)）]")
+
+
+def _classroom_room_ok(room: str) -> bool:
+    """教室号必须带数字；纯数字又太短的一律当容量误配（如 "84 (250)"）。"""
+    if len(room) < 3 or not any(ch.isdigit() for ch in room):
+        return False
+    return any(ch.isalpha() for ch in room) or len(room) >= 3
 CLASSROOM_SECTION_RE = re.compile(r"第\s*(\d{1,2})\s*节")
 CLASSROOM_TIME_RE = re.compile(r"(\d{1,2}:\d{2})\s*[-–~—]\s*(\d{1,2}:\d{2})")
 CLASSROOM_BUILDING_SUFFIXES = ("楼", "中心", "校区", "馆", "场", "区")
@@ -2476,7 +2484,7 @@ def parse_classroom_today_html(html: str):
         rooms, seen = [], set()
         for found in CLASSROOM_ROOM_RE.finditer(chunk):
             room = found.group(1).upper()
-            if len(room) < 3 or room in seen:
+            if room in seen or not _classroom_room_ok(room):
                 continue
             seen.add(room)
             rooms.append({"room": room, "capacity": int(found.group(2))})
@@ -2755,8 +2763,10 @@ CLASSROOM_AJAX_PREFIX = "/student/teachingResources/freeClassroom/"
 CLASSROOM_AJAX_NAME_RE = re.compile(r"freeClassroom/([A-Za-z][A-Za-z0-9_]{2,40})")
 CLASSROOM_AJAX_SKIP = ("today", "index")
 CLASSROOM_XQH_RE = re.compile(r"""xqh\s*[=:"'\s]{1,3}([0-9A-Za-z]{1,6})""")
-CLASSROOM_BUILDING_NAME_KEYS = ("jzwmc", "jxlmc", "jxl", "name", "mc", "label", "title", "text")
-CLASSROOM_BUILDING_CODE_KEYS = ("jzwbh", "jxldm", "code", "value", "id")
+CLASSROOM_BUILDING_NAME_KEYS = ("teachingbuildingname", "jzwmc", "jxlmc", "jxl",
+                                "name", "mc", "label", "title", "text")
+CLASSROOM_BUILDING_CODE_KEYS = ("teachingbuildingnumber", "jzwbh", "jxldm", "code",
+                                "value", "id")
 CLASSROOM_ROOM_KEYS = ("jsmc", "jsbh", "roomName", "classroomName", "room", "name")
 CLASSROOM_PERIOD_KEYS = ("jc", "jcmc", "period", "section", "jie")
 CLASSROOM_CAPACITY_KEYS = ("rl", "zw", "capacity", "rs", "seats", "seatNum")
@@ -2854,7 +2864,13 @@ def _classroom_pick(mapping: dict, keys):
 
 
 def parse_classroom_buildings_json(text: str):
-    """解析 queryCodeTeaBuildingList 之类的 JSON 楼栋清单。"""
+    """解析 queryCodeTeaBuildingList 之类的 JSON 楼栋清单。
+
+    我校真实返回（2026-12-07 抓包）：
+      [{"id":{"campusNumber":"02","teachingBuildingNumber":"03"},
+        "remark":"","teachingBuildingName":"机械学院楼"}, ...]
+    校区号在 id 里，值要一起带上，否则换校区就查不动。
+    """
     data = _classroom_json(text)
     if data is None:
         return []
@@ -2868,10 +2884,20 @@ def parse_classroom_buildings_json(text: str):
             continue
         if not name.endswith(CLASSROOM_BUILDING_SUFFIXES):
             continue
-        code = _classroom_pick(node, CLASSROOM_BUILDING_CODE_KEYS)
-        value = str(code).strip() if isinstance(code, (str, int, float)) else ""
+        campus, code = "", ""
+        nested = node.get("id")
+        if isinstance(nested, dict):
+            campus = str(_classroom_pick(nested, ("campusnumber", "xqh")) or "").strip()
+            code = str(_classroom_pick(nested, ("teachingbuildingnumber", "jzwbh")) or "").strip()
+        if not code:
+            found = _classroom_pick(node, CLASSROOM_BUILDING_CODE_KEYS)
+            if isinstance(found, (str, int, float)):
+                code = str(found).strip()
+        if not campus:
+            campus = str(_classroom_pick(node, ("campusnumber", "xqh")) or "").strip()
         seen.add(name)
-        items.append({"name": name, "value": value or name})
+        value = "%s|%s" % (campus, code) if campus and code else (code or name)
+        items.append({"name": name, "value": value, "campus": campus})
     if items:
         return items
     # 兜底：JSON 里就是一堆字符串
@@ -2932,22 +2958,32 @@ def parse_classroom_sections_json(text: str):
     return cleaned
 
 
+def _classroom_split_building(building: str):
+    """楼栋参数可能是 "02|03"（校区号|楼号）；只有楼号也能用。"""
+    raw = (building or "").strip()
+    if "|" in raw:
+        campus, _, code = raw.partition("|")
+        return campus.strip(), code.strip()
+    return "", raw
+
+
 def _classroom_param_variants(campus: str, building: str, date: str):
     """URL 参数名各版本不同，逐个试；xqh 是校区号，先带上。"""
-    out = [{"xqh": campus}]
-    if building:
-        for key in ("jzwbh", "jxl", "jxlmc", "building"):
-            item = {"xqh": campus, key: building}
-            if date:
-                for dkey in ("date", "rq", "day"):
-                    variant = dict(item)
-                    variant[dkey] = date
-                    out.append(variant)
-            else:
+    campus_of_building, code = _classroom_split_building(building)
+    if campus_of_building:
+        campus = campus_of_building
+    out = []
+    if code:
+        for bkey in ("jzwbh", "jxl", "jxlmc", "building"):
+            for dkey in ("rq", "date", "day", ""):
+                item = {"xqh": campus, bkey: code}
+                if dkey and date:
+                    item[dkey] = date
                 out.append(item)
     if date:
-        for dkey in ("date", "rq", "day"):
+        for dkey in ("rq", "date", "day"):
             out.append({"xqh": campus, dkey: date})
+    out.append({"xqh": campus})
     seen, unique = set(), []
     for item in out:
         key = tuple(sorted(item.items()))
@@ -2955,8 +2991,8 @@ def _classroom_param_variants(campus: str, building: str, date: str):
             continue
         seen.add(key)
         unique.append(item)
-    # 每次查询最多试 6 组参数：设备上等太久不如早报错
-    return unique[:6]
+    # 每次查询最多试 10 组参数：设备上等太久不如早报错
+    return unique[:10]
 
 
 def _classroom_json_get(base: str, sess, name: str, params: dict):
@@ -3006,22 +3042,30 @@ def classroom_buildings(base_url: str = ""):
     diag["xqh"] = campus
     names = _classroom_discover(base, sess, html, diag)
     buildings, source = [], "page"
+    # 只做东区(02)、西区(01)：北区(03)与师范大学校区(04)按用户要求先不做。
+    campuses = [campus] + [c for c in ("02", "01") if c != campus]
     for name in names:
         if "building" not in name.lower():
             continue
-        try:
-            resp = _classroom_json_get(base, sess, name, {"xqh": campus})
-        except Exception as exc:
+        for code in campuses:
+            try:
+                resp = _classroom_json_get(base, sess, name, {"xqh": code})
+            except Exception as exc:
+                diag.setdefault("building_tries", []).append(
+                    {"endpoint": name, "xqh": code,
+                     "error": "%s: %s" % (type(exc).__name__, exc)})
+                continue
+            items = parse_classroom_buildings_json(resp.text or "")
             diag.setdefault("building_tries", []).append(
-                {"endpoint": name, "error": "%s: %s" % (type(exc).__name__, exc)})
-            continue
-        items = parse_classroom_buildings_json(resp.text or "")
-        diag.setdefault("building_tries", []).append(
-            {"endpoint": name, "status": getattr(resp, "status_code", 0),
-             "len": len(resp.text or ""), "count": len(items),
-             "snippet": (resp.text or "")[:300]})
-        if items:
-            buildings, source = items, name
+                {"endpoint": name, "xqh": code,
+                 "status": getattr(resp, "status_code", 0),
+                 "len": len(resp.text or ""), "count": len(items),
+                 "snippet": (resp.text or "")[:200]})
+            for item in items:
+                if item["name"] not in {known["name"] for known in buildings}:
+                    buildings.append(item)
+        if buildings:
+            source = name
             break
     if not buildings:
         buildings = parse_classroom_buildings(html)
@@ -3074,6 +3118,43 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 
     # 1) 先问 JSON 接口
     variants = _classroom_param_variants(campus, building, date)
+
+    # 1a) 这一页是「按楼栋整页渲染」的：浏览器里点楼栋会整页重载，
+    #     所以带参数再 GET 一次页面，表格就在 HTML 里（不带参数时是空壳）。
+    for params in variants:
+        try:
+            resp = sess.get(base + CLASSROOM_TODAY_PATH, params=params,
+                            headers={"Referer": base + CLASSROOM_TODAY_PATH},
+                            timeout=30, allow_redirects=True)
+        except Exception as exc:
+            diag.setdefault("page_tries", []).append(
+                {"params": params, "error": "%s: %s" % (type(exc).__name__, exc)})
+            continue
+        body = resp.text or ""
+        final = (getattr(resp, "url", "") or "").lower()
+        if any(key in final for key in ("/login", "gotologin")) or _looks_like_login(body):
+            discard_cookies(base)
+            _SESSIONS.pop(base, None)
+            raise RuntimeError("NEED_CAPTCHA")
+        page_parsed = parse_classroom_today_html(body)
+        diag.setdefault("page_tries", []).append({
+            "params": params, "status": getattr(resp, "status_code", 0),
+            "len": len(body), "sections": len(page_parsed["sections"]),
+            "current": page_parsed.get("current") or "",
+            "rooms": sum(len(item["rooms"]) for item in page_parsed["sections"]),
+        })
+        if page_parsed["sections"]:
+            if not buildings:
+                buildings = parse_classroom_buildings(body)
+            _save_cookies(sess, base)
+            return json.dumps({
+                "ok": True, "index": CLASSROOM_TODAY_PATH, "endpoint": "page",
+                "date": date, "building": building, "buildings": buildings,
+                "sections": page_parsed["sections"],
+                "current": page_parsed.get("current") or "",
+                "payload": params, "diag": diag,
+            }, ensure_ascii=False)
+
     for name in names:
         if "buildinglist" in name.lower():
             continue
