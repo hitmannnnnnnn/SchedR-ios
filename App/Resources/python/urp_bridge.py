@@ -3351,8 +3351,6 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     campus = campus or "02"
     if campus not in ("02", "01") or (code and not re.fullmatch(r"[\w-]+", code)):
         return json.dumps({"ok": False, "note": "教学楼编号无效，请重新选择教学楼"}, ensure_ascii=False)
-    if is_future and campus == "01" and date != tomorrow:
-        return json.dumps({"ok": False, "note": "西区后天查询尚无真实响应验证"}, ensure_ascii=False)
     if is_future and code:
         if campus != "02":
             return json.dumps({"ok": False, "note": "后续日期楼栋查询目前只支持东区"}, ensure_ascii=False)
@@ -3461,9 +3459,9 @@ def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str 
                               week: int = 0, page: int = 1):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
     campus, code = _classroom_split_building(building)
-    west_tomorrow = (campus == "01" and not code and
-                     date == (CalendarDate.today() + timedelta(days=1)).isoformat())
-    if period or (building and date and date != CalendarDate.today().isoformat() and not west_tomorrow):
+    west_future = (campus == "01" and not code and date in tuple(
+        (CalendarDate.today() + timedelta(days=offset)).isoformat() for offset in (1, 2)))
+    if period or (building and date and date != CalendarDate.today().isoformat() and not west_future):
         return json.dumps({"ok": False,
             "note": "该查询的周次与节次筛选尚未验证有效，已暂停展示空闲状态，等待真实筛选响应确认",
             "date": date, "building": building}, ensure_ascii=False)

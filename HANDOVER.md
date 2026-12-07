@@ -164,6 +164,13 @@ CPython 3.12（App/Resources/python/*.py）
 
 ### 6.1 空闲教室查询
 
+#### 西区后天新增证据（xiaftomo.har）
+
+新HAR共834条请求，含此前明天记录。第696条POST今天页选择西区 `position=01_n&xqm=西区`；第765/799条GET `/student/teachingResources/freeClassroomQuery/afTomrrowDate` 均HTTP200、1,648,187字符，完整响应SHA-256 `9fba62e7ca21e1b917e290d0b79d7207586a0f72550edead0ef1bc7cc440c5aa`。返回隐藏字段 `xqh=01`、`jxlh` 空，1–10节记录数依次205、205、191、191、254、254、225、225、256、256，总2262条。原文中有7个同名名称歧义，沿用安全排除后保留2122条逐节记录，并提示结果不完整。仅保存无会话与个人导航的渲染函数片段到 `classroom_after_west.html.gz`。
+
+已放行西区后天不限楼栋，沿用POST初始化校区→GET对应日期→加载西区楼栋的3请求路径，校验响应校区和楼号。新增实际JSON出口回放、完整节次计数、错校区及HTTP失败检查。自选、未来具体楼栋仍暂停。原HAR中状态0请求无有效响应，不作为500证据。尚未用真机核对实际占用。
+
+
 #### 西区明天新增证据（xitomo.har）
 
 业务提交 `012af07`、`dfd8e68` 已推送main。最终验证分支 `ci/west-tomorrow-dfd8e68` 的 `4e91393` 仅调整两个Runner标签，应用和测试源码一致。iOS run `47877981458` 成功，744项测试、3项跳过、0失败，Python自测通过；IPA run `47877981203` 成功。最新包在 `build/verified-west-tomorrow/`，完整版10,426,214字节，无小组件版10,396,554字节。两包 `urp_bridge.py` 142,124字节，SHA-256 `df4c69bc4a006cf18e621a022c2505eb0a95c484d05d23ee26bed4ed47cb973c`，与提交逐字节一致，requests.py同样核对通过。两包真机扩展各66个，模拟器扩展0个，模拟器目录缺失，无小组件版无PlugIns。待真机验收西区→明天→不限教学楼。旧验证分支012af07的任务已取消，不能交付该中间版本。

@@ -688,6 +688,52 @@ with patch.object(urp_bridge, "ensure_session", return_value=replay):
 assert not failed["ok"] and "校区" in failed["note"]
 with patch.object(urp_bridge, "ensure_session", side_effect=AssertionError("未验证查询不应联网")):
     assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|51", date=tomorrow_date))["ok"]
-    assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|", date=after_date))["ok"]
+    assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|51", date=after_date))["ok"]
     assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|", date=tomorrow_date, period=1, week=15))["ok"]
+# xiaftomo.har 第765/799条的真实西区后天响应，保留真实逐节结果。
+west_after_page = gzip.decompress((fixtures / "classroom_after_west.html.gz").read_bytes()).decode("utf-8")
+west_after_sections = urp_bridge.parse_classroom_today_html(west_after_page)["sections"]
+assert [s["period"] for s in west_after_sections] == list(range(1, 11))
+assert [len(s["rooms"]) for s in west_after_sections] == [205, 205, 191, 191, 254, 254, 225, 225, 256, 256]
+assert sum(len(s["rooms"]) for s in west_after_sections) == 2262
+assert west_after_sections != west_sections
+
+
+class WestAfterReplay(WestTomorrowReplay):
+    def get(self, url, **kwargs):
+        if url.endswith("/afTomrrowDate"):
+            self.calls.append(("GET", url, kwargs))
+            return requests.Response(200, {}, self.page.encode("utf-8"), url)
+        return super().get(url, **kwargs)
+
+
+replay = WestAfterReplay(west_after_page)
+with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", after_date))
+assert result["ok"] and result["diag"]["parsed"]["rooms"] == 2262, result
+assert result["date"] == after_date and result["index"].endswith("/afTomrrowDate")
+assert [s["period"] for s in result["sections"]] == list(range(1, 11))
+assert result["diag"]["ambiguous_names_removed"] == 7 and "结果不完整" in result["note"]
+assert sum(len(s["rooms"]) for s in result["sections"]) == 2122
+assert all(r["room"] != "117" for s in result["sections"] for r in s["rooms"])
+assert len(result["buildings"]) == 13 and {b["campus"] for b in result["buildings"]} == {"01"}
+assert replay.calls[0] == ("POST", "https://example.edu" + urp_bridge.CLASSROOM_TODAY_PATH,
+                           {"position": "01_n", "xqm": "西区"})
+assert replay.calls[1][1].endswith("/afTomrrowDate") and len(replay.calls) == 3
+# 合成错配及HTTP失败，后天不能被替换为东区结果或成功空表。
+replay = WestAfterReplay(west_after_page)
+for response in (
+    requests.Response(200, {}, after_page.encode("utf-8"),
+        "https://example.edu/student/teachingResources/freeClassroomQuery/afTomrrowDate"),
+    requests.Response(503, {}, b"unavailable"),
+):
+    replay.get = Mock(return_value=response)
+    with patch.object(urp_bridge, "ensure_session", return_value=replay):
+        failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", after_date))
+    assert not failed["ok"] and "sections" not in failed
+with patch.object(urp_bridge, "ensure_session", side_effect=AssertionError("未验证查询不应联网")):
+    assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|51", date=after_date))["ok"]
+    assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|", date=after_date, period=1, week=15))["ok"]
+    assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|", date=(
+        urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=3)).isoformat()))["ok"]
 print("ALL PYTHON CHECKS PASSED")
