@@ -14,8 +14,9 @@ enum FreeClassroom {
         var building: String = ""
         var buildingName: String = ""
         var campus: String = ""
+        var number: String = ""
 
-        var id: String { building.isEmpty ? room : building + "|" + room }
+        var id: String { building.isEmpty ? room : building + "|" + (number.isEmpty ? room : number) }
 
         var capacityText: String { capacity > 0 ? "\(capacity) 座" : "" }
     }
@@ -49,8 +50,9 @@ enum FreeClassroom {
         var building: String = ""
         var buildingName: String = ""
         var campus: String = ""
+        var number: String = ""
 
-        var id: String { building.isEmpty ? room : building + "|" + room }
+        var id: String { building.isEmpty ? room : building + "|" + (number.isEmpty ? room : number) }
 
         /// 1…10 节，每节一个状态，界面按顺序画格子
         func isFree(_ period: Int) -> Bool { periods.contains(period) }
@@ -117,9 +119,10 @@ enum FreeClassroom {
                     guard let entry = entries[key] else { return nil }
                     return RoomRow(room: entry.room, capacity: capacity[key] ?? 0,
                                    periods: periods[key] ?? [], building: entry.building,
-                                   buildingName: entry.buildingName, campus: entry.campus)
+                                   buildingName: entry.buildingName, campus: entry.campus, number: entry.number)
                 }
-                .sorted { FreeClassroom.naturalLess($0.room, $1.room) }
+                .sorted { FreeClassroom.naturalLess($0.number.isEmpty ? $0.room : $0.number,
+                                                  $1.number.isEmpty ? $1.room : $1.number) }
         }
 
         /// 所有出现过的节次（升序），界面画表头用
@@ -228,13 +231,14 @@ final class FreeClassroomRepository {
                     guard !room.isEmpty else { return nil }
                     return FreeClassroom.Entry(room: room, capacity: int(raw["capacity"]),
                         building: string(raw["building"]), buildingName: string(raw["building_name"]),
-                        campus: string(raw["campus"]))
+                        campus: string(raw["campus"]), number: string(raw["room_number"]))
                 }
                 return FreeClassroom.Section(
                     period: period,
                     label: string(item["label"]).isEmpty ? "第\(period)节" : string(item["label"]),
                     time: string(item["time"]),
-                    rooms: rooms.sorted { FreeClassroom.naturalLess($0.room, $1.room) }
+                    rooms: rooms.sorted { FreeClassroom.naturalLess($0.number.isEmpty ? $0.room : $0.number,
+                                                                    $1.number.isEmpty ? $1.room : $1.number) }
                 )
             }
         }

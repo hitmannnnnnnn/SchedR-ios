@@ -113,6 +113,21 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(page.buildingOptions.map(\.value), ["02|03", "02|20"])
     }
 
+    func testServerRoomNumbersDetermineOrderAndIdentity() throws {
+        // 合成同名实验室：使用真实协议的编号字段区分和排序。
+        let raw = """
+        {"ok":true,"sections":[{"period":1,"rooms":[
+          {"room":"合成实验室","room_number":"103","capacity":30,"building":"02|03","building_name":"合成楼","campus":"02"},
+          {"room":"合成实验室","room_number":"101","capacity":30,"building":"02|03","building_name":"合成楼","campus":"02"},
+          {"room":"合成实验室","room_number":"102","capacity":30,"building":"02|03","building_name":"合成楼","campus":"02"}
+        ]}]}
+        """
+        let page = try parse(raw)
+        XCTAssertEqual(page.roomRows.map(\.number), ["101", "102", "103"])
+        XCTAssertEqual(page.sections[0].rooms.map(\.number), ["101", "102", "103"])
+        XCTAssertEqual(Set(page.roomRows.map(\.id)).count, 3)
+    }
+
     func testSelectedDateUsesConfiguredTermStart() {
         // 合成校历：验证周次随所选日期自动换周。
         var calendar = Calendar(identifier: .gregorian)
