@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：修复 GET 查询参数丢失与楼栋错误阻断查询
+# 触发：接通后天和自选周次节次分页查询，补首次500恢复
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。
