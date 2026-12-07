@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：02:32:46（改这一行会重新打包）
+# 触发：12:10:20（改这一行会重新打包）
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。
@@ -88,6 +88,19 @@ jobs:
             ls -R build/SchedR.xcarchive/Products || true
             exit 1
           fi
+
+          # 真机包里塞着 67 个模拟器专用扩展模块（压缩后约 4.4 MB），
+          # 真机永远不会 import 它们 —— 只在模拟器构建时有用，直接剔掉。
+          PYDYN="$APP/pyhome/lib/python3.12"
+          if [ -d "$PYDYN/lib-dynload-sim" ]; then
+            echo "剔除模拟器扩展模块：$(du -sh "$PYDYN/lib-dynload-sim" | cut -f1)"
+            rm -rf "$PYDYN/lib-dynload-sim"
+          fi
+          if [ -d "$PYDYN/lib-dynload-sim" ]; then
+            echo "::error::lib-dynload-sim 没删掉，真机包会白带 4 MB 死重量"
+            exit 1
+          fi
+          echo "保留的真机扩展模块：$(find "$PYDYN/lib-dynload" -name '*-iphoneos.so' | wc -l | tr -d ' ') 个"
 
           # 去掉签名残留：未签名包里留着 _CodeSignature 会让侧载工具困惑
           rm -rf "$APP/_CodeSignature"
