@@ -2379,16 +2379,120 @@ def _classroom_index_candidates(base: str, sess, diag: dict):
     return paths
 
 
-def classroom_buildings(base_url: str = ""):
-    """只取教学楼清单（页面下拉），给 UI 先填选择器。
+# 同族 URP 的查询地址常见后缀，用来从「页面路径」推「数据接口」
+CLASSROOM_SIBLING_SUFFIXES = ("/search", "/today", "/list", "/data", "/query", "/getData", "/ajax")
 
-    返回 {"ok","source","buildings":[{"value","name"}],"building_field","action","diag"}
+
+def _classroom_page_hints(html: str, limit: int = 60):
+    """从一个 200 页面里抠线索：标题、页面里出现的 /student/... 路径、表单字段名。
+
+    为什么需要它：我校这个入口返回的是 39KB 的 200 页面，既没有 <form> 也没有表格，
+    说明它是 JS 渲染的壳子，真正的数据接口写在它的脚本里。把这些路径捞出来再试一遍，
+    比猜参数名靠谱得多；万一还是不行，把 hints 发出来就能直接看到真实路径叫什么。
     """
-    base = _norm_base(base_url)
-    sess = ensure_session(base)
-    diag = {"tried": []}
+    hints = {"title": "", "paths": [], "inputs": []}
+    if not html:
+        return hints
 
-    for path in CLASSROOM_INDEX_PATHS:
+    found = re.search(r"<title>(.*?)</title>", html, re.S | re.I)
+    if found:
+        hints["title"] = _text_of(found.group(1))[:80]
+
+    seen = []
+    for found in re.finditer(r"""(/student/[A-Za-z0-9_\-/.]{2,90})""", html):
+        path = found.group(1)
+        if path.lower().endswith((".js", ".css", ".png", ".jpg", ".gif", ".ico", ".svg")):
+            continue
+        if path not in seen:
+            seen.append(path)
+    hints["paths"] = seen[:limit]
+
+    names = []
+    for found in re.finditer(r"""<input[^>]*name=["']([^"']+)["']""", html, re.I):
+        if found.group(1) not in names:
+            names.append(found.group(1))
+    hints["inputs"] = names[:40]
+    return hints
+
+
+def _classroom_sibling_targets(hints: dict, diag: dict):
+    """把页面上出现的「教室」相关路径扩展出同族后缀，形成探测清单。
+
+    页面上常见的是 …/freeClassroom/list 这种已经带后缀的地址，先剥掉后缀再拼，
+    否则会拼出 …/list/list 这种没用的东西。
+    """
+    targets = []
+    for path in (hints.get("paths") or []):
+        low = path.lower()
+        if not any(key in low for key in ("classroom", "freeroom", "freeclass", "classroomfree")):
+            continue
+        root = path.rstrip("/")
+        for suffix in CLASSROOM_SIBLING_SUFFIXES:
+            if root.lower().endswith(suffix):
+                root = root[: -len(suffix)].rstrip("/")
+                break
+        if not root:
+            continue
+        if root not in targets:
+            targets.append(root.rstrip("/"))
+        for suffix in CLASSROOM_SIBLING_SUFFIXES:
+            candidate = root + suffix
+            if candidate not in targets:
+                targets.append(candidate)
+    diag["siblings"] = targets[:24]
+    return targets[:24]
+
+
+def _classroom_scripts(html: str, limit: int = 6):
+    """从壳子页面里列出它加载的 js 地址（接口路径通常写在这些脚本里）。"""
+    out = []
+    if not html:
+        return out
+    for found in re.finditer(r"""<script[^>]*src=["']([^"']+)["']""", html, re.I):
+        src = found.group(1).strip()
+        if not src or src.startswith("data:"):
+            continue
+        if src.startswith("//"):
+            src = "https:" + src
+        if not src.startswith("/") and not src.startswith("http"):
+            src = "/" + src.lstrip("./")
+        if src not in out:
+            out.append(src)
+    return out[:limit]
+
+
+def _classroom_asset(base: str, sess, url: str, referer: str = ""):
+    """抓一个静态资源（js）；失败返回空串，绝不抛。"""
+    target = url if url.startswith("http") else base + url
+    try:
+        resp = sess.get(target, headers={"Referer": referer or (base + "/")},
+                        timeout=25, allow_redirects=True)
+    except Exception:
+        return ""
+    if getattr(resp, "status_code", 0) != 200:
+        return ""
+    return resp.text or ""
+
+
+def _open_classroom_index(base: str, sess, diag: dict):
+    """打开空闲教室入口页，尽量把表单信息带回来。
+
+    三轮：
+      1. 固定候选 + 登录后菜单里发现的路径
+      2. 某页 200 但没有表单（JS 渲染的壳子）时，把页内出现的 /student/... 再试一遍；
+         页内没有路径就把它加载的 js 抓下来再捞一遍（接口地址基本都写在脚本里）
+      3. 仍不行就返回那一页的线索（hints），人工一眼能看出真实路径
+
+    返回 (form, index_path, page_html)；form 为 None 表示没找到可用表单。
+    """
+    tried = set()
+    first_page = ""
+    first_path = ""
+
+    for path in _classroom_index_candidates(base, sess, diag):
+        if path in tried:
+            continue
+        tried.add(path)
         try:
             html = _fetch_page(base, sess, path)
         except RuntimeError as exc:
@@ -2405,22 +2509,94 @@ def classroom_buildings(base_url: str = ""):
             "tables": len(_html_tables(html)),
             "buildings": len(form.get("buildings") or []),
             "action": form.get("action") or "",
-            "snippet": _classroom_snippet(html),
         })
-        if form.get("buildings"):
-            _save_cookies(sess, base)
-            return json.dumps({
-                "ok": True, "source": "page", "index": path,
-                "action": form.get("action") or "",
-                "building_field": form.get("building_field") or "",
-                "buildings": form["buildings"],
-                "diag": diag,
-            }, ensure_ascii=False)
+        if form.get("buildings") or form.get("action"):
+            return form, path, html
+        if not first_page:
+            first_page, first_path = html, path
 
+    if not first_page:
+        return None, "", ""
+
+    hints = _classroom_page_hints(first_page)
+    diag["hints"] = hints
+
+    # 页内没有可用路径时，去它加载的脚本里捞（Vue/JSP 的接口地址都在 js 里）
+    if len(hints.get("paths") or []) < 3:
+        merged = list(hints.get("paths") or [])
+        diag["scripts"] = []
+        for src in _classroom_scripts(first_page):
+            js = _classroom_asset(base, sess, src, referer=base + first_path)
+            if not js:
+                diag["scripts"].append({"path": src, "len": 0})
+                continue
+            extra = _classroom_page_hints(js)
+            diag["scripts"].append({"path": src, "len": len(js),
+                                    "paths": len(extra.get("paths") or [])})
+            for path in (extra.get("paths") or []):
+                if path not in merged:
+                    merged.append(path)
+        hints["paths"] = merged[:120]
+
+    # 只试前 15 条，避免一次请求几十个地址把界面拖死
+    for path in (hints.get("paths") or [])[:15]:
+        if path in tried:
+            continue
+        tried.add(path)
+        try:
+            html = _fetch_page(base, sess, path)
+        except RuntimeError as exc:
+            if "NEED_CAPTCHA" in str(exc):
+                discard_cookies(base)
+                _SESSIONS.pop(base, None)
+                raise RuntimeError("NEED_CAPTCHA")
+            diag["tried"].append({"path": path, "source": "hint", "error": str(exc)})
+            continue
+        form = parse_classroom_form(html)
+        diag["tried"].append({
+            "path": path,
+            "source": "hint",
+            "html_len": len(html),
+            "tables": len(_html_tables(html)),
+            "buildings": len(form.get("buildings") or []),
+            "action": form.get("action") or "",
+        })
+        if form.get("buildings") or form.get("action"):
+            return form, path, html
+
+    return None, first_path, first_page
+
+
+def classroom_buildings(base_url: str = ""):
+    """只取教学楼清单（页面下拉），给 UI 先填选择器。
+
+    返回 {"ok","source","buildings":[{"value","name"}],"building_field","action","diag"}
+    """
+    base = _norm_base(base_url)
+    sess = ensure_session(base)
+    diag = {"tried": []}
+
+    form, index_path, _html = _open_classroom_index(base, sess, diag)
     _save_cookies(sess, base)
+    if form and form.get("buildings"):
+        return json.dumps({
+            "ok": True, "source": "page", "index": index_path,
+            "action": form.get("action") or "",
+            "building_field": form.get("building_field") or "",
+            "buildings": form["buildings"],
+            "diag": diag,
+        }, ensure_ascii=False)
+
+    hints = diag.get("hints") or {}
     return json.dumps({
         "ok": False, "source": "", "buildings": [],
-        "note": "没有在候选入口页里找到「教学楼」下拉，可能是路径不同或需要先手动打开一次空闲教室页面",
+        "index": index_path,
+        "page_title": hints.get("title") or "",
+        # 用户看到这句就知道下一步该发什么：页面里的真实路径已经带回来了
+        "note": "入口页打开了，但里面没有「教学楼」下拉（页面靠脚本渲染）。"
+                "把下面的 diag.hints.paths 发出来，就能按真实路径接上。"
+                if hints.get("paths") else
+                "没有在候选入口页里找到「教学楼」下拉，可能是路径不同或需要先手动打开一次空闲教室页面",
         "diag": diag,
     }, ensure_ascii=False)
 
@@ -2439,37 +2615,74 @@ def fetch_free_classroom(base_url: str = "", building: str = "", week: int = 0):
     sess = ensure_session(base)
     diag = {"tried": [], "posts": []}
 
-    form = None
-    index_path = ""
-    for path in CLASSROOM_INDEX_PATHS:
-        try:
-            html = _fetch_page(base, sess, path)
-        except RuntimeError as exc:
-            if "NEED_CAPTCHA" in str(exc):
+    form, index_path, _html = _open_classroom_index(base, sess, diag)
+
+    if form is None:
+        # 入口页是脚本渲染的壳子（我校实测：200、39KB、0 表格、0 表单）。
+        # 这时不猜参数，改成把页面里出现的 /student/... 路径 + 同族后缀当线索探测一遍，
+        # 一次把 status 与响应片段都记进 diag，下一轮就能按真实接口接上。
+        hints = diag.get("hints") or {}
+        probes = []
+        for path in (hints.get("paths") or []):
+            if path not in probes:
+                probes.append(path)
+        for path in _classroom_sibling_targets(hints, diag):
+            if path not in probes:
+                probes.append(path)
+        for path in CLASSROOM_QUERY_PATHS:
+            if path not in probes:
+                probes.append(path)
+
+        columns, rows, source = [], [], ""
+        diag["probes"] = []
+        params = {"pageNum": "1", "pageSize": "200"}
+        if week > 0:
+            params["weeks"] = str(week)
+
+        for path in probes[:16]:
+            try:
+                resp = sess.get(base + _strip_hash(path), params=params,
+                                headers={"Referer": base + (index_path or "/"),
+                                         "X-Requested-With": "XMLHttpRequest"},
+                                timeout=20, allow_redirects=True)
+            except Exception as exc:
+                diag["probes"].append({"path": path,
+                                       "error": "%s: %s" % (type(exc).__name__, exc)})
+                continue
+            body = resp.text or ""
+            final_url = (getattr(resp, "url", "") or "").lower()
+            if any(k in final_url for k in ("/login", "gotologin")) or _looks_like_login(body):
                 discard_cookies(base)
                 _SESSIONS.pop(base, None)
                 raise RuntimeError("NEED_CAPTCHA")
-            diag["tried"].append({"path": path, "error": str(exc)})
-            continue
-        candidate = parse_classroom_form(html)
-        diag["tried"].append({
-            "path": path,
-            "html_len": len(html),
-            "tables": len(_html_tables(html)),
-            "buildings": len(candidate.get("buildings") or []),
-            "action": candidate.get("action") or "",
-        })
-        if candidate.get("buildings") or candidate.get("action"):
-            form = candidate
-            index_path = path
-            break
+            parsed = parse_free_classroom_json(body)
+            got = "json"
+            if not parsed["rows"]:
+                parsed = parse_free_classroom_html(body)
+                got = "html"
+            status = getattr(resp, "status_code", 0)
+            if parsed["rows"]:
+                columns, rows, source = parsed["columns"], parsed["rows"], "probe-" + got
+                diag["probes"].append({"path": path, "status": status,
+                                       "len": len(body), "rows": len(rows), "ok": True})
+                break
+            diag["probes"].append({"path": path, "status": status, "len": len(body),
+                                   "rows": 0, "snippet": _classroom_snippet(body)})
 
-    if form is None:
         _save_cookies(sess, base)
+        if not rows:
+            return json.dumps({
+                "ok": False,
+                "note": "入口页是脚本渲染的壳子（有内容但没有表单），已按页面里的路径探测 %d 个地址仍未取到教室数据"
+                        % len(diag["probes"]),
+                "index": index_path,
+                "page_title": hints.get("title") or "",
+                "diag": diag,
+            }, ensure_ascii=False)
         return json.dumps({
-            "ok": False,
-            "note": "没找到空闲教室入口页（候选路径都没打开）",
-            "diag": diag,
+            "ok": True, "source": source, "index": index_path,
+            "building_field": "", "buildings": [],
+            "columns": columns, "rows": rows, "diag": diag,
         }, ensure_ascii=False)
 
     # 页面里如果有「教学楼」下拉，就用它的字段名填 value；否则不填（让服务端用默认）
