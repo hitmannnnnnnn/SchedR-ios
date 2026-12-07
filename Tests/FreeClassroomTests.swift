@@ -122,6 +122,26 @@ final class FreeClassroomTests: XCTestCase {
 
     // MARK: - 工具
 
+    /// 解析失败时要能分清「教务没下发数据」和「我解析错了」
+    func testMetricsLineExplainsEmptyResponse() {
+        let diag: [String: Any] = [
+            "metrics": [
+                "html_len": 1_201_940,
+                "tables": 0,
+                "iframes": ["/student/teachingResources/freeClassroom/todayList"],
+                "section_hits": 0,
+                "room_hits": 0,
+            ],
+        ]
+        let line = FreeClassroom.metricsLine(diag)
+        XCTAssertTrue(line.contains("1.1 MB"), line)
+        XCTAssertTrue(line.contains("表格 0 个"), line)
+        XCTAssertTrue(line.contains("iframe 1 个"), line)
+        XCTAssertTrue(line.contains("「第N节」0 处"), line)
+        XCTAssertEqual(FreeClassroom.metricsLine(nil), "")
+        XCTAssertEqual(FreeClassroom.metricsLine(["tried": []]), "")
+    }
+
     private func date(
         _ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ calendar: Calendar
     ) -> Date {

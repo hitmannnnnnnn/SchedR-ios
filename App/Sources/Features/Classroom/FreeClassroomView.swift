@@ -149,6 +149,11 @@ struct FreeClassroomView: View {
                 Text(page.note)
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                if !page.metrics.isEmpty {
+                    Text(page.metrics)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
         }
     }

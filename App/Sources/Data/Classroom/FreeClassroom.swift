@@ -58,6 +58,9 @@ enum FreeClassroom {
         var note: String = ""
         var needsLogin: Bool = false
         var diagnostics: String = ""
+        /// 这一条响应里到底有什么（页面多大、几个表格、几处「第N节」），
+        /// 解析失败时要能一眼看出是「数据没下发」还是「我解析错了」。
+        var metrics: String = ""
 
         var isEmpty: Bool { sections.isEmpty }
 
@@ -221,10 +224,32 @@ final class FreeClassroomRepository {
 
         // 失败时把整份响应留下来，用户一粘就能定位；成功时只留尝试记录，避免界面太吵
         page.diagnostics = ok ? brief(object) : raw
+        page.metrics = metricsLine(object["diag"])
         if ok && page.sections.isEmpty && page.note.isEmpty {
             page.note = "接口返回成功，但这一天没有空闲教室（可能整栋楼都有课）"
         }
         return page
+    }
+
+    /// 把 diag.metrics 说成人话
+    static func metricsLine(_ diag: Any?) -> String {
+        guard let diag = diag as? [String: Any],
+              let metrics = diag["metrics"] as? [String: Any] else { return "" }
+        let html = int(metrics["html_len"])
+        let size = html >= 1024 * 1024
+            ? String(format: "%.1f MB", Double(html) / 1024 / 1024)
+            : String(format: "%.0f KB", Double(html) / 1024)
+        var parts = ["页面 \(size)"]
+        parts.append("表格 \(int(metrics["tables"])) 个")
+        if let iframes = metrics["iframes"] as? [Any], !iframes.isEmpty {
+            parts.append("iframe \(iframes.count) 个")
+        }
+        parts.append("「第N节」\(int(metrics["section_hits"])) 处")
+        parts.append("「教室(容量)」\(int(metrics["room_hits"])) 处")
+        if let used = diag["iframe_used"] as? String, !used.isEmpty {
+            parts.append("已用 iframe")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private static func brief(_ object: [String: Any]) -> String {

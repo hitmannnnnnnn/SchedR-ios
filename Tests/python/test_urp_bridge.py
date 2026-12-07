@@ -256,4 +256,39 @@ highlight_html = '<li class="active">第二公共教学楼</li><li>机械学院�
 assert urp_bridge.classroom_current_building(highlight_html) == "第二公共教学楼"
 assert urp_bridge.classroom_current_building("") == ""
 
+# 真机上教室名和容量是拆在标签里的：<span>C419</span><span>(84)</span>
+# 直接对单元格原文做正则匹配不到，必须先整页去标签再切片
+split_html = """
+<table><tr>
+  <td>第7节<br/>16:00-16:45</td>
+  <td><span>C419</span><span>(84)</span>,<span>C417</span>(84),C415 (84)</td>
+</tr><tr>
+  <td>第8节<br/>16:55-17:40</td>
+  <td>D103 (250),D101 (250)</td>
+</tr></table>
+"""
+split = urp_bridge.parse_classroom_today_html(split_html)
+assert [s["period"] for s in split["sections"]] == [7, 8], split["sections"]
+assert [r["room"] for r in split["sections"][0]["rooms"]] == ["C419", "C417", "C415"]
+assert split["sections"][0]["time"] == "16:00-16:45", split["sections"][0]
+assert [r["capacity"] for r in split["sections"][1]["rooms"]] == [250, 250]
+
+# 教学楼不在 <a> 里时也要能抠出来
+assert [b["name"] for b in urp_bridge.parse_classroom_buildings(
+    '<li>第二公共教学楼</li><li>工程训练中心</li>')] == ["第二公共教学楼", "工程训练中心"]
+assert [b["name"] for b in urp_bridge.parse_classroom_buildings(
+    '<script>var x = [{"jxlmc": "机械学院楼"}];</script>')] == ["机械学院楼"]
+
+# 「外壳 + iframe」：真实表格在 iframe 里，外壳本身没有节次
+shell_html = '<html><body><iframe src="/student/teachingResources/freeClassroom/todayList"></iframe></body></html>'
+assert urp_bridge._classroom_iframes(shell_html) == [
+    "/student/teachingResources/freeClassroom/todayList"]
+assert urp_bridge._classroom_iframes('<iframe src="javascript:void(0)"></iframe>') == []
+metrics = urp_bridge._classroom_metrics(shell_html)
+assert metrics["section_hits"] == 0 and metrics["room_hits"] == 0, metrics
+assert metrics["iframes"], metrics
+assert urp_bridge._classroom_absolute("https://a.edu", "/p") == "https://a.edu/p"
+assert urp_bridge._classroom_absolute("https://a.edu", "p") == "https://a.edu/p"
+assert urp_bridge._classroom_absolute("https://a.edu", "https://b.edu/x") == "https://b.edu/x"
+
 print("ALL PYTHON CHECKS PASSED")

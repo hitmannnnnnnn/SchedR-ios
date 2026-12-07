@@ -2406,6 +2406,38 @@ def parse_classroom_buildings(html: str):
                 value = hit.group(1)
         seen.add(name)
         items.append({"name": name, "value": value or name})
+    if items:
+        return items
+    # 不是 <a> 的情况：<li>/<div>/<span> 里直接放楼名
+    for found in re.finditer(r"<(\w+)\b([^>]*)>([^<>]{2,24})</\1>", html or "", re.S | re.I):
+        attrs = found.group(2)
+        name = _text_of(found.group(3))
+        if not name or len(name) > 24 or name in seen:
+            continue
+        if not name.endswith(CLASSROOM_BUILDING_SUFFIXES):
+            continue
+        value = ""
+        for key in ("data-building", "data-value", "data-id", "data-code", "value"):
+            value = _attr(attrs, key)
+            if value:
+                break
+        if not value:
+            hit = re.search(r"""\(['"]([^'"]+)['"]\)""", _attr(attrs, "onclick"))
+            if hit:
+                value = hit.group(1)
+        seen.add(name)
+        items.append({"name": name, "value": value or name})
+    if items:
+        return items
+    # 楼名写在脚本的数组里（页面整体是 JS 渲染时的兜底）
+    for found in re.finditer(
+            r"""["']([\u4e00-\u9fa5A-Za-z0-9]{2,18}(?:教学楼|学院楼|实验室|中心|校区|馆|广场))["']""",
+            html or ""):
+        name = found.group(1)
+        if name in seen:
+            continue
+        seen.add(name)
+        items.append({"name": name, "value": name})
     return items
 
 
@@ -2425,44 +2457,43 @@ def classroom_current_building(html: str) -> str:
 
 
 def parse_classroom_today_html(html: str):
-    """解析 today 表格：每行「节次 | 一串空闲教室(容量)」。"""
-    sections = []
-    for table in _html_tables(html or ""):
-        for row in _grid(table):
-            cells = [str(cell) for cell in row]
-            joined = " ".join(cells)
-            hit = CLASSROOM_SECTION_RE.search(joined)
-            if not hit:
+    """解析 today 页：每个节次下面挂一串「教室(容量)」。
+
+    这一页的教室名和容量是拆在多层标签里的（`<span>C419</span><span>(84)</span>`），
+    对单元格原文直接做正则匹配不到，所以先整页去掉标签，再按「第N节」切片逐段找。
+    """
+    text = _text_of(html or "")
+    hits = list(CLASSROOM_SECTION_RE.finditer(text))
+    merged, order = {}, []
+    for index, hit in enumerate(hits):
+        period = int(hit.group(1))
+        start = hit.end()
+        stop = hits[index + 1].start() if index + 1 < len(hits) else len(text)
+        # 节次后面可能跟着一大段脚本，切片限长；并要求教室号至少 3 位，
+        # 免得把 JS 里的 "84 (250)" 当成教室——宁可少解析，也不能编数据。
+        chunk = text[start:stop][:4000]
+        time = CLASSROOM_TIME_RE.search(chunk)
+        rooms, seen = [], set()
+        for found in CLASSROOM_ROOM_RE.finditer(chunk):
+            room = found.group(1).upper()
+            if len(room) < 3 or room in seen:
                 continue
-            period = int(hit.group(1))
-            time = CLASSROOM_TIME_RE.search(joined)
-            rooms, seen = [], set()
-            for cell in cells:
-                for found in CLASSROOM_ROOM_RE.finditer(cell):
-                    room = found.group(1).upper()
-                    if room in seen:
-                        continue
-                    seen.add(room)
-                    rooms.append({"room": room, "capacity": int(found.group(2))})
-            if not rooms:
-                continue
-            sections.append({
+            seen.add(room)
+            rooms.append({"room": room, "capacity": int(found.group(2))})
+        if not rooms:
+            continue
+        if period not in merged:
+            merged[period] = {
                 "label": "第%d节" % period,
                 "period": period,
                 "time": ("%s-%s" % (time.group(1), time.group(2))) if time else "",
-                "rooms": rooms,
-            })
-    # 同一节次出现多行（一个节次可能被拆成几段）时合并
-    merged, order = {}, []
-    for sec in sections:
-        key = sec["period"]
-        if key not in merged:
-            merged[key] = {"label": sec["label"], "period": key, "time": sec["time"], "rooms": []}
-            order.append(key)
-        known = {item["room"] for item in merged[key]["rooms"]}
-        for item in sec["rooms"]:
+                "rooms": [],
+            }
+            order.append(period)
+        known = {item["room"] for item in merged[period]["rooms"]}
+        for item in rooms:
             if item["room"] not in known:
-                merged[key]["rooms"].append(item)
+                merged[period]["rooms"].append(item)
     return {"sections": [merged[key] for key in order],
             "current": classroom_current_building(html)}
 
@@ -2470,6 +2501,51 @@ def parse_classroom_today_html(html: str):
 def _classroom_snippet(html: str, limit: int = 260) -> str:
     """页面前若干字，给排障用。"""
     return _text_of(html or "")[:limit]
+
+
+def _classroom_iframes(html: str, limit: int = 4):
+    """页面里的 iframe 地址。URP 常见「外壳 + 内容 iframe」结构。"""
+    out, seen = [], set()
+    for found in re.finditer(r"<iframe\b([^>]*)>", html or "", re.I):
+        src = _attr(found.group(1), "src")
+        if not src:
+            continue
+        if src.lower().startswith(("javascript:", "about:", "#")):
+            continue
+        if src in seen:
+            continue
+        seen.add(src)
+        out.append(src)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _classroom_metrics(html: str):
+    """这条响应里到底有什么：给排障用的硬指标，不猜。"""
+    text = _text_of(html or "")
+    return {
+        "html_len": len(html or ""),
+        "text_len": len(text),
+        "tables": len(re.findall(r"<table\b", html or "", re.I)),
+        "iframes": _classroom_iframes(html),
+        "section_hits": len(CLASSROOM_SECTION_RE.findall(text)),
+        "room_hits": len(CLASSROOM_ROOM_RE.findall(text)),
+    }
+
+
+def _classroom_absolute(base: str, src: str) -> str:
+    """把 iframe 的相对地址补成绝对地址。"""
+    src = (src or "").strip()
+    if not src:
+        return ""
+    if src.startswith("http://") or src.startswith("https://"):
+        return src
+    if src.startswith("//"):
+        return "https:" + src
+    if src.startswith("/"):
+        return base + src
+    return base + "/" + src
 
 
 def _classroom_index_candidates(base: str, sess, diag: dict):
@@ -2765,10 +2841,16 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 
         parsed = parse_classroom_today_html(body)
         buildings = parse_classroom_buildings(body)
+        metrics = _classroom_metrics(body)
         diag["tried"].append({
             "params": params,
             "status": getattr(resp, "status_code", 0),
             "len": len(body),
+            "text_len": metrics["text_len"],
+            "tables": metrics["tables"],
+            "iframes": metrics["iframes"],
+            "section_hits": metrics["section_hits"],
+            "room_hits": metrics["room_hits"],
             "sections": len(parsed["sections"]),
             "buildings": len(buildings),
         })
@@ -2789,6 +2871,40 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 
     parsed, buildings, body, params = best
     if not parsed["sections"]:
+        # 外壳 + 内容 iframe 的结构：真实表格在 iframe 里，抓出来再解析一次
+        diag["iframe_tries"] = []
+        for src in _classroom_iframes(body):
+            url = _classroom_absolute(base, src)
+            if not url:
+                continue
+            try:
+                sub = sess.get(url, headers={"Referer": base + CLASSROOM_TODAY_PATH},
+                               timeout=30, allow_redirects=True)
+            except Exception as exc:
+                diag["iframe_tries"].append({
+                    "src": src, "error": "%s: %s" % (type(exc).__name__, exc)})
+                continue
+            sub_body = sub.text or ""
+            sub_parsed = parse_classroom_today_html(sub_body)
+            metrics = _classroom_metrics(sub_body)
+            diag["iframe_tries"].append({
+                "src": src,
+                "status": getattr(sub, "status_code", 0),
+                "len": len(sub_body),
+                "section_hits": metrics["section_hits"],
+                "room_hits": metrics["room_hits"],
+                "sections": len(sub_parsed["sections"]),
+            })
+            if sub_parsed["sections"]:
+                parsed = sub_parsed
+                if not buildings:
+                    buildings = parse_classroom_buildings(sub_body)
+                diag["iframe_used"] = src
+                break
+        _save_cookies(sess, base)
+
+    if not parsed["sections"]:
+        diag["metrics"] = _classroom_metrics(body)
         return json.dumps({
             "ok": False,
             "note": "页面打开了，但没有解析到「节次 → 空闲教室」的行",
