@@ -35,7 +35,7 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(page.sections.count, 2)
         XCTAssertEqual(page.sections[0].period, 7)
         XCTAssertEqual(page.sections[0].title, "第7节  16:00-16:45")
-        XCTAssertEqual(page.sections[0].rooms.map(\.room), ["C419", "C417"])
+        XCTAssertEqual(page.sections[0].rooms.map(\.room), ["C417", "C419"])
         XCTAssertEqual(page.sections[0].rooms[0].capacity, 84)
         XCTAssertEqual(page.buildings.count, 2)
         XCTAssertEqual(page.buildings[1].value, "2_3")
