@@ -11,8 +11,11 @@ enum FreeClassroom {
     struct Entry: Identifiable, Hashable {
         let room: String
         let capacity: Int
+        var building: String = ""
+        var buildingName: String = ""
+        var campus: String = ""
 
-        var id: String { room }
+        var id: String { building.isEmpty ? room : building + "|" + room }
 
         var capacityText: String { capacity > 0 ? "\(capacity) 座" : "" }
     }
@@ -33,6 +36,7 @@ enum FreeClassroom {
     struct Building: Identifiable, Hashable {
         let name: String
         let value: String
+        var campus: String = ""
 
         var id: String { value }
     }
@@ -42,8 +46,11 @@ enum FreeClassroom {
         let room: String
         let capacity: Int
         let periods: Set<Int>
+        var building: String = ""
+        var buildingName: String = ""
+        var campus: String = ""
 
-        var id: String { room }
+        var id: String { building.isEmpty ? room : building + "|" + room }
 
         /// 1…10 节，每节一个状态，界面按顺序画格子
         func isFree(_ period: Int) -> Bool { periods.contains(period) }
@@ -69,26 +76,49 @@ enum FreeClassroom {
 
         var totalRooms: Int { roomRows.count }
 
+        var buildingOptions: [Building] {
+            var options = Dictionary(buildings.map { ($0.value, $0) }, uniquingKeysWith: { first, _ in first })
+            for section in sections {
+                for entry in section.rooms where !entry.building.isEmpty {
+                    options[entry.building] = Building(name: entry.buildingName, value: entry.building,
+                                                       campus: entry.campus)
+                }
+            }
+            return options.values.sorted { left, right in
+                if left.campus != right.campus { return left.campus < right.campus }
+                return FreeClassroom.naturalLess(left.value.components(separatedBy: "|").last ?? left.value,
+                                                 right.value.components(separatedBy: "|").last ?? right.value)
+            }
+        }
+
         /// 按教室汇总，节次升序、教室按自然顺序（C2 < C10）
         var roomRows: [RoomRow] {
             var order: [String] = []
             var capacity: [String: Int] = [:]
             var periods: [String: Set<Int>] = [:]
+            var entries: [String: Entry] = [:]
             for section in sections {
                 for entry in section.rooms {
-                    if periods[entry.room] == nil {
-                        order.append(entry.room)
-                        periods[entry.room] = []
-                        capacity[entry.room] = entry.capacity
+                    let key = entry.id
+                    entries[key] = entry
+                    if periods[key] == nil {
+                        order.append(key)
+                        periods[key] = []
+                        capacity[key] = entry.capacity
                     }
-                    periods[entry.room, default: []].insert(section.period)
+                    periods[key, default: []].insert(section.period)
                     if entry.capacity > 0 {
-                        capacity[entry.room] = entry.capacity
+                        capacity[key] = entry.capacity
                     }
                 }
             }
             return order
-                .map { RoomRow(room: $0, capacity: capacity[$0] ?? 0, periods: periods[$0] ?? []) }
+                .compactMap { key -> RoomRow? in
+                    guard let entry = entries[key] else { return nil }
+                    return RoomRow(room: entry.room, capacity: capacity[key] ?? 0,
+                                   periods: periods[key] ?? [], building: entry.building,
+                                   buildingName: entry.buildingName, campus: entry.campus)
+                }
                 .sorted { FreeClassroom.naturalLess($0.room, $1.room) }
         }
 
@@ -100,28 +130,9 @@ enum FreeClassroom {
 
     /// 教室号的自然顺序：先比字母前缀，再比数字（避免 C10 排在 C2 前面）
     static func naturalLess(_ lhs: String, _ rhs: String) -> Bool {
-        let left = split(lhs)
-        let right = split(rhs)
-        if left.prefix != right.prefix {
-            return left.prefix < right.prefix
-        }
-        if let a = left.number, let b = right.number, a != b {
-            return a < b
-        }
-        return lhs < rhs
-    }
-
-    static func split(_ text: String) -> (prefix: String, number: Int?) {
-        var prefix = ""
-        var digits = ""
-        for character in text.uppercased() {
-            if character.isNumber {
-                digits.append(character)
-            } else if digits.isEmpty {
-                prefix.append(character)
-            }
-        }
-        return (prefix, digits.isEmpty ? nil : Int(digits))
+        let result = lhs.compare(rhs, options: [.numeric, .caseInsensitive],
+                                 locale: Locale(identifier: "en_US_POSIX"))
+        return result == .orderedSame ? lhs < rhs : result == .orderedAscending
     }
 }
 
@@ -203,7 +214,8 @@ final class FreeClassroomRepository {
                 let name = string(item["name"])
                 guard !name.isEmpty else { return nil }
                 let value = string(item["value"])
-                return FreeClassroom.Building(name: name, value: value.isEmpty ? name : value)
+                return FreeClassroom.Building(name: name, value: value.isEmpty ? name : value,
+                                               campus: string(item["campus"]))
             }
         }
 
@@ -214,13 +226,15 @@ final class FreeClassroomRepository {
                 let rooms = (item["rooms"] as? [[String: Any]] ?? []).compactMap { raw -> FreeClassroom.Entry? in
                     let room = string(raw["room"])
                     guard !room.isEmpty else { return nil }
-                    return FreeClassroom.Entry(room: room, capacity: int(raw["capacity"]))
+                    return FreeClassroom.Entry(room: room, capacity: int(raw["capacity"]),
+                        building: string(raw["building"]), buildingName: string(raw["building_name"]),
+                        campus: string(raw["campus"]))
                 }
                 return FreeClassroom.Section(
                     period: period,
                     label: string(item["label"]).isEmpty ? "第\(period)节" : string(item["label"]),
                     time: string(item["time"]),
-                    rooms: rooms
+                    rooms: rooms.sorted { FreeClassroom.naturalLess($0.room, $1.room) }
                 )
             }
         }

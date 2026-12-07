@@ -2971,8 +2971,6 @@ def parse_classroom_buildings_json(text: str):
         name = name.strip()
         if not name or len(name) > 24 or name in seen:
             continue
-        if not name.endswith(CLASSROOM_BUILDING_SUFFIXES):
-            continue
         campus, code = "", ""
         nested = node.get("id")
         if isinstance(nested, dict):
@@ -2984,6 +2982,8 @@ def parse_classroom_buildings_json(text: str):
                 code = str(found).strip()
         if not campus:
             campus = str(_classroom_pick(node, ("campusnumber", "xqh")) or "").strip()
+        if not name.endswith(CLASSROOM_BUILDING_SUFFIXES) and not (campus and code):
+            continue
         seen.add(name)
         value = "%s|%s" % (campus, code) if campus and code else (code or name)
         items.append({"name": name, "value": value, "campus": campus})
@@ -3160,17 +3160,106 @@ def _classroom_future_page(base, sess, path, payload, diag):
     return response
 
 
-def _fetch_custom_classroom(base, sess, date, period, week, page, diag):
+def _classroom_search_page(text, page, campus):
+    data = json.loads(text)[0]
+    total = data["pageContext"]["totalCount"]
+    records = data["records"]
+    if (type(total) is not int or total < 0 or data["pageNum"] != page
+            or data["pageSize"] != 10 or page > max(1, (total + 9) // 10)
+            or not isinstance(records, list)
+            or len(records) != min(10, max(0, total - (page - 1) * 10))):
+        raise ValueError("教务返回的分页信息不一致")
+    identities = set()
+    for record in records:
+        identity = tuple(record["id"][key] for key in
+                         ("campusNumber", "teachingBuildingNumber", "classroomNumber"))
+        capacity = record["classNumberOfSeats"]
+        if (identity in identities or identity[0] != campus or not record["classroomName"]
+                or not record["teachingBuildingName"]
+                or (capacity is not None and (type(capacity) is not int or capacity < 0))):
+            raise ValueError("教室记录的标识、名称或容量无效")
+        identities.add(identity)
+    return records, total
+
+
+def _classroom_building(record):
+    campus = record["id"]["campusNumber"]
+    code = record["id"]["teachingBuildingNumber"]
+    return {"name": record["teachingBuildingName"], "value": campus + "|" + code, "campus": campus}
+
+
+_CLASSROOM_CATALOGS = {}
+
+
+def _classroom_catalog(base, sess, campus, diag):
+    """完整读取真实目录，只将唯一楼栋对应关系用于分类。缓存随会话失效。"""
+    cached = _CLASSROOM_CATALOGS.get((base, campus))
+    if cached and cached[0] is sess and cached[1] > time.monotonic():
+        diag["catalog"] = {"cached": True}
+        return cached[2], cached[3]
+    prepared = _classroom_future_page(base, sess,
+        "/student/teachingResources/freeClassroomQuery/custom",
+        {"position": campus + "_n", "xqm": {"02": "东区", "01": "西区"}[campus]}, diag)
+    prepared.raise_for_status()
+    if _looks_like_login(prepared.text or ""):
+        raise RuntimeError("NEED_CAPTCHA")
+    page, total, seen, index, buildings = 1, None, set(), {}, {}
+    while True:
+        payload = {"weeks": "", "executiveEducationPlanNumber": "",
+                   "codeCampusListNumber": campus, "wSection": "", "pageNum": page, "pageSize": 10}
+        response = sess.post(base + "/student/teachingResources/freeClassroomQuery/search",
+            data=payload, headers={"Referer": base + "/student/teachingResources/freeClassroomQuery/custom",
+                                   "X-Requested-With": "XMLHttpRequest"}, timeout=30, allow_redirects=True)
+        response.raise_for_status()
+        if _looks_like_login(response.text or ""):
+            raise RuntimeError("NEED_CAPTCHA")
+        records, count = _classroom_search_page(response.text, page, campus)
+        if total is not None and total != count:
+            raise ValueError("楼栋目录分页期间总数发生变化，请刷新重试")
+        total = count
+        for record in records:
+            identity = tuple(record["id"][key] for key in
+                             ("campusNumber", "teachingBuildingNumber", "classroomNumber"))
+            if identity in seen:
+                raise ValueError("楼栋目录分页出现重复教室")
+            seen.add(identity)
+            building = _classroom_building(record)
+            buildings[building["value"]] = building
+            key = (record["classroomName"].strip().casefold(), record["classNumberOfSeats"])
+            index.setdefault(key, {})[building["value"]] = building
+        if page * 10 >= total:
+            break
+        page += 1
+    try:
+        listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": campus})
+        listing.raise_for_status()
+        for item in parse_classroom_buildings_json(listing.text or ""):
+            if item.get("campus") == campus:
+                buildings[item["value"]] = item
+    except Exception as exc:
+        diag["catalog_building_error"] = str(exc)
+    options = list(buildings.values())
+    _CLASSROOM_CATALOGS[(base, campus)] = (sess, time.monotonic() + 300, index, options)
+    diag["catalog"] = {"cached": False, "pages": page, "records": total}
+    return index, options
+
+
+def _fetch_custom_classroom(base, sess, date, period, week, page, building, diag):
     """自定义页面按教学周与星期/节次查询，保留真实分页。"""
     path = "/student/teachingResources/freeClassroomQuery/custom"
     payload = {"weeks": str(week), "executiveEducationPlanNumber": "",
                "codeCampusListNumber": "02", "wSection": "",
                "pageNum": page, "pageSize": 10}
     try:
+        campus, code = _classroom_split_building(building)
+        if campus not in ("", "02"):
+            raise ValueError("自选查询目前只支持东区")
+        if code:
+            payload["teaNum"] = code
         target = CalendarDate.fromisoformat(date)
         payload["wSection"] = "%d/%d" % (target.isoweekday(), period)
         if week < 1 or page < 1 or not 1 <= period <= 10:
-            raise ValueError("请填写教学周并选择节次")
+            raise ValueError("查询周次或节次无效，请检查课表学期设置")
         response = _classroom_future_page(base, sess, path,
             {"position": "02_n", "xqm": "东区"}, diag)
         response.raise_for_status()
@@ -3193,32 +3282,32 @@ def _fetch_custom_classroom(base, sess, date, period, week, page, diag):
         response.raise_for_status()
         if _looks_like_login(response.text or ""):
             raise RuntimeError("NEED_CAPTCHA")
-        data = json.loads(response.text)[0]
-        total = data["pageContext"]["totalCount"]
-        records = data["records"]
-        if (type(total) is not int or total < 0 or data["pageNum"] != page
-                or data["pageSize"] != 10 or page > max(1, (total + 9) // 10)
-                or not isinstance(records, list)
-                or len(records) != min(10, max(0, total - (page - 1) * 10))):
-            raise ValueError("教务返回的分页信息不一致")
-        rooms, identities = [], set()
+        records, total = _classroom_search_page(response.text, page, "02")
+        rooms, buildings = [], {}
         for record in records:
-            identity = tuple(record["id"][key] for key in
-                             ("campusNumber", "teachingBuildingNumber", "classroomNumber"))
-            name = record["classroomName"]
-            building_name = record["teachingBuildingName"]
-            capacity = record["classNumberOfSeats"]
-            if (identity in identities or identity[0] != "02" or not name or not building_name
-                    or (capacity is not None and (type(capacity) is not int or capacity < 0))):
-                raise ValueError("教室记录的标识、名称或容量无效")
-            identities.add(identity)
-            rooms.append({"room": building_name + " · " + name, "capacity": capacity})
+            info = _classroom_building(record)
+            if code and record["id"]["teachingBuildingNumber"] != code:
+                raise ValueError("教务返回的教学楼与筛选条件不一致")
+            buildings[info["value"]] = info
+            rooms.append({"room": record["classroomName"], "capacity": record["classNumberOfSeats"],
+                          "building": info["value"], "building_name": info["name"], "campus": "02"})
+        try:
+            listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": "02"})
+            listing.raise_for_status()
+            options = [item for item in parse_classroom_buildings_json(listing.text or "")
+                       if item.get("campus") == "02"]
+            if not options:
+                raise ValueError("楼栋列表解析失败")
+        except Exception as exc:
+            options = list(buildings.values())
+            diag["building_error"] = str(exc)
         _save_cookies(sess, base)
         return json.dumps({"ok": True, "index": path, "payload": payload, "diag": diag,
-            "date": date, "sections": [{"period": period, "label": "第%d节" % period,
+            "date": date, "buildings": options, "sections": [{"period": period, "label": "第%d节" % period,
                                          "time": "", "rooms": rooms}],
             "page": page, "page_size": 10, "total_count": total,
-            "note": "" if records else "教务返回该条件下没有空闲教室"}, ensure_ascii=False)
+            "note": ("教学楼列表加载失败：" + diag["building_error"] if "building_error" in diag
+                     else ("" if records else "教务返回该条件下没有空闲教室"))}, ensure_ascii=False)
     except Exception as exc:
         if "NEED_CAPTCHA" in str(exc):
             discard_cookies(base)
@@ -3239,16 +3328,14 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     is_future = date in (tomorrow, after)
     if period:
         if week < 1:
-            return json.dumps({"ok": False, "note": "请填写所选日期对应的教学周"}, ensure_ascii=False)
-        if building:
-            return json.dumps({"ok": False, "note": "自选查询目前支持东区不限教学楼"}, ensure_ascii=False)
-        return _fetch_custom_classroom(base, ensure_session(base), date, period, week, page, diag)
+            return json.dumps({"ok": False, "note": "无法匹配教学周，请检查课表学期起始日"}, ensure_ascii=False)
+        return _fetch_custom_classroom(base, ensure_session(base), date, period, week, page, building, diag)
     if date and date not in (today.isoformat(), tomorrow, after):
         return json.dumps({"ok": False, "date": date,
-                           "note": "请选择自选查询，并填写教学周和节次"}, ensure_ascii=False)
+                           "note": "请选择自选查询并选择节次"}, ensure_ascii=False)
     campus, code = _classroom_split_building(building)
     campus = campus or "02"
-    if campus not in ("02", "01") or (code and not re.fullmatch(r"[A-Za-z0-9]+", code)):
+    if campus not in ("02", "01") or (code and not re.fullmatch(r"[\w-]+", code)):
         return json.dumps({"ok": False, "note": "教学楼编号无效，请重新选择教学楼"}, ensure_ascii=False)
     if is_future and (code or campus != "02"):
         return json.dumps({"ok": False, "note": "后续日期目前支持东区不限教学楼查询，请选择不限教学楼"},
@@ -3313,6 +3400,33 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
             notes.append("教学楼列表加载失败（%s）" % "；".join(building_errors))
         current = next((item["name"] for item in buildings
                         if item["value"] == campus + "|" + code), "")
+        if code:
+            for section in parsed["sections"]:
+                for room in section["rooms"]:
+                    room.update(building=campus + "|" + code,
+                                building_name=current or code, campus=campus)
+        elif parsed["sections"]:
+            try:
+                catalog, options = _classroom_catalog(base, sess, campus, diag)
+                if is_future:
+                    buildings = options
+                unknown = 0
+                for section in parsed["sections"]:
+                    for room in section["rooms"]:
+                        matches = catalog.get((room["room"].strip().casefold(), room["capacity"]), {})
+                        if len(matches) == 1:
+                            info = next(iter(matches.values()))
+                            room.update(building=info["value"], building_name=info["name"], campus=campus)
+                        else:
+                            unknown += 1
+                diag["classification"] = {"unclassified": unknown}
+                if unknown:
+                    notes.append("有%d条节次教室记录未能唯一确认教学楼，归入未分类" % unknown)
+            except Exception as exc:
+                if "NEED_CAPTCHA" in str(exc):
+                    raise RuntimeError("NEED_CAPTCHA")
+                diag["classification_error"] = "%s: %s" % (type(exc).__name__, exc)
+                notes.append("教学楼分类加载失败，当前结果归入未分类")
         _save_cookies(sess, base)
         return json.dumps({
             "ok": True, "index": path, "endpoint": "page-get" if is_future else "page-post",

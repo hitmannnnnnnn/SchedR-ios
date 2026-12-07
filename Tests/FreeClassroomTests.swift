@@ -91,6 +91,58 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(sorted, ["A101", "C2", "C10", "D9"], sorted.joined(separator: ","))
     }
 
+    func testMixedRoomNumbersKeepEachNumericPart() {
+        XCTAssertEqual(["103", "101", "102"].sorted(by: FreeClassroom.naturalLess),
+                       ["101", "102", "103"])
+        XCTAssertEqual(["4F111", "4F20", "4F3", "A10", "A2"].sorted(by: FreeClassroom.naturalLess),
+                       ["4F3", "4F20", "4F111", "A2", "A10"])
+    }
+
+    func testSameRoomNumberInDifferentBuildingsStaysSeparate() throws {
+        // 合成桥接记录：不同楼栋的101不能合并空闲节次。
+        let raw = """
+        {"ok":true,"sections":[
+          {"period":1,"rooms":[{"room":"101","capacity":30,"building":"02|03","building_name":"合成甲楼","campus":"02"}]},
+          {"period":2,"rooms":[{"room":"101","capacity":40,"building":"02|20","building_name":"合成乙楼","campus":"02"}]}
+        ]}
+        """
+        let page = try parse(raw)
+        XCTAssertEqual(page.roomRows.count, 2)
+        XCTAssertEqual(Set(page.roomRows.map(\.id)).count, 2)
+        XCTAssertEqual(page.roomRows.first { $0.building == "02|03" }?.periods, [1])
+        XCTAssertEqual(page.buildingOptions.map(\.value), ["02|03", "02|20"])
+    }
+
+    func testSelectedDateUsesConfiguredTermStart() {
+        // 合成校历：验证周次随所选日期自动换周。
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        var settings = AppSettings()
+        settings.termStartEpochDay = EpochDay.day(from: date(2026, 8, 31, 0, calendar), calendar: calendar)
+        settings.termStartXnm = 2026
+        settings.termStartTerm = 1
+        let start = settings.termStart(for: TermSpec(xnm: 2026, term: 1), calendar: calendar)
+        XCTAssertEqual(TermCalculator.weekOf(termStart: start, today: date(2026, 12, 13, 12, calendar), calendar: calendar), 15)
+        XCTAssertEqual(TermCalculator.weekOf(termStart: start, today: date(2026, 12, 14, 12, calendar), calendar: calendar), 16)
+    }
+
+    @MainActor
+    func testOnlySuccessfulLoginSyncTriggersQueryRefresh() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = AppModel(settingsStore: SettingsStore(directory: directory),
+                             cache: ScheduleCache(directory: directory))
+        // 合成验证码前的状态变化，空闲状态不能当作登录完成。
+        model.phase = .syncing("合成登录过程")
+        model.phase = .idle
+        XCTAssertEqual(model.sessionRevision, 0)
+        model.apply(.failure("合成登录失败"))
+        XCTAssertEqual(model.sessionRevision, 0)
+        model.apply(.success(CachedSchedule(xnm: 2026, term: 1)))
+        XCTAssertEqual(model.sessionRevision, 1)
+    }
+
     // MARK: - 首页工具
 
     func testMondayBasedWeekday() {
@@ -154,36 +206,6 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(page.pageSize, 10)
         XCTAssertEqual(page.totalCount, 496)
         XCTAssertEqual(page.totalRooms, 1)
-    }
-
-    @MainActor
-    func testOnlySuccessfulLoginSyncTriggersQueryRefresh() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let model = AppModel(settingsStore: SettingsStore(directory: directory),
-                             cache: ScheduleCache(directory: directory))
-        // 合成验证码前的状态变化，空闲状态不能当作登录完成。
-        model.phase = .syncing("合成登录过程")
-        model.phase = .idle
-        XCTAssertEqual(model.sessionRevision, 0)
-        model.apply(.failure("合成登录失败"))
-        XCTAssertEqual(model.sessionRevision, 0)
-        model.apply(.success(CachedSchedule(xnm: 2026, term: 1)))
-        XCTAssertEqual(model.sessionRevision, 1)
-    }
-
-    func testSelectedDateUsesConfiguredTermStart() {
-        // 合成校历：验证周次随所选日期自动换周。
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
-        var settings = AppSettings()
-        settings.termStartEpochDay = EpochDay.day(from: date(2026, 8, 31, 0, calendar), calendar: calendar)
-        settings.termStartXnm = 2026
-        settings.termStartTerm = 1
-        let start = settings.termStart(for: TermSpec(xnm: 2026, term: 1), calendar: calendar)
-        XCTAssertEqual(TermCalculator.weekOf(termStart: start, today: date(2026, 12, 13, 12, calendar), calendar: calendar), 15)
-        XCTAssertEqual(TermCalculator.weekOf(termStart: start, today: date(2026, 12, 14, 12, calendar), calendar: calendar), 16)
     }
 
     private func date(
