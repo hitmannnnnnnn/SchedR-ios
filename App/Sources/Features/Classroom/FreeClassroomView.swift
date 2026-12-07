@@ -92,12 +92,9 @@ struct FreeClassroomView: View {
             queryPage = 1
         }
         .onChange(of: model.phase) { _, newValue in
-            guard awaitingRelogin, !newValue.isSyncing else { return }
-            awaitingRelogin = false
-            if page.needsLogin {
-                Task { await load() }
-            }
+            if case .failed = newValue { awaitingRelogin = false }
         }
+        .onChange(of: model.sessionRevision) { _, _ in awaitingRelogin = false }
     }
 
     // MARK: - 条件
@@ -342,7 +339,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)"
+        "\(day.rawValue)|\(effectiveDateText)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
     }
 
     private var effectiveDate: Date {

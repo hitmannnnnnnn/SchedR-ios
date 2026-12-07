@@ -156,6 +156,23 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(page.totalRooms, 1)
     }
 
+    @MainActor
+    func testOnlySuccessfulLoginSyncTriggersQueryRefresh() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = AppModel(settingsStore: SettingsStore(directory: directory),
+                             cache: ScheduleCache(directory: directory))
+        // 合成验证码前的状态变化，空闲状态不能当作登录完成。
+        model.phase = .syncing("合成登录过程")
+        model.phase = .idle
+        XCTAssertEqual(model.sessionRevision, 0)
+        model.apply(.failure("合成登录失败"))
+        XCTAssertEqual(model.sessionRevision, 0)
+        model.apply(.success(CachedSchedule(xnm: 2026, term: 1)))
+        XCTAssertEqual(model.sessionRevision, 1)
+    }
+
     private func date(
         _ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ calendar: Calendar
     ) -> Date {

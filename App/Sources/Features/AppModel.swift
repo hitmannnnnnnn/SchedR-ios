@@ -35,6 +35,8 @@ final class AppModel {
     var settings: AppSettings
     var schedule: CachedSchedule?
     var phase: Phase = .idle
+    /// 仅在登录同步成功后递增，验证码弹窗和登录失败不会触发查询刷新。
+    var sessionRevision = 0
 
     /// 当前查看的周次（1 起）；0 表示还没确定
     var week: Int = 0
@@ -366,13 +368,14 @@ final class AppModel {
         }
     }
 
-    private func apply(_ outcome: ScheduleRepository.SyncOutcome) {
+    func apply(_ outcome: ScheduleRepository.SyncOutcome) {
         switch outcome {
         case .success(let schedule):
             self.schedule = schedule
             self.settings = settingsStore.current
             self.week = EffectiveCourses.currentWeek(self.settings)
             self.phase = .idle
+            self.sessionRevision += 1
             refreshWidgetSnapshot()
             Task { await self.rescheduleReminders() }
 
