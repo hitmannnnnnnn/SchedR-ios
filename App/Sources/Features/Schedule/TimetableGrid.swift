@@ -195,20 +195,28 @@ struct TimetableGrid: View {
 
     private func courseCell(_ course: CourseBlock, rect: CGRect, ended: Bool) -> some View {
         let color = CoursePalette.color(for: course.name)
+        let place = PlaceText.parse(course.place)
         return VStack(alignment: .leading, spacing: 1.5) {
             Text(course.name)
                 .font(.system(size: 11.5, weight: .semibold))
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .fixedSize(horizontal: false, vertical: true)
-            if !course.place.isEmpty {
-                // 教室始终显示：这是「一眼定位」的关键，跨几节都要看得见
-                Text("@\(course.place)")
-                    .font(.system(size: 9.5, weight: .medium))
+            if !place.room.isEmpty {
+                // 房间号单独一行、字号比课程名小一点但比楼名大，保证一眼能读到
+                Text("@\(place.room)")
+                    .font(.system(size: 10.5, weight: .semibold))
                     .lineLimit(2)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.7)
                     .fixedSize(horizontal: false, vertical: true)
-                    .opacity(0.92)
+                    .opacity(0.95)
+                if !place.building.isEmpty {
+                    Text(place.building)
+                        .font(.system(size: 8.5))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 0)
         }

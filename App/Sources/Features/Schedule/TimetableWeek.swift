@@ -85,19 +85,113 @@ enum WeekDates {
     }
 }
 
+/// 教室文字拆成「楼 + 房间号」。
+///
+/// 教务给的是 `teachingBuildingName + classroomName` 直接拼起来的，
+/// 例如「第二公共教学楼A-506」。整串塞进 48pt 宽的格子里必然被截成
+/// 「第二公…」，用户就看不到真正要去的房间了。
+///
+/// 所以按「末尾的房间号」切开：房间号（A-506 / 101 / 1-101）用大一号的字
+/// 单独显示，楼名用小字放下面。拆不出来（例如「体育馆」「祥云运动场」）
+/// 就原样返回，由调用方按普通文本处理。
+enum PlaceText {
+
+    struct Parts: Equatable {
+        /// 楼名，可能为空
+        let building: String
+        /// 房间号或完整地点
+        let room: String
+    }
+
+    static func parse(_ raw: String) -> Parts {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return Parts(building: "", room: "") }
+
+        let chars = Array(text)
+        guard let last = chars.last, last.isNumber else {
+            return Parts(building: "", room: text)
+        }
+
+        // 末尾必须是数字，往前吞掉「数字 - 数字 - 数字」这种多段房号
+        var start = chars.count
+        while start > 0, chars[start - 1].isNumber { start -= 1 }
+        while start >= 2, isSeparator(chars[start - 1]), chars[start - 2].isNumber {
+            start -= 2
+            while start > 0, chars[start - 1].isNumber { start -= 1 }
+        }
+        // 允许房号前面带楼栋字母：A-506 / B101
+        if start >= 2, isSeparator(chars[start - 1]), isLetter(chars[start - 2]) {
+            start -= 2
+        } else if start >= 1, isLetter(chars[start - 1]) {
+            start -= 1
+        }
+
+        let room = String(chars[start...]).trimmingCharacters(in: .whitespaces)
+        let building = String(chars[..<start]).trimmingCharacters(in: .whitespaces)
+        // 房号太长（比如整串是「2024级实验班」）就不拆，避免把正常地点切断
+        guard !room.isEmpty, room.count <= 12 else {
+            return Parts(building: "", room: text)
+        }
+        return Parts(building: building, room: room)
+    }
+
+    private static func isSeparator(_ c: Character) -> Bool {
+        c == "-" || c == "－" || c == "—" || c == "–" || c == "#"
+    }
+
+    private static func isLetter(_ c: Character) -> Bool {
+        c.isASCII && c.isLetter
+    }
+}
+
 /// 顶部周条的一格。
 struct TimetableWeekChip: Identifiable, Equatable {
     let week: Int
-    /// 这一周有课的星期集合（1=周一 … 7=周日）
-    let busyDays: Set<Int>
+    /// 这一周 5 个时段各自有课的星期集合（1=周一 … 7=周日）
+    let slots: [Set<Int>]
     /// 是不是「当前周」
     let isCurrent: Bool
 
     var id: Int { week }
 }
 
+/// 周条上「一天里的 5 个时段」。
+///
+/// 参照 XDYOU：不是「一天一个点」，而是把一天切成 5 段（1-2 节 / 3-4 节 /
+/// 5-6 节 / 7-8 节 / 9 节及以后），这样周条能同时表达「哪天有课」和
+/// 「那天是上午还是晚上有课」。
+enum TimetableSlot {
+    static let count = 5
+
+    /// 节次 → 时段下标（0…4）
+    static func slot(ofPeriod period: Int) -> Int {
+        let p = max(period, 1)
+        return min((p - 1) / 2, count - 1)
+    }
+
+    /// 时段 → 该时段最后一节（用来判断「这段过没过」）
+    static func lastPeriod(ofSlot slot: Int) -> Int {
+        min((max(slot, 0) + 1) * 2, 10)
+    }
+}
+
 enum WeekStrip {
 
+    /// 把一天的课摊到 5 个时段上
+    static func slots(_ courses: [CourseBlock]) -> [Set<Int>] {
+        var result = Array(repeating: Set<Int>(), count: TimetableSlot.count)
+        for course in courses {
+            guard (1...7).contains(course.dayOfWeek) else { continue }
+            let first = TimetableSlot.slot(ofPeriod: course.startPeriod)
+            let last = TimetableSlot.slot(ofPeriod: course.endPeriod)
+            for slot in min(first, last)...max(first, last) {
+                result[slot].insert(course.dayOfWeek)
+            }
+        }
+        return result
+    }
+
+    /// 这一周有课的星期集合（1=周一 … 7=周日）
     static func busyDays(_ courses: [CourseBlock]) -> Set<Int> {
         Set(courses.map(\.dayOfWeek).filter { (1...7).contains($0) })
     }
@@ -113,10 +207,32 @@ enum WeekStrip {
         return (1...weekCount).map { week in
             TimetableWeekChip(
                 week: week,
-                busyDays: busyDays(coursesByWeek[week] ?? []),
+                slots: slots(coursesByWeek[week] ?? []),
                 isCurrent: week == currentWeek
             )
         }
+    }
+
+    /// 这个点代表的那节课是不是已经过去了。
+    ///
+    /// 只有「当前周」才需要按时间细算；过去的周整体都算过去，将来的周都不算。
+    static func isPast(
+        week: Int,
+        day: Int,
+        slot: Int,
+        currentWeek: Int,
+        today: Int,
+        nowMinutes: Int,
+        periodTimes: [PeriodTime]
+    ) -> Bool {
+        guard currentWeek > 0, week <= currentWeek else { return false }
+        if week < currentWeek { return true }
+        if day < today { return true }
+        if day > today { return false }
+        let last = TimetableSlot.lastPeriod(ofSlot: slot)
+        guard let time = periodTimes.first(where: { $0.period == last }),
+              let end = TimetableNow.minutes(of: time.endText) else { return false }
+        return nowMinutes >= end
     }
 }
 

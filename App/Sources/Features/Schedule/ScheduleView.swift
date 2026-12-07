@@ -6,8 +6,8 @@ struct ScheduleView: View {
     @State private var selectedCourse: CourseBlock?
     /// 最近一次同步检测到的课表异动（顶部横幅用）
     @State private var changeSection: CourseChangeSummary.Section?
-    /// 每一周有课的星期集合（周条上的小点）
-    @State private var weekBusy: [Int: Set<Int>] = [:]
+    /// 每一周、每个时段有课的星期（周条上的点阵）
+    @State private var weekSlots: [Int: [Set<Int>]] = [:]
     /// 每分钟推一次，用于「现在」红线和已上完课程的压暗
     @State private var nowTick = Date()
     /// 「现在」只自动滚一次，避免用户自己滚动后被拽回去
@@ -84,16 +84,16 @@ struct ScheduleView: View {
                 if model.holidays.isEmpty {
                     await model.loadHolidays()
                 }
-                rebuildWeekBusy()
+                rebuildWeekSlots()
                 reloadChanges()
             }
             .onChange(of: model.phase) { _, phase in
                 // 同步结束后刷新横幅：异动是同步时写进 CourseChangeStore 的
                 if case .syncing = phase { return }
-                rebuildWeekBusy()
+                rebuildWeekSlots()
                 reloadChanges()
             }
-            .onChange(of: model.weekCount) { _, _ in rebuildWeekBusy() }
+            .onChange(of: model.weekCount) { _, _ in rebuildWeekSlots() }
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { tick in
                 nowTick = tick
             }
@@ -121,19 +121,19 @@ struct ScheduleView: View {
 
     // MARK: - 周条
 
-    /// 顶部周条：横向滚动的「第 N 周」+ 一周七个小点（有课的点亮）。
+    /// 顶部周条：横向滚动的「第 N 周」+ 一周 5 时段 × 每天的小点阵。
     ///
     /// 原来只有「← 第 15 / 19 周 →」，得一下一下点才能知道哪几周忙；
-    /// 现在整学期的分布一眼可见，点哪周跳哪周。
+    /// 现在整学期的分布一眼可见（亮=有课，暗=已上过，灰=没课），点哪周跳哪周。
     private var weekStrip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     ForEach(chips) { chip in
                         weekChip(chip).id(chip.week)
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 5)
             }
             .onAppear { proxy.scrollTo(model.week, anchor: .center) }
@@ -147,47 +147,44 @@ struct ScheduleView: View {
 
     private func weekChip(_ chip: TimetableWeekChip) -> some View {
         let selected = chip.week == model.week
-        return VStack(spacing: 5) {
+        return VStack(spacing: 4) {
             Text("第\(chip.week)周")
-                .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                .font(.system(size: 10, weight: chip.isCurrent ? .bold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(selected ? Color.accentColor : Color.primary)
-            HStack(spacing: 2.5) {
-                ForEach(1...7, id: \.self) { day in
-                    Circle()
-                        .fill(dotColor(chip, day: day))
-                        .frame(width: 3.5, height: 3.5)
-                        .overlay {
-                            // 当前周的今天再套一个圈
-                            if chip.isCurrent, day == todayWeekday {
-                                Circle()
-                                    .strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 0.8)
-                                    .padding(-1.6)
-                            }
+            VStack(spacing: 2.5) {
+                ForEach(0..<TimetableSlot.count, id: \.self) { slot in
+                    HStack(spacing: 2.5) {
+                        ForEach(1...max(model.visibleDays, 1), id: \.self) { day in
+                            Circle()
+                                .fill(Color.accentColor.opacity(dotAlpha(chip, day: day, slot: slot)))
+                                .frame(width: 3, height: 3)
                         }
+                    }
                 }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 7)
         .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? Color.accentColor.opacity(0.14) : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(
-                    selected ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1
-                )
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.18) : Color.clear)
         )
         .contentShape(Rectangle())
         .onTapGesture { model.setWeek(chip.week) }
     }
 
-    private func dotColor(_ chip: TimetableWeekChip, day: Int) -> Color {
-        chip.busyDays.contains(day)
-            ? Color.accentColor.opacity(chip.isCurrent ? 1 : 0.75)
-            : Color.secondary.opacity(0.22)
+    /// 点阵透明度：有课未上完 1.0 / 有课已上过 0.4 / 没课 0.2
+    private func dotAlpha(_ chip: TimetableWeekChip, day: Int, slot: Int) -> Double {
+        let occupied = chip.slots.indices.contains(slot) && chip.slots[slot].contains(day)
+        guard occupied else { return 0.2 }
+        let past = WeekStrip.isPast(
+            week: chip.week, day: day, slot: slot,
+            currentWeek: currentWeekNo, today: todayWeekday,
+            nowMinutes: TimetableNow.minutes(of: nowTick),
+            periodTimes: model.periodTimes
+        )
+        return past ? 0.4 : 1
     }
 
     // MARK: - 数据
@@ -197,22 +194,22 @@ struct ScheduleView: View {
         return (1...count).map { week in
             TimetableWeekChip(
                 week: week,
-                busyDays: weekBusy[week] ?? [],
+                slots: weekSlots[week] ?? [],
                 isCurrent: week == currentWeekNo
             )
         }
     }
 
-    private func rebuildWeekBusy() {
+    private func rebuildWeekSlots() {
         guard model.schedule != nil else {
-            weekBusy = [:]
+            weekSlots = [:]
             return
         }
-        var result: [Int: Set<Int>] = [:]
+        var result: [Int: [Set<Int>]] = [:]
         for week in 1...max(model.weekCount, 1) {
-            result[week] = WeekStrip.busyDays(model.courses(forWeek: week))
+            result[week] = WeekStrip.slots(model.courses(forWeek: week))
         }
-        weekBusy = result
+        weekSlots = result
     }
 
     private func reloadChanges() {

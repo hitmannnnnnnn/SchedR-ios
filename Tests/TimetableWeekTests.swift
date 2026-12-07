@@ -130,17 +130,30 @@ final class TimetableWeekTests: XCTestCase {
         XCTAssertEqual(WeekDates.monthText(week: 15, termStartEpochDay: start, calendar: cal), "12月")
     }
 
-    // MARK: - 周条小点
+    // MARK: - 周条点阵
 
-    func testBusyDaysDeduplicatesAndIgnoresBadRows() {
-        let busy = WeekStrip.busyDays([
+    func testSlotsSpreadCoursesAndIgnoreBadRows() {
+        let slots = WeekStrip.slots([
             course("高数", day: 1, start: 1, end: 2),
             course("高数", day: 1, start: 3, end: 4),
             course("英语", day: 5, start: 1, end: 1),
             course("脏数据", day: 0, start: 1, end: 1),
             course("脏数据", day: 9, start: 1, end: 1)
         ])
-        XCTAssertEqual(busy, [1, 5])
+        XCTAssertEqual(slots.count, 5)
+        XCTAssertEqual(slots[0], [1, 5])   // 1-2 节：周一 + 周五
+        XCTAssertEqual(slots[1], [1])      // 3-4 节：只有周一
+        XCTAssertEqual(slots[2], [])
+        XCTAssertEqual(slots[3], [])
+        XCTAssertEqual(slots[4], [])
+    }
+
+    func testSlotMappingCoversTenPeriods() {
+        XCTAssertEqual((1...10).map { TimetableSlot.slot(ofPeriod: $0) }, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+        XCTAssertEqual((0...4).map { TimetableSlot.lastPeriod(ofSlot: $0) }, [2, 4, 6, 8, 10])
+        // 越界输入不崩
+        XCTAssertEqual(TimetableSlot.slot(ofPeriod: 0), 0)
+        XCTAssertEqual(TimetableSlot.slot(ofPeriod: 30), 4)
     }
 
     func testWeekStripBuildsEveryWeek() {
@@ -150,9 +163,9 @@ final class TimetableWeekTests: XCTestCase {
             currentWeek: 3
         )
         XCTAssertEqual(chips.map(\.week), [1, 2, 3])
-        XCTAssertEqual(chips[0].busyDays, [2])
-        XCTAssertEqual(chips[1].busyDays, [])
-        XCTAssertEqual(chips[2].busyDays, [6])
+        XCTAssertEqual(chips[0].slots.first, [2])
+        XCTAssertTrue(chips[1].slots.allSatisfy(\.isEmpty))
+        XCTAssertEqual(chips[2].slots.first, [6])
         XCTAssertEqual(chips.map(\.isCurrent), [false, false, true])
     }
 
@@ -217,6 +230,53 @@ final class TimetableWeekTests: XCTestCase {
                 now: date(2026, 12, 7, 22, 0), periodTimes: times, rows: 2,
                 cellHeight: 68, calendar: cal
             )
+        )
+    }
+
+    // MARK: - 教室拆分
+
+    func testPlaceSplitsBuildingAndRoom() {
+        XCTAssertEqual(
+            PlaceText.parse("第二公共教学楼A-506"),
+            PlaceText.Parts(building: "第二公共教学楼", room: "A-506")
+        )
+        XCTAssertEqual(
+            PlaceText.parse("明理楼101"),
+            PlaceText.Parts(building: "明理楼", room: "101")
+        )
+        XCTAssertEqual(
+            PlaceText.parse("教1-101"),
+            PlaceText.Parts(building: "教", room: "1-101")
+        )
+        XCTAssertEqual(
+            PlaceText.parse("  第二公共教学楼 A-506 "),
+            PlaceText.Parts(building: "第二公共教学楼", room: "A-506")
+        )
+    }
+
+    func testPlaceWithoutDigitsStaysWhole() {
+        XCTAssertEqual(
+            PlaceText.parse("体育馆"),
+            PlaceText.Parts(building: "", room: "体育馆")
+        )
+        XCTAssertEqual(
+            PlaceText.parse("祥云运动场"),
+            PlaceText.Parts(building: "", room: "祥云运动场")
+        )
+    }
+
+    func testPlaceOnlyRoom() {
+        XCTAssertEqual(PlaceText.parse("A-221"), PlaceText.Parts(building: "", room: "A-221"))
+        XCTAssertEqual(PlaceText.parse("101"), PlaceText.Parts(building: "", room: "101"))
+    }
+
+    func testPlaceEmptyAndFallback() {
+        XCTAssertEqual(PlaceText.parse(""), PlaceText.Parts(building: "", room: ""))
+        XCTAssertEqual(PlaceText.parse("   "), PlaceText.Parts(building: "", room: ""))
+        // 末尾不是数字（括号注释）时不拆，原样显示，避免把正常地点切断
+        XCTAssertEqual(
+            PlaceText.parse("B-506（东）"),
+            PlaceText.Parts(building: "", room: "B-506（东）")
         )
     }
 
