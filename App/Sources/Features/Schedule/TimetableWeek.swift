@@ -97,10 +97,56 @@ enum WeekDates {
 enum PlaceText {
 
     struct Parts: Equatable {
-        /// 楼名，可能为空
+        /// 楼的简称（一公教 / 二公教 …），可能为空
         let building: String
         /// 房间号或完整地点
         let room: String
+
+        /// 拼成一行，如「二公教 A-506」；只有房间号时就是「A-506」
+        var summary: String {
+            if building.isEmpty { return room }
+            if room.isEmpty { return building }
+            return "\(building) \(room)"
+        }
+    }
+
+    /// 楼的简称对照表。
+    ///
+    /// 教务给的全称在 48pt 宽的格子里放不下，而学生日常说的都是
+    /// 「一公教」「二公教」（第一/第二公共教学楼的简称）。
+    private static let digits = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+
+    /// 把全称缩成学生嘴里的叫法；认不出来的原样返回（例如「体育馆」）。
+    static func abbreviate(_ building: String) -> String {
+        let text = building.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return "" }
+
+        for (index, digit) in digits.enumerated() {
+            // 第一公共教学楼 → 一公教
+            if text == "第\(digit)公共教学楼" { return "\(digit)公教" }
+            // 第一教学楼 → 一教
+            if text == "第\(digit)教学楼" { return "\(digit)教" }
+            // 第一公共教学楼A座 → 一公教A座
+            if text.hasPrefix("第\(digit)公共教学楼") {
+                return "\(digit)公教" + text.dropFirst("第\(digit)公共教学楼".count)
+            }
+            if text.hasPrefix("第\(digit)教学楼") {
+                return "\(digit)教" + text.dropFirst("第\(digit)教学楼".count)
+            }
+            // 兜底：阿拉伯数字写法「第2公共教学楼」
+            if index < 9 {
+                let arabic = "第\(index + 1)公共教学楼"
+                if text == arabic { return "\(digit)公教" }
+                if text.hasPrefix(arabic) {
+                    return "\(digit)公教" + text.dropFirst(arabic.count)
+                }
+            }
+        }
+        // 没有序号但带「公共教学楼」：把所有「公共教学楼」换成「公教」
+        if text.contains("公共教学楼") {
+            return text.replacingOccurrences(of: "公共教学楼", with: "公教")
+        }
+        return text
     }
 
     static func parse(_ raw: String) -> Parts {
@@ -132,7 +178,8 @@ enum PlaceText {
         guard !room.isEmpty, room.count <= 12 else {
             return Parts(building: "", room: text)
         }
-        return Parts(building: building, room: room)
+        // 楼名换成简称：格子里放得下，而且是学生自己叫的名字
+        return Parts(building: abbreviate(building), room: room)
     }
 
     private static func isSeparator(_ c: Character) -> Bool {

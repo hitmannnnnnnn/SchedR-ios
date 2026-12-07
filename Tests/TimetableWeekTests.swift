@@ -236,9 +236,10 @@ final class TimetableWeekTests: XCTestCase {
     // MARK: - 教室拆分
 
     func testPlaceSplitsBuildingAndRoom() {
+        // 楼名同时换成学生自己叫的简称（第二公共教学楼 → 二公教）
         XCTAssertEqual(
             PlaceText.parse("第二公共教学楼A-506"),
-            PlaceText.Parts(building: "第二公共教学楼", room: "A-506")
+            PlaceText.Parts(building: "二公教", room: "A-506")
         )
         XCTAssertEqual(
             PlaceText.parse("明理楼101"),
@@ -250,8 +251,25 @@ final class TimetableWeekTests: XCTestCase {
         )
         XCTAssertEqual(
             PlaceText.parse("  第二公共教学楼 A-506 "),
-            PlaceText.Parts(building: "第二公共教学楼", room: "A-506")
+            PlaceText.Parts(building: "二公教", room: "A-506")
         )
+    }
+
+    func testBuildingAbbreviation() {
+        XCTAssertEqual(PlaceText.abbreviate("第一公共教学楼"), "一公教")
+        XCTAssertEqual(PlaceText.abbreviate("第二公共教学楼"), "二公教")
+        XCTAssertEqual(PlaceText.abbreviate("第三公共教学楼"), "三公教")
+        XCTAssertEqual(PlaceText.abbreviate("第五公共教学楼"), "五公教")
+        XCTAssertEqual(PlaceText.abbreviate("第2公共教学楼"), "二公教")
+        XCTAssertEqual(PlaceText.abbreviate("第一教学楼"), "一教")
+        XCTAssertEqual(PlaceText.abbreviate("第三教学楼"), "三教")
+        // 带楼栋后缀时保留后缀
+        XCTAssertEqual(PlaceText.abbreviate("第二公共教学楼A座"), "二公教A座")
+        // 认不出来的原样返回
+        XCTAssertEqual(PlaceText.abbreviate("明理楼"), "明理楼")
+        XCTAssertEqual(PlaceText.abbreviate(""), "")
+        XCTAssertEqual(PlaceText.parse("第一公共教学楼A-506").summary, "一公教 A-506")
+        XCTAssertEqual(PlaceText.parse("体育馆").summary, "体育馆")
     }
 
     func testPlaceWithoutDigitsStaysWhole() {

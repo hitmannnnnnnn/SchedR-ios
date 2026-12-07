@@ -121,54 +121,72 @@ struct ScheduleView: View {
 
     // MARK: - 周条
 
-    /// 顶部周条：横向滚动的「第 N 周」+ 一周 5 时段 × 每天的小点阵。
+    /// 顶部周条：横向滚动的「第 N 周」+ 一周 5 时段 × 每天的点阵。
     ///
     /// 原来只有「← 第 15 / 19 周 →」，得一下一下点才能知道哪几周忙；
     /// 现在整学期的分布一眼可见（亮=有课，暗=已上过，灰=没课），点哪周跳哪周。
+    ///
+    /// 一屏放四格：格宽按当前屏幕宽度算出来，不写死某台设备，
+    /// 换成 iPad 或小屏机仍是「四格」这个比例。
     private var weekStrip: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(chips) { chip in
-                        weekChip(chip).id(chip.week)
+        GeometryReader { geo in
+            let spacing: CGFloat = 8
+            let side: CGFloat = 12
+            let perScreen: CGFloat = 4
+            let chipWidth = max((geo.size.width - side * 2 - spacing * (perScreen - 1)) / perScreen, 62)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: spacing) {
+                        ForEach(chips) { chip in
+                            weekChip(chip, width: chipWidth).id(chip.week)
+                        }
                     }
+                    .padding(.horizontal, side)
+                    .padding(.vertical, 6)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-            }
-            .onAppear { proxy.scrollTo(model.week, anchor: .center) }
-            .onChange(of: model.week) { _, week in
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    proxy.scrollTo(week, anchor: .center)
+                .onAppear { proxy.scrollTo(model.week, anchor: .center) }
+                .onChange(of: model.week) { _, week in
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        proxy.scrollTo(week, anchor: .center)
+                    }
                 }
             }
         }
+        .frame(height: weekStripHeight)
     }
 
-    private func weekChip(_ chip: TimetableWeekChip) -> some View {
+    /// 周条高度：标题 13pt + 点阵 5 行，给足余量不写死在某台机器上
+    private var weekStripHeight: CGFloat { 84 }
+
+    private func weekChip(_ chip: TimetableWeekChip, width: CGFloat) -> some View {
         let selected = chip.week == model.week
-        return VStack(spacing: 4) {
+        let columns = max(model.visibleDays, 1)
+        let gap: CGFloat = 3.5
+        let inset: CGFloat = 9
+        let dot = min(6.5, max((width - inset * 2 - gap * CGFloat(columns - 1)) / CGFloat(columns), 4))
+        return VStack(spacing: 6) {
             Text("第\(chip.week)周")
-                .font(.system(size: 10, weight: chip.isCurrent ? .bold : .regular))
+                .font(.system(size: 12.5, weight: chip.isCurrent ? .bold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(selected ? Color.accentColor : Color.primary)
-            VStack(spacing: 2.5) {
+                .lineLimit(1)
+            VStack(spacing: gap) {
                 ForEach(0..<TimetableSlot.count, id: \.self) { slot in
-                    HStack(spacing: 2.5) {
-                        ForEach(1...max(model.visibleDays, 1), id: \.self) { day in
+                    HStack(spacing: gap) {
+                        ForEach(1...columns, id: \.self) { day in
                             Circle()
                                 .fill(Color.accentColor.opacity(dotAlpha(chip, day: day, slot: slot)))
-                                .frame(width: 3, height: 3)
+                                .frame(width: dot, height: dot)
                         }
                     }
                 }
             }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
+        .frame(width: width)
+        .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected ? Color.accentColor.opacity(0.18) : Color.clear)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.16) : Color.clear)
         )
         .contentShape(Rectangle())
         .onTapGesture { model.setWeek(chip.week) }

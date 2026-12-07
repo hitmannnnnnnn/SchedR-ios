@@ -92,6 +92,12 @@ struct TimetableGrid: View {
         return TimetableNow.hasEnded(course, now: now, periodTimes: periodTimes)
     }
 
+    /// 地点里带数字才当门牌号加 `@`（「@A-506」），
+    /// 场馆名（「祥云运动场」）直接原样写。
+    private func roomLabel(_ room: String) -> String {
+        room.contains(where: \.isNumber) ? "@\(room)" : room
+    }
+
     // MARK: - 表头
 
     private func headerCells(_ layout: TimetableLayout) -> some View {
@@ -196,27 +202,33 @@ struct TimetableGrid: View {
     private func courseCell(_ course: CourseBlock, rect: CGRect, ended: Bool) -> some View {
         let color = CoursePalette.color(for: course.name)
         let place = PlaceText.parse(course.place)
+        // 一节课占几格决定字能写多大、能写几行：两节连堂别浪费下面那格
+        let span = max(rect.height / cellHeight, 1)
+        let nameFont: CGFloat = span >= 1.9 ? 12.5 : (span >= 1.45 ? 11.5 : 10.5)
+        let nameLines = span >= 1.9 ? 5 : (span >= 1.45 ? 3 : 2)
+        let roomFont: CGFloat = span >= 1.9 ? 11.5 : 10.5
         return VStack(alignment: .leading, spacing: 1.5) {
             Text(course.name)
-                .font(.system(size: 11.5, weight: .semibold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+                .font(.system(size: nameFont, weight: .semibold))
+                .lineLimit(nameLines)
+                .minimumScaleFactor(0.75)
                 .fixedSize(horizontal: false, vertical: true)
             if !place.room.isEmpty {
-                // 房间号单独一行、字号比课程名小一点但比楼名大，保证一眼能读到
-                Text("@\(place.room)")
-                    .font(.system(size: 10.5, weight: .semibold))
+                // 房间号单独一行、字号比课程名小一点但比楼名大，保证一眼能读到。
+                // 场馆（祥云运动场、体育馆）不是门牌号，不加 @ 前缀。
+                Text(roomLabel(place.room))
+                    .font(.system(size: roomFont, weight: .semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(0.95)
-                if !place.building.isEmpty {
-                    Text(place.building)
-                        .font(.system(size: 8.5))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .foregroundStyle(.secondary)
-                }
+            }
+            if !place.building.isEmpty {
+                Text(place.building)
+                    .font(.system(size: span >= 1.9 ? 10 : 9, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
