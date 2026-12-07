@@ -3415,6 +3415,21 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         notes = []
         if not parsed["sections"]:
             notes.append("教务页面未返回可查询节次")
+        if is_future and not code:
+            # 整校区HTML没有楼栋身份，同节同名记录不能合并成同一教室。
+            ambiguous = set()
+            for section in parsed["sections"]:
+                seen = set()
+                for room in section["rooms"]:
+                    name = room["room"]
+                    if name in seen:
+                        ambiguous.add(name)
+                    seen.add(name)
+            if ambiguous:
+                for section in parsed["sections"]:
+                    section["rooms"] = [room for room in section["rooms"] if room["room"] not in ambiguous]
+                diag["ambiguous_names_removed"] = len(ambiguous)
+                notes.append("结果不完整：已排除%d个缺少楼栋标识的同名教室或场地" % len(ambiguous))
         if building_errors:
             notes.append("教学楼列表加载失败（%s）" % "；".join(building_errors))
         current = next((item["name"] for item in buildings

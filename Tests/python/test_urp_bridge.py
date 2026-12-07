@@ -667,6 +667,10 @@ replay = WestTomorrowReplay(west_page)
 with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", tomorrow_date))
 assert result["ok"] and result["diag"]["parsed"]["rooms"] == 2139, result
+assert result["diag"]["ambiguous_names_removed"] == 7
+assert "结果不完整" in result["note"]
+assert all(r["room"] != "117" for section in result["sections"] for r in section["rooms"])
+assert sum(len(section["rooms"]) for section in result["sections"]) == 1999
 assert len(result["buildings"]) == 13 and {b["campus"] for b in result["buildings"]} == {"01"}
 assert replay.calls[0] == ("POST", "https://example.edu" + urp_bridge.CLASSROOM_TODAY_PATH,
                            {"position": "01_n", "xqm": "西区"})
