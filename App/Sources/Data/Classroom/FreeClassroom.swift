@@ -142,7 +142,7 @@ final class FreeClassroomRepository {
     /// 查某教学楼某一天的空闲教室；`building` 传空表示教务默认的那栋
     func fetch(building: String, date: String) throws -> FreeClassroom.Page {
         try bridge.start()
-        let args: [PythonArgument] = [.string(""), .string(building), .string(date)]
+        let args: [ScheduleRepository.PythonArgument] = [.string(""), .string(building), .string(date)]
         let raw: String
         do {
             raw = try bridge.call("urp_bridge", "fetch_free_classroom", args)
