@@ -18,6 +18,18 @@ struct ScheduleView: View {
             VStack(spacing: 0) {
                 weekStrip
 
+                if let line = syncLine {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text(line).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 4)
+                }
+
                 if let banner = model.termPhase.bannerText {
                     HStack(spacing: 6) {
                         Image(systemName: "info.circle")
@@ -71,8 +83,8 @@ struct ScheduleView: View {
                     }
                 }
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("日程表")
+            .navigationBarTitleDisplayMode(.large)
             .sheet(item: $selectedCourse) { course in
                 CourseDetailSheet(course: course)
                     .environment(model)
@@ -291,12 +303,11 @@ struct ScheduleView: View {
         )
     }
 
-    private var title: String {
+    /// 同步中的一行进度提示（大标题固定为「日程表」，进度就放到标题下面）
+    private var syncLine: String? {
         if case .syncing(let line) = model.phase { return line }
-        return "第 \(model.week) 周"
+        return nil
     }
-
-    /// 首次进页面（或换周）时把「现在」滚到屏幕中间
     private func autoScroll(_ proxy: ScrollViewProxy) {
         guard nowForGrid != nil, !didAutoScroll else { return }
         didAutoScroll = true
