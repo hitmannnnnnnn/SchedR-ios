@@ -88,7 +88,7 @@ final class FreeClassroomTests: XCTestCase {
     func testRoomOrderIsNatural() {
         let rooms = ["C10", "C2", "A101", "D9"]
         let sorted = rooms.sorted { FreeClassroom.naturalLess($0, $1) }
-        XCTAssertEqual(sorted, ["A101", "C2", "C10", "D9"], sorted)
+        XCTAssertEqual(sorted, ["A101", "C2", "C10", "D9"], sorted.joined(separator: ","))
     }
 
     // MARK: - 首页工具
@@ -133,13 +133,13 @@ final class FreeClassroomTests: XCTestCase {
                 "room_hits": 0,
             ],
         ]
-        let line = FreeClassroom.metricsLine(diag)
+        let line = FreeClassroomRepository.metricsLine(diag)
         XCTAssertTrue(line.contains("1.1 MB"), line)
         XCTAssertTrue(line.contains("表格 0 个"), line)
         XCTAssertTrue(line.contains("iframe 1 个"), line)
         XCTAssertTrue(line.contains("「第N节」0 处"), line)
-        XCTAssertEqual(FreeClassroom.metricsLine(nil), "")
-        XCTAssertEqual(FreeClassroom.metricsLine(["tried": []]), "")
+        XCTAssertEqual(FreeClassroomRepository.metricsLine(nil), "")
+        XCTAssertEqual(FreeClassroomRepository.metricsLine(["tried": []]), "")
     }
 
     private func date(
