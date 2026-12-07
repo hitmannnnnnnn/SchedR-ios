@@ -41,12 +41,11 @@ struct ScheduleView: View {
                             ContentUnavailableView(
                                 "本周没有课程",
                                 systemImage: "calendar",
-                                description: Text("下拉或点右上角重新同步")
+                                description: Text("点右上角重新同步")
                             )
                             .frame(maxWidth: .infinity)
                             .padding(.top, 80)
                         }
-                        .refreshable { await model.syncAwaiting() }
                     } else {
                         ScrollView {
                             TimetableGrid(
@@ -64,7 +63,6 @@ struct ScheduleView: View {
                             .padding(.horizontal, 6)
                             .padding(.bottom, 24)
                         }
-                        .refreshable { await model.syncAwaiting() }
                         .onAppear { autoScroll(proxy) }
                         .onChange(of: model.week) { _, _ in
                             didAutoScroll = false
