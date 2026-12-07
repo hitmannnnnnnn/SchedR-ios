@@ -15,10 +15,14 @@ struct ScheduleView: View {
     /// 右上角「更多」里能打开的设置页
     @State private var settingsSheet: SettingsSheet?
 
-    /// 「更多」菜单里可以弹出的两个设置页
+    /// 「更多」菜单里可以弹出的设置页
     private enum SettingsSheet: String, Identifiable {
         case periodTimes
         case termStart
+        case termWeeks
+        case customCourse
+        case hiddenCourses
+        case busyBlocks
 
         var id: String { rawValue }
     }
@@ -123,7 +127,7 @@ struct ScheduleView: View {
         }
     }
 
-    /// 标题与「更多」按钮同一行：两者垂直居中对齐，避免大标题沉到按钮下面
+    /// 标题与右侧两个按钮同一行：标题上移与按钮平齐
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
             Text("日程表")
@@ -140,12 +144,23 @@ struct ScheduleView: View {
                 .buttonStyle(.borderless)
             }
 
+            Button {
+                model.startSync(captcha: nil)
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .disabled(isSyncing)
+            .accessibilityLabel("刷新日程表")
+
             Menu {
                 settingsMenu
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 44, height: 34)
+                    .frame(width: 34, height: 34)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("更多")
@@ -160,24 +175,34 @@ struct ScheduleView: View {
                     PeriodTimesEditorView()
                 case .termStart:
                     TermStartView()
+                case .termWeeks:
+                    TermWeeksEditor()
+                case .customCourse:
+                    CustomCourseEditorView()
+                case .hiddenCourses:
+                    HiddenCoursesView()
+                case .busyBlocks:
+                    BusyBlocksView()
                 }
             }
             .environment(model)
         }
     }
 
-    /// 「更多」下拉菜单：把「我的 → 课表设置」里跟日程表直接相关的项放到这里
+    /// 「更多」下拉菜单：课表设置与课程显示都收在这里，不再散在「我的」里
     @ViewBuilder
     private var settingsMenu: some View {
         Section("课表") {
+            Button {
+                settingsSheet = .customCourse
+            } label: {
+                Label("添加自定义课程", systemImage: "plus.circle")
+            }
             Toggle("显示周末", isOn: settingsBinding(\.showWeekend))
-            Picker(
-                "学期总周数（\(model.settings.termWeeks) 周）",
-                selection: settingsBinding(\.termWeeks)
-            ) {
-                ForEach(4...30, id: \.self) { weeks in
-                    Text("\(weeks) 周").tag(weeks)
-                }
+            Button {
+                settingsSheet = .termWeeks
+            } label: {
+                Label("学期总周数（\(model.settings.termWeeks) 周）", systemImage: "calendar.badge.clock")
             }
             Button {
                 settingsSheet = .periodTimes
@@ -196,13 +221,17 @@ struct ScheduleView: View {
             Toggle("调休补班", isOn: settingsBinding(\.holidayRestMark))
         }
 
-        Section {
+        Section("课程显示") {
             Button {
-                model.startSync(captcha: nil)
+                settingsSheet = .hiddenCourses
             } label: {
-                Label(isSyncing ? "同步中…" : "刷新日程表", systemImage: "arrow.clockwise")
+                Label("隐藏的课程（\(model.settings.hiddenCourses.count) 门）", systemImage: "eye.slash")
             }
-            .disabled(isSyncing)
+            Button {
+                settingsSheet = .busyBlocks
+            } label: {
+                Label("每周固定事务（\(model.settings.busyBlocks.count) 项）", systemImage: "square.grid.2x2")
+            }
         }
     }
 
@@ -409,4 +438,37 @@ struct ScheduleView: View {
             proxy.scrollTo(TimetableGrid.nowAnchor, anchor: .center)
         }
     }
+}
+
+/// 学期总周数：只放一个 Stepper，菜单里不再铺一长串周数。
+struct TermWeeksEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            Stepper(
+                value: Binding(
+                    get: { model.settings.termWeeks },
+                    set: { newValue in
+                        model.updateSettings { $0.termWeeks = newValue }
+                    }
+                ),
+                in: 4...30
+            ) {
+                LabeledContent("学期总周数", value: "\(model.settings.termWeeks) 周")
+            }
+        }
+        .navigationTitle("学期总周数")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成") { dismiss() }
+            }
+        }
+    }
+}
+
+#Preview {
+    NavigationStack { TermWeeksEditor() }
 }

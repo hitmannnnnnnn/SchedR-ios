@@ -147,14 +147,6 @@ struct ProfileView: View {
             ?? model.settings.baseUrl
     }
 
-    private var termStartText: String {
-        guard model.settings.termStartEpochDay > 0 else { return "按校历推算" }
-        let date = EpochDay.date(from: model.settings.termStartEpochDay)
-        let formatter = DateFormatter()
-        formatter.dateFormat = "M 月 d 日"
-        return formatter.string(from: date)
-    }
-
     var body: some View {
         NavigationStack {
             List {
@@ -194,41 +186,6 @@ struct ProfileView: View {
                     }
                 }
 
-                Section("课表设置") {
-                    Stepper(
-                        "学期总周数：\(model.settings.termWeeks)",
-                        value: Binding(
-                            get: { model.settings.termWeeks },
-                            set: { newValue in
-                                model.updateSettings { $0.termWeeks = newValue }
-                            }
-                        ),
-                        in: 4...30
-                    )
-                    Toggle(
-                        "显示周末",
-                        isOn: Binding(
-                            get: { model.settings.showWeekend },
-                            set: { newValue in
-                                model.updateSettings { $0.showWeekend = newValue }
-                            }
-                        )
-                    )
-                    NavigationLink {
-                        PeriodTimesEditorView()
-                    } label: {
-                        LabeledContent(
-                            "作息时间",
-                            value: "\(model.settings.periodTimes().count) 节"
-                        )
-                    }
-                    NavigationLink {
-                        TermStartView()
-                    } label: {
-                        LabeledContent("学期起始日", value: termStartText)
-                    }
-                }
-
                 Section("上课提醒") {
                     NavigationLink {
                         UpcomingRemindersView()
@@ -265,42 +222,6 @@ struct ProfileView: View {
                         step: 5
                     )
                     .disabled(!model.settings.classReminderEnabled)
-                }
-
-                Section("课程显示") {
-                    NavigationLink {
-                        CustomCourseEditorView()
-                    } label: {
-                        Label("添加自定义课程", systemImage: "plus.circle")
-                    }
-                    NavigationLink {
-                        HiddenCoursesView()
-                    } label: {
-                        LabeledContent(
-                            "隐藏的课程",
-                            value: "\(model.settings.hiddenCourses.count) 门"
-                        )
-                    }
-                    NavigationLink {
-                        BusyBlocksView()
-                    } label: {
-                        LabeledContent(
-                            "每周固定事务",
-                            value: "\(model.settings.busyBlocks.count) 项"
-                        )
-                    }
-                    Toggle("标注法定节假日", isOn: Binding(
-                        get: { model.settings.holidayMark },
-                        set: { value in
-                            model.updateSettings { $0.holidayMark = value }
-                        }
-                    ))
-                    Toggle("标注调休补班", isOn: Binding(
-                        get: { model.settings.holidayRestMark },
-                        set: { value in
-                            model.updateSettings { $0.holidayRestMark = value }
-                        }
-                    ))
                 }
 
                 Section("外观") {
