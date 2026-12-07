@@ -164,6 +164,11 @@ CPython 3.12（App/Resources/python/*.py）
 
 ### 6.1 空闲教室查询
 
+#### 具体楼栋接入的证据缺口
+
+用户要求接入具体楼栋后，已重新遍历当前6份HAR。明后天成功HTML的 `jxlh` 均为空，西区POST仅见 `position=01_n`；仅旧东区今天抓包有 `02_03`，没有明后天具体楼栋成功响应。不能据今天参数直接放行未来楼栋。xiaftomo.har后天页的 `goDetail(p,xqm)` 仍POST今天地址；另外脚本 `showFreeClassrooms()` 声明GET `/student/teachingResources/freeClassroom/today/` 加所选节次、参数 `dayplus:2`，成功回调读取 `spareroomObjList` 和 `acmcBuildingName`，但现有HAR没有该请求的实际响应，也未找到该函数调用入口。这是脚本线索，不能称为已验证接口。待补充网站选择具体楼栋后进入明天/后天的HAR，再校验是否保持楼号、响应是否真筛选。此次只调查，未改业务代码；Python自测通过。
+
+
 #### 西区后天新增证据（xiaftomo.har）
 
 业务提交 `7b3af28` 已推送main。验证分支 `ci/west-after-7b3af28` 的 `78cc64a` 仅修改两处Runner标签，应用与测试源码一致。iOS run `47883224049` 成功，744项测试、3项跳过、0失败，Python自测通过。IPA run `47883223949` 成功。最终包在 `build/verified-west-after/`，完整版10,426,211字节，无小组件版10,396,551字节。两包 `urp_bridge.py` 141,968字节，SHA-256 `c554d39690abe075213afa75cec7702278baebbb87116ba8635de9e400540ecf`，与提交源码逐字节一致，requests.py同样一致。两包各66个真机扩展、0模拟器扩展、模拟器目录缺失，无小组件版无PlugIns。待用户真机验收西区→后天→不限教学楼。
