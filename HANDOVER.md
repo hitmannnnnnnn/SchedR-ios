@@ -164,11 +164,17 @@ CPython 3.12（App/Resources/python/*.py）
 
 ### 6.1 空闲教室查询
 
+已收到 `houtian.har` 与 `ziding.har`。后天入口 `GET /student/teachingResources/freeClassroomQuery/afTomrrowDate` 返回第1–10节，共4,411条记录。自选为 `GET /student/teachingResources/freeClassroomQuery/custom` 后 `POST /student/teachingResources/freeClassroomQuery/search`，真实参数为 `weeks=17&executiveEducationPlanNumber=&codeCampusListNumber=02&wSection=3/5&pageNum=1&pageSize=10`。`wSection` 是星期/节次，页面配置当前19教学周、10节。真实样本第1页10条，总数496。
+
+自选保留日期选择，用户明确填写教学周、选择节次，按日期取得星期；复用网页默认空学期参数。每次只查询并显示一页，保留服务端总数，提供上一页/下一页，不将第一页当作全部。后续日期及自选目前仅东区不限教学楼，实际教学楼名称并入自选教室名以区分重名。其他校区及楼栋过滤尚未接通。
+
+真机首次500尚无错误页原文，不能确定服务端内部原因。现在仅遇到首次HTTP500时，按原HAR中已观察到的顺序POST今天页初始化校区，再GET原日期页一次。每次状态、长度和阶段记录在 `diag.page_tries`，再次500仍失败，恢复路径用明确标记的合成响应测试。
+
 真机诊断已确认明天解析出 10 节、4,400 条记录，随后楼栋请求返回 HTTP 400。根因在本地 `requests.Session.get` 的 `params` 被 `**kwargs` 接收后忽略，`xqh` 未进入 URL。现已在 HTTP 封装拼接查询参数并补低层断言，明天不再加载暂不支持筛选的楼栋列表。今天的楼栋请求失败时保留已解析教室，显示错误并记录每个校区的状态，避免把辅助列表失败当作教室查询整体失败。
 
 该修复提交 `c8e9024`，出包提交 `f63e165`。iOS run `47821097710` 编译、Python 自测成功，738 个测试、3 个跳过、0 失败。IPA run `47821097849` 成功。两包保存于 `build/verified-params/`，完整版 10,396,288 字节，无小组件版 10,366,628 字节。包内 `urp_bridge.py` 为 128,756 字节，`requests.py` 为 7,148 字节，均与提交逐字节一致。每包真机扩展 66 个、模拟器扩展和模拟器目录 0。待真机复测。
 
-新 HAR 已验证 `GET /student/teachingResources/freeClassroomQuery/tomrrowDate`，无查询参数，东区不限教学楼响应含第 1–10 节、4,400 条记录。已接入明天查询，真实函数片段以 gzip 存于 Fixtures，减少体积。明天的楼栋按钮仍 POST 到今天地址，当前明天仅支持东区不限教学楼，界面切换日期清空楼栋选择。后天和其他自选日期仍缺响应证据。
+新 HAR 已验证 `GET /student/teachingResources/freeClassroomQuery/tomrrowDate`，无查询参数，东区不限教学楼响应含第 1–10 节、4,400 条记录。已接入明天查询，真实函数片段以 gzip 存于 Fixtures，减少体积。明天的楼栋按钮仍 POST 到今天地址，当前明天仅支持东区不限教学楼，界面切换日期清空楼栋选择。
 
 明天查询修复提交 `e6c1b2c`，出包提交 `201d234`。iOS run `47818245216` 编译、Python 自测通过，738 个测试、3 个 Keychain 环境限制跳过、0 失败。IPA run `47818245243` 成功。两包在 `build/verified-tomorrow/`，完整版 10,396,394 字节，无小组件版 10,366,734 字节。包内桥文件均为 127,998 字节，与提交逐字节一致，SHA-256 为 `bfdf8cbfb86159a5fe0754919568637c284a92baff29d3f6c58f5d55236c3b5e`。真机模块各 66 个、模拟器模块及模拟器目录为 0。CI 准备阶段真机和模拟器模块各 66 个。待真机验收。
 
@@ -181,7 +187,7 @@ CPython 3.12（App/Resources/python/*.py）
 - 真实片段存于 `Tests/Fixtures/classroom_today_all.html`、`classroom_today_building.html`，仅保留校区、楼号隐藏字段与渲染函数，无会话和个人信息。东区楼栋 JSON 单独保存。
 - 全楼栋片段解析出 482 条记录，其中 2 条容量为 null，机械学院楼为 47 条。保留中文实验室名称，未知容量以 null 表示。
 - 请求改为真实 POST，核对响应校区与楼号，移除查询链中的参数猜测。解析只读字面量，不执行 JavaScript。结构不匹配报失败。
-- 后天及其他自选日期尚缺真实响应，当前明确报“该日期的查询协议尚未验证，请查询今天或明天”。自选日期等于今天或明天时复用已验证入口。
+- 后天与自选已根据新HAR接入。自选按教学周、日期对应星期、单个节次查询，保留服务端分页信息。
 - 修复提交 `3c71e26`，出包提交 `f7d2cf6` 已推送。Python 自测通过，6 个模块语法解析通过。iOS run `47813266502` 编译成功，738 个测试、3 个跳过、0 个失败，Python 任务成功。IPA run `47813266581` 成功。
 - 两个 IPA 均已下载到忽略目录 `build/verified-ipa/` 并实测。完整版 10,394,468 字节，无小组件版 10,364,808 字节。两包桥文件均为 126,609 字节，与 Git 提交逐字节一致，SHA-256 为 `a6134f68e5655c92eb98ab4aa0e8b659830234a600b0408fa67e8cb541b81354`。本地 CRLF 文件为 129,846 字节，按 LF 归一化后相同。两包真机扩展均 66 个、模拟器扩展 0 个、模拟器目录缺失，无小组件版无 PlugIns。CI 准备阶段记录真机、模拟器扩展各 66 个。待用户真机验收。
 - GitHub 新设备授权登录已完成，凭据由 Windows 凭据管理器管理。便携 Git 路径需加入进程 PATH，预先创建 `%TEMP%/system-commandline-sentinel-files` 后 GCM 可用。未读取、迁移旧 PAT。
@@ -303,4 +309,4 @@ CPython 3.12（App/Resources/python/*.py）
 ## 12. 后续工作
 
 1. 安装新包验证明天的东区不限教学楼查询及今天空页面提示。页面是否仅返回剩余节次仍需不同时段的真实响应确认。
-2. 后续用真实请求、响应补齐明天的楼栋筛选和后天等日期查询，继续只做东区和西区。
+2. 用真实请求、响应补齐后续日期的楼栋和西区筛选，继续只做东区和西区。

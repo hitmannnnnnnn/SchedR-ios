@@ -47,12 +47,33 @@ struct FreeClassroomView: View {
     @State private var message = ""
     @State private var awaitingRelogin = false
     @State private var copied = false
+    @State private var customWeek = ""
+    @State private var customPeriod = 1
+    @State private var queryPage = 1
 
     var body: some View {
         List {
             conditionSection
             statusSection
             resultSection
+            if day == .custom && (page.pageSize > 0 || queryPage > 1) {
+                Section {
+                    HStack {
+                        Button("上一页") { queryPage -= 1 }
+                            .disabled(queryPage <= 1 || loading)
+                        Spacer()
+                        if page.pageSize > 0 {
+                            Text("第\(page.pageNumber)页 · 共\(page.totalCount)间")
+                        } else {
+                            Text("第\(queryPage)页")
+                        }
+                        Spacer()
+                        Button("下一页") { queryPage += 1 }
+                            .disabled(page.pageSize == 0 || queryPage * page.pageSize >= page.totalCount || loading)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
             diagnosticsSection
         }
         .navigationTitle("空闲教室")
@@ -62,6 +83,13 @@ struct FreeClassroomView: View {
         .task(id: reloadKey) { await load() }
         .onChange(of: effectiveDateText) { _, _ in
             buildingValue = ""
+            queryPage = 1
+        }
+        .onChange(of: customWeek) { _, _ in queryPage = 1 }
+        .onChange(of: customPeriod) { _, _ in queryPage = 1 }
+        .onChange(of: day) { _, _ in
+            buildingValue = ""
+            queryPage = 1
         }
         .onChange(of: model.phase) { _, newValue in
             guard awaitingRelogin, !newValue.isSyncing else { return }
@@ -86,9 +114,17 @@ struct FreeClassroomView: View {
 
             if day == .custom {
                 DatePicker("选择日期", selection: $customDate, displayedComponents: .date)
+                TextField("该日期对应的教学周", text: $customWeek)
+                    .keyboardType(.numberPad)
+                Picker("节次", selection: $customPeriod) {
+                    ForEach(1...10, id: \.self) { period in
+                        Text("第\(period)节").tag(period)
+                    }
+                }
             }
 
-            if page.buildings.isEmpty || Calendar.current.isDateInTomorrow(effectiveDate) {
+            if page.buildings.isEmpty || day == .custom
+                || !Calendar.current.isDateInToday(effectiveDate) {
                 LabeledContent("教学楼", value: "不限")
             } else {
                 Picker("教学楼", selection: $buildingValue) {
@@ -108,7 +144,7 @@ struct FreeClassroomView: View {
         } header: {
             Text("条件")
         } footer: {
-            Text("\(dateText) · \(buildingName)\(page.sections.isEmpty ? "" : " · 空闲 \(page.totalRooms) 间")")
+            Text("\(dateText) · \(buildingName)\(page.sections.isEmpty ? "" : " · \(day == .custom ? "本页" : "空闲") \(page.totalRooms) 间")")
             if !page.currentBuilding.isEmpty && page.currentBuilding != buildingName {
                 Text("教务实际返回的是「\(page.currentBuilding)」——它忽略了教学楼参数，不是你以为的那栋。")
                     .foregroundStyle(.orange)
@@ -174,7 +210,7 @@ struct FreeClassroomView: View {
                     }
                 } header: {
                     HStack {
-                        Text("空闲教室（\(rows.count)）")
+                        Text("\(day == .custom ? "本页教室" : "空闲教室")（\(rows.count)）")
                         Spacer()
                         Text("①～⑩ 为空闲节次")
                             .font(.caption2)
@@ -306,7 +342,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(effectiveDateText)|\(buildingValue)"
+        "\(day.rawValue)|\(effectiveDateText)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)"
     }
 
     private var effectiveDate: Date {
@@ -363,10 +399,14 @@ struct FreeClassroomView: View {
         loading = true
         message = ""
         let target = effectiveDateText
-        let building = buildingValue
+        let building = day == .custom ? "" : buildingValue
+        let period = day == .custom ? customPeriod : 0
+        let week = day == .custom ? (Int(customWeek) ?? 0) : 0
+        let requestedPage = queryPage
         do {
             let fetched = try await Task.detached(priority: .userInitiated) {
-                try FreeClassroomRepository().fetch(building: building, date: target)
+                try FreeClassroomRepository().fetch(building: building, date: target,
+                    period: period, week: week, page: requestedPage)
             }.value
             guard !Task.isCancelled else { return }
             page = fetched
@@ -376,6 +416,7 @@ struct FreeClassroomView: View {
                 buildingValue = ""
             }
         } catch let error as FreeClassroomError {
+            guard !Task.isCancelled else { return }
             let needsLogin: Bool
             if case .needsLogin = error {
                 needsLogin = true
@@ -385,6 +426,7 @@ struct FreeClassroomView: View {
             page = FreeClassroom.Page(note: error.errorDescription ?? "查询失败", needsLogin: needsLogin)
             message = needsLogin ? "" : page.note
         } catch {
+            guard !Task.isCancelled else { return }
             page = FreeClassroom.Page()
             message = error.localizedDescription
         }

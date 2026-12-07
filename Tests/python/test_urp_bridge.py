@@ -77,6 +77,7 @@ def fake_request(self, method, url, headers=None, data=None, timeout=20, allow_r
     return requests.Response(200, {}, b"ok")
 
 
+original_request = requests.Session._request
 requests.Session._request = fake_request
 sess = requests.Session()
 sess.headers["User-Agent"] = "UA"
@@ -462,7 +463,7 @@ assert replay.calls[0][0:2] == ("GET", "https://example.edu/student/teachingReso
 assert len(replay.calls) == 1
 assert not json.loads(urp_bridge.fetch_free_classroom(building="02|03", date=tomorrow_date))["ok"]
 assert not json.loads(urp_bridge.fetch_free_classroom(
-    date=(urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=2)).isoformat()))["ok"]
+    date=(urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=3)).isoformat()))["ok"]
 # 合成 URL 输入：直接验证实际 HTTP 封装，避免重放 Session 绕过参数拼接。
 from urllib.parse import parse_qs, urlsplit
 
@@ -488,4 +489,92 @@ with patch.object(urp_bridge, "ensure_session", return_value=replay), \
 assert result["ok"] and len(result["sections"][0]["rooms"]) == 47
 assert "400" in result["note"] and len(result["diag"]["building_tries"]) == 2
 assert all(item["status"] == 400 for item in result["diag"]["building_tries"])
+after_page = gzip.decompress((fixtures / "classroom_after_all.html.gz").read_bytes()).decode("utf-8")
+custom_form = gzip.decompress((fixtures / "classroom_custom_form.html.gz").read_bytes()).decode("utf-8")
+custom_response = (fixtures / "classroom_custom_search.json").read_text(encoding="utf-8")
+after_sections = urp_bridge.parse_classroom_today_html(after_page)["sections"]
+assert [len(s["rooms"]) for s in after_sections] == [423, 423, 417, 418, 430, 430, 450, 450, 485, 485]
+assert sum(len(s["rooms"]) for s in after_sections) == 4411
+
+
+class DateReplay(TomorrowReplay):
+    def get(self, url, **kwargs):
+        if url.endswith("/afTomrrowDate") or url.endswith("/custom"):
+            self.calls.append(("GET", url, kwargs))
+            body = custom_form if url.endswith("/custom") else self.page
+            return requests.Response(200, {}, body.encode("utf-8"), url)
+        return super().get(url, **kwargs)
+
+    def post(self, url, **kwargs):
+        if url.endswith("/search"):
+            self.calls.append(("POST", url, kwargs["data"]))
+            return requests.Response(200, {}, custom_response.encode("utf-8"), url)
+        return super().post(url, **kwargs)
+
+
+replay = DateReplay(after_page)
+after_date = (urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=2)).isoformat()
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", date=after_date))
+assert result["ok"] and result["diag"]["parsed"]["rooms"] == 4411
+assert result["index"].endswith("/afTomrrowDate") and len(replay.calls) == 1
+replay = DateReplay(after_page)
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json(
+        "https://example.edu", date="2026-12-09", period=5, week=17))
+assert result["ok"], result
+assert result["total_count"] == 496 and result["page"] == 1 and result["page_size"] == 10
+assert len(result["sections"][0]["rooms"]) == 10 and result["sections"][0]["period"] == 5
+assert replay.calls[-1][2] == {"weeks": "17", "executiveEducationPlanNumber": "",
+    "codeCampusListNumber": "02", "wSection": "3/5", "pageNum": 1, "pageSize": 10}
+assert result["sections"][0]["rooms"][0] == {"room": "纺织学院楼 · 6E113", "capacity": 180}
+with patch.object(urp_bridge, "ensure_session", return_value=replay):
+    assert not json.loads(urp_bridge.fetch_free_classroom_json(
+        "https://example.edu", date="2026-12-09", period=5, week=0))["ok"]
+    # 合成页码不一致：重放第一页作为第二页必须报失败。
+    assert not json.loads(urp_bridge.fetch_free_classroom_json(
+        "https://example.edu", date="2026-12-09", period=5, week=17, page=2))["ok"]
+    assert not json.loads(urp_bridge.fetch_free_classroom_json(
+        "https://example.edu", date="2026-12-09", period=5, week=20))["ok"]
+
+# 合成首次 500：验证恢复顺序及持久错误，不冒充真实服务端响应。
+replay = TomorrowReplay(tomorrow_page)
+success = requests.Response(200, {}, tomorrow_page.encode("utf-8"),
+    "https://example.edu/student/teachingResources/freeClassroomQuery/tomrrowDate")
+replay.get = Mock(side_effect=[requests.Response(500, {}, b"server error"), success])
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", date=tomorrow_date))
+assert result["ok"] and [a["status"] for a in result["diag"]["page_tries"]] == [500, 200, 200]
+assert replay.calls[0][2] == {"position": "02_n", "xqm": "东区"}
+replay.get = Mock(return_value=requests.Response(500, {}, b"server error"))
+with patch.object(urp_bridge, "ensure_session", return_value=replay):
+    result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", date=tomorrow_date))
+assert not result["ok"] and "500" in result["note"] and replay.get.call_count == 2
+
+# 合成重定向传输对象：Response.url 必须保留实际落点，供日期一致性校验使用。
+from unittest.mock import MagicMock
+
+transport = MagicMock()
+transport.open.return_value.__enter__.return_value.status = 200
+transport.open.return_value.__enter__.return_value.headers = {}
+transport.open.return_value.__enter__.return_value.read.return_value = b"response"
+transport.open.return_value.__enter__.return_value.geturl.return_value = "https://example.edu/login"
+with patch.object(requests, "_build_opener", return_value=transport):
+    response = original_request(requests.Session(), "GET", "https://example.edu/query")
+assert response.url == "https://example.edu/login"
+
+# 合成第二页，仅验证已由网页脚本证实的分页参数与解析流程。
+second_page = json.loads(custom_response)
+second_page[0]["pageNum"] = 2
+replay = DateReplay(after_page)
+replay.post = Mock(return_value=requests.Response(200, {}, json.dumps(second_page).encode("utf-8")))
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json(
+        "https://example.edu", date="2026-12-09", period=5, week=17, page=2))
+assert result["ok"] and result["page"] == 2 and result["total_count"] == 496
+assert replay.post.call_args.kwargs["data"]["pageNum"] == 2
 print("ALL PYTHON CHECKS PASSED")

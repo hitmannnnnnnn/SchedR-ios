@@ -142,6 +142,20 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(FreeClassroomRepository.metricsLine(["tried": []]), "")
     }
 
+    func testCustomPaginationPreservesServerTotal() throws {
+        // 合成桥接响应：只有一页记录时也必须保留服务端总数，不能当作全部结果。
+        let raw = """
+        {"ok":true,"page":2,"page_size":10,"total_count":496,
+         "sections":[{"period":5,"label":"第5节","time":"",
+                      "rooms":[{"room":"合成教学楼 · 合成教室","capacity":30}]}]}
+        """
+        let page = try FreeClassroomRepository.parse(raw)
+        XCTAssertEqual(page.pageNumber, 2)
+        XCTAssertEqual(page.pageSize, 10)
+        XCTAssertEqual(page.totalCount, 496)
+        XCTAssertEqual(page.totalRooms, 1)
+    }
+
     private func date(
         _ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ calendar: Calendar
     ) -> Date {

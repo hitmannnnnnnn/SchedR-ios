@@ -61,6 +61,9 @@ enum FreeClassroom {
         /// 这一条响应里到底有什么（页面多大、几个表格、几处「第N节」），
         /// 解析失败时要能一眼看出是「数据没下发」还是「我解析错了」。
         var metrics: String = ""
+        var pageNumber: Int = 1
+        var pageSize: Int = 0
+        var totalCount: Int = 0
 
         var isEmpty: Bool { sections.isEmpty }
 
@@ -143,9 +146,12 @@ final class FreeClassroomRepository {
     }
 
     /// 查某教学楼某一天的空闲教室；`building` 传空表示教务默认的那栋
-    func fetch(building: String, date: String) throws -> FreeClassroom.Page {
+    func fetch(building: String, date: String, period: Int = 0, week: Int = 0,
+               page: Int = 1) throws -> FreeClassroom.Page {
         try bridge.start()
-        let args: [ScheduleRepository.PythonArgument] = [.string(""), .string(building), .string(date)]
+        let args: [ScheduleRepository.PythonArgument] = [
+            .string(""), .string(building), .string(date), .int(period), .int(week), .int(page)
+        ]
         let raw: String
         do {
             raw = try bridge.call("urp_bridge", "fetch_free_classroom_json", args)
@@ -188,6 +194,9 @@ final class FreeClassroomRepository {
         let ok = (object["ok"] as? Bool) ?? false
         page.note = string(object["note"])
         page.currentBuilding = string(object["current"])
+        page.pageNumber = (object["page"] as? Int) ?? 1
+        page.pageSize = int(object["page_size"])
+        page.totalCount = int(object["total_count"])
 
         if let list = object["buildings"] as? [[String: Any]] {
             page.buildings = list.compactMap { item in

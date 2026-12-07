@@ -156,7 +156,7 @@ class Session:
         req = urllib.request.Request(url, data=body, headers=merged, method=method)
         try:
             with opener.open(req, timeout=timeout) as resp:
-                return Response(resp.status, dict(resp.headers), resp.read(), url)
+                return Response(resp.status, dict(resp.headers), resp.read(), resp.geturl())
         except urllib.error.HTTPError as e:
             # 4xx/5xx 以及「不跟随跳转」时的 3xx 都从这里出来
             return Response(e.code, dict(e.headers or {}), e.read() or b"", url)
