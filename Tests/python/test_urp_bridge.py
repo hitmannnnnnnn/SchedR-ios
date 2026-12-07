@@ -344,4 +344,12 @@ assert [r["room"] for r in parsed_today["sections"][0]["rooms"]] == [
 # 纯数字不能当教室号（容量误配）
 assert not urp_bridge._classroom_room_ok("84")
 assert urp_bridge._classroom_room_ok("4F411")
+# 前端拼地址的写法要能认出来（真实页面点楼栋看不到新请求，只能靠脚本线索）
+hints = urp_bridge._classroom_js_hints(
+    '<script>var base="/student/teachingResources/freeClassroom/";'
+    'function go(){ $.post(base + \'queryFreeRoom\', {jzwbh:"03"}); }'
+    'var bar = $.cookie("selectionBar");</script>')
+assert "queryFreeRoom" in hints["names"], hints
+assert "/student/teachingResources/freeClassroom/" in hints["paths"], hints
+assert "selectionBar" in hints["selection"], hints
 print("ALL PYTHON CHECKS PASSED")

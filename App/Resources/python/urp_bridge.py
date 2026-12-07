@@ -2542,6 +2542,49 @@ def _classroom_metrics(html: str):
     }
 
 
+def _classroom_js_hints(html: str):
+    """这一页的脚本里到底怎么发请求的：只报事实，供下一轮定位。
+
+    浏览器里点楼栋看不到新请求，说明前端拼地址的写法我们没覆盖到
+    （可能是 `freeClassroom/' + action` 这种拼接），所以把页面里
+    所有 `/student/...` 路径、所有 freeClassroom 相关标识、以及
+    selectionBar 的用法原样抠出来。
+    """
+    body = html or ""
+    paths, names = [], []
+    for found in re.finditer(r"/student/[A-Za-z0-9_\-/.]{2,90}", body):
+        value = found.group(0).rstrip(".")
+        if value.lower().endswith((".js", ".css", ".png", ".jpg", ".gif", ".ico", ".svg")):
+            continue
+        if value not in paths:
+            paths.append(value)
+        if len(paths) >= 40:
+            break
+    for found in re.finditer(r"freeClassroom\s*[/'\"+]\s*([A-Za-z][A-Za-z0-9_]{2,40})", body):
+        value = found.group(1)
+        if value not in names:
+            names.append(value)
+        if len(names) >= 40:
+            break
+    # 地址常常是拼出来的（base + 'queryXxx'），所以再把「像接口名」的字符串也记下来
+    for found in re.finditer(r"""['"]([A-Za-z][A-Za-z0-9_]{3,40})['"]""", body):
+        value = found.group(1)
+        lowered = value.lower()
+        if not re.match(r"(query|search|get|load|list|fetch)[A-Z]", value):
+            if not any(key in lowered for key in ("classroom", "freeroom", "emptyroom")):
+                continue
+        if value not in names:
+            names.append(value)
+        if len(names) >= 40:
+            break
+    selection = ""
+    hit = re.search(r"selectionBar", body)
+    if hit:
+        start = max(0, hit.start() - 160)
+        selection = body[start:hit.start() + 240]
+    return {"paths": paths, "names": names, "selection": selection}
+
+
 def _classroom_absolute(base: str, src: str) -> str:
     """把 iframe 的相对地址补成绝对地址。"""
     src = (src or "").strip()
@@ -3100,6 +3143,16 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     diag["xqh"] = campus
     buildings = parse_classroom_buildings(html)
     names = _classroom_discover(base, sess, html, diag)
+    hints = _classroom_js_hints(html)
+    diag["js_hints"] = hints
+    for name in hints["names"]:
+        if name not in names:
+            names.append(name)
+    diag["ajax_names"] = names
+    # 只把「可能是教室数据」的接口拿去试，楼栋/校区接口单独走
+    data_names = [name for name in names
+                  if any(key in name.lower() for key in ("classroom", "freeroom", "room", "class"))
+                  and "building" not in name.lower()]
 
     # 楼栋清单顺便补齐（页面通常没有，走 JSON 接口）
     if len(buildings) < 3:
@@ -3108,9 +3161,15 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
                 continue
             try:
                 resp = _classroom_json_get(base, sess, name, {"xqh": campus})
-            except Exception:
+            except Exception as exc:
+                diag.setdefault("building_tries", []).append(
+                    {"endpoint": name, "error": "%s: %s" % (type(exc).__name__, exc)})
                 continue
             items = parse_classroom_buildings_json(resp.text or "")
+            diag.setdefault("building_tries", []).append(
+                {"endpoint": name, "status": getattr(resp, "status_code", 0),
+                 "len": len(resp.text or ""), "count": len(items),
+                 "snippet": (resp.text or "")[:200]})
             if items:
                 buildings = items
                 diag["buildings_from"] = name
@@ -3155,9 +3214,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
                 "payload": params, "diag": diag,
             }, ensure_ascii=False)
 
-    for name in names:
-        if "buildinglist" in name.lower():
-            continue
+    for name in data_names:
         for params in variants:
             try:
                 resp = _classroom_json_get(base, sess, name, params)
