@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 /// 宿舍电费：登录 → 四级选择 → 读数。
@@ -206,6 +207,8 @@ struct PowerView: View {
                 }
             }
 
+            trendSection
+
             if let error = model.errorText {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle")
@@ -248,6 +251,53 @@ struct PowerView: View {
                 LabeledContent("账户", value: model.config.account)
                 LabeledContent("校区", value: model.config.campusName)
                 LabeledContent("位置", value: model.config.place)
+            }
+        }
+    }
+
+    // MARK: - 每日用电
+
+    /// 学校接口只给「此刻余额」，没有按天的账单。
+    /// 所以这张图是本机每次读表攒出来的：相邻两条读数相减 = 这段时间用了多少。
+    /// 数据不足时明确说「攒够两天」，不画假曲线。
+    @ViewBuilder
+    private var trendSection: some View {
+        Section {
+            if model.dailyUsage.isEmpty {
+                Text("平台只给「此刻余额」，没有每日账单。本机每次刷新记一条读数，攒够两天就能算出每天用了多少度。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                Chart(Array(model.dailyUsage.suffix(14))) { item in
+                    BarMark(
+                        x: .value("日期", Date(timeIntervalSince1970: Double(item.dayStart) / 1000)),
+                        y: .value("用电", item.kwh)
+                    )
+                    .foregroundStyle(Color.accentColor)
+                    .cornerRadius(2)
+                }
+                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
+                .frame(height: 150)
+                .padding(.vertical, 4)
+
+                if let average = model.averageDaily {
+                    LabeledContent("近 7 天日均", value: "\(PowerTrend.kwhText(average)) 度/天")
+                }
+                if let left = model.estimatedDaysLeft {
+                    LabeledContent("按这个速度还能用", value: "\(PowerTrend.daysText(left)) 天")
+                }
+                LabeledContent(
+                    "记录以来合计",
+                    value: "\(PowerTrend.kwhText(PowerTrend.total(model.dailyUsage))) 度"
+                )
+            }
+        } header: {
+            Text("每日用电")
+        } footer: {
+            if model.history.isEmpty {
+                Text("还没有读数记录。点下面的「刷新读数」记下第一条。")
+            } else {
+                Text("共 \(model.history.count) 条读数，最多保留 30 天。余额往上跳的那天算充值，不计入用电。")
             }
         }
     }

@@ -1,27 +1,38 @@
 import SwiftUI
 
-/// 主 Tab：日程 / 日程表 / 发现 / 我的。
+/// 主 Tab：校园信息（首页）/ 日程 / 日程表 / 发现 / 我的。
 ///
-/// 对照 Android 侧 `ui/navigation` + `resolveTabs`：那边支持用户自定义底部栏，
-/// iOS 先固定四个，等设置页做完再考虑可配置。
+/// 首页是用户要求的「开屏主菜单」：今日还剩哪些课、宿舍电费、常用功能入口，
+/// 一屏看完，细节再点进去。它与「发现」不重复 —— 「发现」是完整功能清单。
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
 
+    /// 首页的日程卡要能跳到「日程」Tab，所以选择项要提到这里。
+    @State private var selection = 0
+
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
+            HomeView(onOpenTab: { selection = $0 })
+                .tabItem { Label("校园信息", systemImage: "house") }
+                .tag(0)
+
             // 日程 = 今天的时间轴（对应上游 ui/agenda）
             AgendaView()
                 .tabItem { Label("日程", systemImage: "clock") }
+                .tag(1)
 
             // 日程表 = 整周网格（用户要求的叫法，和页面大标题一致）
             ScheduleView()
                 .tabItem { Label("日程表", systemImage: "calendar") }
+                .tag(2)
 
             DiscoverView()
                 .tabItem { Label("发现", systemImage: "sparkles") }
+                .tag(3)
 
             ProfileView()
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
+                .tag(4)
         }
     }
 }
@@ -70,6 +81,12 @@ struct DiscoverView: View {
                     } label: {
                         DiscoverRow(icon: "washer", title: "U净",
                                     subtitle: "洗衣、饮水、洗浴、吹风（未真机验证）", ready: true)
+                    }
+                    NavigationLink {
+                        FreeClassroomView()
+                    } label: {
+                        DiscoverRow(icon: "door.left.hand.open", title: "空闲教室",
+                                    subtitle: "选教学楼与周次，看每节是否被占用", ready: true)
                     }
                     NavigationLink {
                         SeatListView()

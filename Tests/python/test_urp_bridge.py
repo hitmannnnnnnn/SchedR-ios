@@ -1,4 +1,4 @@
-﻿"""离线验证：requests.py 兼容层 + schedule_bridge 路由（不联网，socket 打桩）。"""
+"""离线验证：requests.py 兼容层 + schedule_bridge 路由（不联网，socket 打桩）。"""
 import json
 import os
 import sys
@@ -155,5 +155,63 @@ assert urp_bridge._bitmap_text([1, 2, 3, 4]) == "1-4周"
 assert urp_bridge._bitmap_text([1, 2, 5, 6]) == "1-2,5-6周"
 assert urp_bridge._bitmap_text([1, 3, 5, 7]) == "1,3,5,7周(单)"
 assert urp_bridge._bitmap_text([]) == ""
+
+# ---- 6. 空闲教室：页面表单与结果表解析 ----
+# 输入是**构造**的 HTML（照 URP 表单结构手写），只验证解析逻辑；
+# 真实字段名要到真机上跑 classroom_buildings 才知道。
+form_html = """
+<form id="searchForm" action="/student/teachingResources/freeClassroomQuery/search" method="post">
+  <input type="hidden" name="weeks" value="15"/>
+  <input type="hidden" name="codeCampusListNumber" value="1"/>
+  <select name="teaNum" id="teaNum">
+    <option value="">全部教学楼</option>
+    <option value="2_11" selected>西大楼</option>
+    <option value="2_12">东大楼</option>
+  </select>
+  <select name="jslxdm"><option value="1">普通教室</option></select>
+</form>
+"""
+form = urp_bridge.parse_classroom_form(form_html)
+assert form["action"] == "/student/teachingResources/freeClassroomQuery/search", form["action"]
+assert form["inputs"]["weeks"] == "15", form["inputs"]
+assert form["building_field"] == "teaNum", form["building_field"]
+assert [b["name"] for b in form["buildings"]] == ["全部教学楼", "西大楼", "东大楼"]
+assert form["buildings"][1]["value"] == "2_11"
+
+# 空页面不能抛异常，也不能编造字段
+empty_form = urp_bridge.parse_classroom_form("")
+assert empty_form == {"action": "", "inputs": {}, "building_field": "", "buildings": []}
+
+result_html = """
+<table class="dataGrid">
+  <tr><th>教室</th><th>1-2节</th><th>3-4节</th><th>5-6节</th></tr>
+  <tr><td>西-204</td><td>高等数学</td><td></td><td>空闲</td></tr>
+  <tr><td>西-205</td><td></td><td>大学英语</td><td></td></tr>
+</table>
+"""
+parsed = urp_bridge.parse_free_classroom_html(result_html)
+assert parsed["columns"] == ["1-2节", "3-4节", "5-6节"], parsed["columns"]
+assert [r["room"] for r in parsed["rows"]] == ["西-204", "西-205"], parsed["rows"]
+assert parsed["rows"][0]["cells"] == ["高等数学", "", "空闲"]
+assert urp_bridge._classroom_free("") is True
+assert urp_bridge._classroom_free("空闲") is True
+assert urp_bridge._classroom_free("高等数学") is False
+
+# 同族 URP 的 JSON 形态：外层数组里带 records
+json_text = json.dumps([{"records": [
+    {"classroomName": "西-204", "buildingName": "西大楼", "status": "0", "classInfo": ""},
+    {"classroomName": "西-205", "buildingName": "西大楼", "status": "1", "classInfo": "高等数学"},
+]}], ensure_ascii=False)
+from_json = urp_bridge.parse_free_classroom_json(json_text)
+assert [r["room"] for r in from_json["rows"]] == ["西-204", "西-205"], from_json["rows"]
+assert from_json["rows"][1]["building"] == "西大楼"
+# 「0」被当成空，非零保留文本 —— 不猜语义，只把值交给 UI
+assert from_json["rows"][0]["cells"][0] == "", from_json["rows"][0]
+assert from_json["rows"][1]["cells"][1] == "高等数学", from_json["rows"][1]
+
+# 非 JSON / 无数据都不能抛异常
+assert urp_bridge.parse_free_classroom_json("not json") == {"columns": [], "rows": []}
+assert urp_bridge.parse_free_classroom_json('{"data":[]}') == {"columns": [], "rows": []}
+assert urp_bridge.parse_free_classroom_html("<html></html>") == {"columns": [], "rows": []}
 
 print("ALL PYTHON CHECKS PASSED")

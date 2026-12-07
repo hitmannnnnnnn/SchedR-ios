@@ -24,10 +24,45 @@ final class PowerModel {
     var rooms: [PowerAPI.Node] = []
 
     private let store: PowerStore
+    private let historyStore: PowerHistoryStore
 
-    init(store: PowerStore = PowerStore()) {
+    /// 历次读表记录（最近 30 天）。趋势全靠它推。
+    var history: [PowerPoint] = []
+
+    init(store: PowerStore = PowerStore(), historyStore: PowerHistoryStore = PowerHistoryStore()) {
         self.store = store
+        self.historyStore = historyStore
         self.config = store.load()
+        self.history = historyStore.load()
+    }
+
+    // MARK: - 趋势（由 `history` 推出来，不落盘）
+
+    /// 每日用电量，按天升序
+    var dailyUsage: [DailyUsage] {
+        PowerTrend.daily(history, deviceCode: config.deviceCode)
+    }
+
+    /// 最近 7 天日均
+    var averageDaily: Double? {
+        PowerTrend.averageDaily(dailyUsage)
+    }
+
+    /// 按当前日均估算还能用几天
+    var estimatedDaysLeft: Double? {
+        guard let battery = PowerTrend.parseReading(config.battery) else { return nil }
+        return PowerTrend.daysLeft(battery: battery, average: averageDaily)
+    }
+
+    /// 有充值的日子
+    var rechargeDays: Set<Int64> {
+        Set(PowerTrend.rechargeDays(history, deviceCode: config.deviceCode))
+    }
+
+    /// 拆掉绑定或退出时把历史也清掉，避免换房间后曲线串户
+    func clearHistory() {
+        historyStore.clear()
+        history = []
     }
 
     var isWorking: Bool {
@@ -173,6 +208,12 @@ final class PowerModel {
                 $0.deviceCode = meter.deviceCode
                 $0.meterAt = now
             }
+            // 记一条历史：平台只给「此刻余额」，趋势只能靠这些点相减
+            if let reading = PowerTrend.parseReading(meter.battery) {
+                self.history = self.historyStore.append(
+                    kwh: reading, at: now, deviceCode: meter.deviceCode
+                )
+            }
             self.phase = .idle
         }
     }
@@ -190,6 +231,7 @@ final class PowerModel {
 
     func signOut() {
         store.clear()
+        clearHistory()
         config = PowerConfig()
         campuses = []; buildings = []; floors = []; rooms = []
         phase = .idle

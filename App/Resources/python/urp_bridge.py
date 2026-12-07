@@ -1216,6 +1216,8 @@ def diagnose(account: str, password: str, base_url: str, captcha: str) -> str:
 _MENU_KEYWORDS = {
     "exam": ("examPlan", "examinationManagement", "考试"),
     "score": ("scoreQuery", "成绩", "integratedQuery"),
+    # 空闲教室在各部署里叫法不一，菜单文本和路径都可能是线索
+    "classroom": ("freeClassroom", "空闲教室", "空教室", "classroom"),
 }
 
 # 固定入口：主人指定的考试页 + URP 各部署常见的成绩页。
@@ -1325,6 +1327,7 @@ def _discover_paths(base: str, sess):
     return {
         "exam": _match_menu(links, "exam"),
         "score": _match_menu(links, "score"),
+        "classroom": _match_menu(links, "classroom"),
         "link_count": len(links),
         "links": links[:80],
     }
@@ -2134,6 +2137,421 @@ def probe_pages(base_url: str = ""):
         out["candidates"][kind] = rows
     out["links"] = found.get("links") or []
     return json.dumps(out, ensure_ascii=False, indent=2)
+
+
+# ── 空闲教室 ───────────────────────────────────────────────────────────
+#
+# 与考试/成绩不同，空闲教室**没有确定的接口**：
+#   1. 上游 Android 与旧版本都没做过这个功能，没有可参照的实现；
+#   2. 未登录时网关对 /student/* 一律 502，本机无法用状态码探测路由；
+#   3. 网上能查到同族 URP 的写法是
+#      POST /student/teachingResources/freeClassroomQuery/search
+#      （参数 weeks / teaNum / jslxdm / codeCampusListNumber / wSection / pageNum / pageSize），
+#      但不同学校部署的大小写、单复数、参数名差异很大，且只有单一来源、无法本地验证。
+#
+# 所以这里不硬编码一套参数，而是「先读页面再照着页面提交」：
+#   ① GET 入口页 → 抠出 <form action>、隐藏字段默认值、教学楼下拉（字段名由页面自己给出）
+#   ② 用页面给的字段名提交查询（楼栋字段名也是页面给的，不是猜的）
+#   ③ 结果既可能是 HTML 表，也可能是 JSON，两种都试着解析
+#   ④ 全都解析不出来时，返回 diag（每步的状态码、长度、片段），让人一轮就能定位
+#
+# 这条「先看页面再提交」的路子对参数名不敏感，是本功能唯一靠谱的做法。
+
+CLASSROOM_INDEX_PATHS = (
+    "/student/teachingResource/freeClassroom/index",
+    "/student/teachingResources/freeClassroom/index",
+    "/student/teachingResources/freeClassroomQuery/index",
+    "/student/teachingResource/freeClassroomQuery/index",
+    "/student/courseSelect/freeClassroom/index",
+    "/student/teachingResource/classroomSchedule/index",
+)
+
+CLASSROOM_QUERY_PATHS = (
+    "/student/teachingResources/freeClassroomQuery/search",
+    "/student/teachingResource/freeClassroomQuery/search",
+    "/student/teachingResource/freeClassroom/search",
+    "/student/teachingResources/freeClassroom/today",
+    "/student/teachingResource/freeClassroom/today",
+)
+
+
+def _attr(attrs: str, name: str) -> str:
+    """从标签属性串里取一个属性值（带引号/不带引号都认）。"""
+    m = re.search(r'(?:^|\s)%s\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))' % name, attrs or "", re.I)
+    if not m:
+        return ""
+    return m.group(1) if m.group(1) is not None else (m.group(2) if m.group(2) is not None else (m.group(3) or ""))
+
+
+def _text_of(fragment: str) -> str:
+    """去标签、压空白、还原常见实体。"""
+    text = re.sub(r"<[^>]+>", " ", fragment or "")
+    text = text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def parse_classroom_form(html: str):
+    """从空闲教室入口页抠出表单信息。
+
+    - action：提交地址（页面自己给的，最可靠）
+    - inputs：隐藏字段的 name→默认值（学期、校区编号之类都在这里）
+    - building_field / buildings：教学楼下拉的字段名与选项
+
+    返回 {"action","inputs","building_field","buildings"}，都是空值也照常返回。
+    """
+    out = {"action": "", "inputs": {}, "building_field": "", "buildings": []}
+    if not html:
+        return out
+
+    m = re.search(r"<form\b[^>]*action\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", html, re.I)
+    if m:
+        out["action"] = (m.group(1) or m.group(2) or "").strip()
+
+    for m in re.finditer(r"<input\b([^>]*?)/?>", html, re.I):
+        attrs = m.group(1)
+        name = _attr(attrs, "name")
+        if not name:
+            continue
+        out["inputs"][name] = _attr(attrs, "value")
+
+    for m in re.finditer(r"<select\b([^>]*)>(.*?)</select>", html, re.S | re.I):
+        name = _attr(m.group(1), "name")
+        if not name:
+            continue
+        options = []
+        for om in re.finditer(r"<option\b([^>]*)>(.*?)</option>", m.group(2), re.S | re.I):
+            text = _text_of(om.group(2))
+            if not text:
+                continue
+            options.append({"value": _attr(om.group(1), "value"), "name": text})
+        if not options:
+            continue
+        joined = " ".join(o["name"] for o in options)
+        if any(k in joined for k in ("楼", "教", "馆", "室")):
+            out["building_field"] = name
+            out["buildings"] = options
+            break
+
+    return out
+
+
+def parse_free_classroom_html(html: str):
+    """把空闲教室的结果表解析成 {columns, rows}。
+
+    不假设列序：表头里有「教室/房间」的列当房间名，「楼」当教学楼，
+    其余列按顺序当节次列。单元格文本非空即视为被占用（URP 通常写课程名），
+    空/「空闲」/「-」视为空闲。
+
+    解析不到返回 {"columns": [], "rows": []}。
+    """
+    empty = {"columns": [], "rows": []}
+    if not html:
+        return empty
+    best = None
+    for rows in _html_tables(html):
+        grid = _grid(rows)
+        if len(grid) >= 2 and (best is None or len(grid) > len(best)):
+            best = grid
+    if not best:
+        return empty
+
+    header_index = -1
+    for index, line in enumerate(best[:3]):
+        joined = " ".join(line)
+        if any(k in joined for k in ("教室", "房间", "楼")):
+            header_index = index
+            break
+    if header_index < 0:
+        return empty
+
+    header = best[header_index]
+    room_index = -1
+    building_index = -1
+    for index, label in enumerate(header):
+        if room_index < 0 and any(k in label for k in ("教室", "房间")):
+            room_index = index
+        if building_index < 0 and "楼" in label:
+            building_index = index
+    if room_index < 0:
+        room_index = 0
+
+    columns = [label for index, label in enumerate(header) if index != room_index]
+    rows = []
+    for line in best[header_index + 1:]:
+        if not line or room_index >= len(line):
+            continue
+        room = (line[room_index] or "").strip()
+        if not room or room in _PLACEHOLDER_ROWS:
+            continue
+        cells = [line[index] if index < len(line) else ""
+                 for index in range(len(header)) if index != room_index]
+        rows.append({
+            "room": room,
+            "building": (line[building_index] if 0 <= building_index < len(line) else ""),
+            "cells": [_text_of(cell) for cell in cells],
+        })
+    return {"columns": [_text_of(c) for c in columns], "rows": rows}
+
+
+def _classroom_free(text: str) -> bool:
+    """单元格文本是不是「空闲」。"""
+    value = (text or "").strip()
+    return value in ("", "空闲", "-", "—", "无", "空")
+
+
+def parse_free_classroom_json(text: str):
+    """JSON 形态（同族 URP 的 freeClassroomQuery/search）兜底解析。"""
+    try:
+        data = json.loads(text)
+    except Exception:
+        return {"columns": [], "rows": []}
+
+    records = None
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict) and isinstance(item.get("records"), list):
+                records = item["records"]
+                break
+        if records is None and data and isinstance(data[0], dict):
+            records = data
+    elif isinstance(data, dict):
+        for key in ("records", "rows", "list", "data"):
+            value = data.get(key)
+            if isinstance(value, list):
+                records = value
+                break
+            if isinstance(value, dict) and isinstance(value.get("records"), list):
+                records = value["records"]
+                break
+    if not records:
+        return {"columns": [], "rows": []}
+
+    room_keys = ("classroomName", "roomName", "jsmc", "jasmc", "name")
+    building_keys = ("buildingName", "teachBuildingName", "jxl", "teachingBuildingName")
+    rows = []
+    columns = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        room = ""
+        for key in room_keys:
+            if isinstance(record.get(key), str) and record[key].strip():
+                room = record[key].strip()
+                break
+        if not room:
+            continue
+        building = ""
+        for key in building_keys:
+            if isinstance(record.get(key), str) and record[key].strip():
+                building = record[key].strip()
+                break
+        cells, labels = [], []
+        for key, value in record.items():
+            if key in room_keys or key in building_keys:
+                continue
+            if isinstance(value, (dict, list)):
+                continue
+            labels.append(key)
+            cells.append("" if value in (None, "", 0, "0") else str(value))
+        if not columns:
+            columns = labels
+        rows.append({"room": room, "building": building, "cells": cells})
+    return {"columns": columns, "rows": rows}
+
+
+def _classroom_snippet(html: str, limit: int = 260) -> str:
+    """页面前若干字，给排障用。"""
+    return _text_of(html or "")[:limit]
+
+
+def _classroom_index_candidates(base: str, sess, diag: dict):
+    """固定候选 + 登录后菜单里真实出现的空闲教室入口。"""
+    paths = list(CLASSROOM_INDEX_PATHS)
+    try:
+        found = _discover_paths(base, sess)
+    except Exception:
+        found = {}
+    for path in (found.get("classroom") or []):
+        if path not in paths:
+            paths.append(path)
+    diag["menu_classroom"] = found.get("classroom") or []
+    diag["menu_total"] = found.get("link_count", 0)
+    return paths
+
+
+def classroom_buildings(base_url: str = ""):
+    """只取教学楼清单（页面下拉），给 UI 先填选择器。
+
+    返回 {"ok","source","buildings":[{"value","name"}],"building_field","action","diag"}
+    """
+    base = _norm_base(base_url)
+    sess = ensure_session(base)
+    diag = {"tried": []}
+
+    for path in CLASSROOM_INDEX_PATHS:
+        try:
+            html = _fetch_page(base, sess, path)
+        except RuntimeError as exc:
+            if "NEED_CAPTCHA" in str(exc):
+                discard_cookies(base)
+                _SESSIONS.pop(base, None)
+                raise RuntimeError("NEED_CAPTCHA")
+            diag["tried"].append({"path": path, "error": str(exc)})
+            continue
+        form = parse_classroom_form(html)
+        diag["tried"].append({
+            "path": path,
+            "html_len": len(html),
+            "tables": len(_html_tables(html)),
+            "buildings": len(form.get("buildings") or []),
+            "action": form.get("action") or "",
+            "snippet": _classroom_snippet(html),
+        })
+        if form.get("buildings"):
+            _save_cookies(sess, base)
+            return json.dumps({
+                "ok": True, "source": "page", "index": path,
+                "action": form.get("action") or "",
+                "building_field": form.get("building_field") or "",
+                "buildings": form["buildings"],
+                "diag": diag,
+            }, ensure_ascii=False)
+
+    _save_cookies(sess, base)
+    return json.dumps({
+        "ok": False, "source": "", "buildings": [],
+        "note": "没有在候选入口页里找到「教学楼」下拉，可能是路径不同或需要先手动打开一次空闲教室页面",
+        "diag": diag,
+    }, ensure_ascii=False)
+
+
+def fetch_free_classroom(base_url: str = "", building: str = "", week: int = 0):
+    """查某个教学楼某一周的空闲教室。
+
+    building 传入口页下拉里的 value（不是显示文本）；week 是教学周序号（1 起），
+    传 0 表示用页面隐藏字段里的默认周。
+
+    返回
+      {"ok": true, "columns": [...], "rows": [{"room","building","cells":[...]}], ...}
+      或者 {"ok": false, "note": "...", "diag": {...}}（绝不伪造空表冒充成功）
+    """
+    base = _norm_base(base_url)
+    sess = ensure_session(base)
+    diag = {"tried": [], "posts": []}
+
+    form = None
+    index_path = ""
+    for path in CLASSROOM_INDEX_PATHS:
+        try:
+            html = _fetch_page(base, sess, path)
+        except RuntimeError as exc:
+            if "NEED_CAPTCHA" in str(exc):
+                discard_cookies(base)
+                _SESSIONS.pop(base, None)
+                raise RuntimeError("NEED_CAPTCHA")
+            diag["tried"].append({"path": path, "error": str(exc)})
+            continue
+        candidate = parse_classroom_form(html)
+        diag["tried"].append({
+            "path": path,
+            "html_len": len(html),
+            "tables": len(_html_tables(html)),
+            "buildings": len(candidate.get("buildings") or []),
+            "action": candidate.get("action") or "",
+        })
+        if candidate.get("buildings") or candidate.get("action"):
+            form = candidate
+            index_path = path
+            break
+
+    if form is None:
+        _save_cookies(sess, base)
+        return json.dumps({
+            "ok": False,
+            "note": "没找到空闲教室入口页（候选路径都没打开）",
+            "diag": diag,
+        }, ensure_ascii=False)
+
+    # 页面里如果有「教学楼」下拉，就用它的字段名填 value；否则不填（让服务端用默认）
+    payload = dict(form.get("inputs") or {})
+    building_field = form.get("building_field") or ""
+    if building and building_field:
+        payload[building_field] = building
+
+    # 周次字段：页面隐藏字段里常见 weeks/xq/zhouci，只覆盖已存在的键；
+    # 一个都没有就按同族 URP 的写法加一个 weeks（有则覆盖）
+    if week > 0:
+        week_fields = [k for k in payload if k.lower() in ("weeks", "week", "zc", "zhouci")]
+        if week_fields:
+            for key in week_fields:
+                payload[key] = str(week)
+        else:
+            payload["weeks"] = str(week)
+
+    targets = []
+    if form.get("action"):
+        action = form["action"]
+        if action.startswith("http"):
+            action = re.sub(r"^https?://[^/]+", "", action)
+        targets.append(action)
+    for path in CLASSROOM_QUERY_PATHS:
+        if path not in targets:
+            targets.append(path)
+
+    columns, rows, source = [], [], ""
+    for path in targets:
+        try:
+            resp = sess.post(base + _strip_hash(path), data=payload,
+                             headers={"Referer": base + index_path,
+                                      "X-Requested-With": "XMLHttpRequest"},
+                             timeout=30, allow_redirects=True)
+        except Exception as exc:
+            diag["posts"].append({"path": path, "error": "%s: %s" % (type(exc).__name__, exc)})
+            continue
+        body = resp.text or ""
+        final_url = (getattr(resp, "url", "") or "").lower()
+        if any(k in final_url for k in ("/login", "gotologin")) or _looks_like_login(body):
+            discard_cookies(base)
+            _SESSIONS.pop(base, None)
+            raise RuntimeError("NEED_CAPTCHA")
+        status = getattr(resp, "status_code", 0)
+        parsed = parse_free_classroom_html(body)
+        if not parsed["rows"]:
+            parsed = parse_free_classroom_json(body)
+            if parsed["rows"]:
+                source = "json"
+        if parsed["rows"]:
+            columns, rows = parsed["columns"], parsed["rows"]
+            source = source or "html"
+            diag["posts"].append({"path": path, "status": status, "html_len": len(body),
+                                  "rows": len(rows), "ok": True})
+            break
+        diag["posts"].append({"path": path, "status": status, "html_len": len(body),
+                              "rows": 0, "snippet": _classroom_snippet(body)})
+
+    _save_cookies(sess, base)
+    if not rows:
+        return json.dumps({
+            "ok": False,
+            "note": "接口打开了但没有解析到教室数据（可能路径不同，或需要先手动进入一次空闲教室页面）",
+            "index": index_path,
+            "building_field": building_field,
+            "buildings": form.get("buildings") or [],
+            "payload": payload,
+            "diag": diag,
+        }, ensure_ascii=False)
+
+    return json.dumps({
+        "ok": True,
+        "source": source,
+        "index": index_path,
+        "building_field": building_field,
+        "buildings": form.get("buildings") or [],
+        "columns": columns,
+        "rows": rows,
+        "payload": payload,
+        "diag": diag,
+    }, ensure_ascii=False)
 
 
 # ── JSON 字符串出口（给 Kotlin 用）─────────────────────────────────────
