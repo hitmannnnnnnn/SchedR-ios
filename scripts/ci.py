@@ -59,7 +59,8 @@ def _token(path=None, repo=None):
     return ""
 
 
-def _request(url, token, accept="application/vnd.github+json", raw=False, proxy=None):
+def _request(url, token, accept="application/vnd.github+json", raw=False, proxy=None,
+             attempts=4):
     headers = {
         "Accept": accept,
         "X-GitHub-Api-Version": "2022-11-28",
@@ -67,20 +68,31 @@ def _request(url, token, accept="application/vnd.github+json", raw=False, proxy=
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, headers=headers)
     opener = _opener(proxy)
-    try:
-        with opener.open(req, timeout=60) as resp:
-            data = resp.read()
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            sys.exit("GitHub 返回 401：token 无效或已过期")
-        if e.code == 403:
-            sys.exit("GitHub 返回 403：限流或权限不足（匿名只读 60 次/小时，logs 需要 token）")
-        if e.code == 404:
-            sys.exit(f"GitHub 返回 404：{url}（仓库私有、或 run 不存在、或没有 Actions 权限）")
-        raise
-    return data if raw else json.loads(data)
+    last = None
+    for i in range(attempts):
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with opener.open(req, timeout=60) as resp:
+                data = resp.read()
+            return data if raw else json.loads(data)
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                sys.exit("GitHub 返回 401：token 无效或已过期")
+            if e.code == 403:
+                sys.exit("GitHub 返回 403：限流或权限不足（匿名只读 60 次/小时，logs 需要 token）")
+            if e.code == 404:
+                sys.exit(f"GitHub 返回 404：{url}（仓库私有、或 run 不存在、或没有 Actions 权限）")
+            if e.code >= 500 and i + 1 < attempts:
+                last = e
+            else:
+                raise
+        except Exception as e:  # 代理抖动、TLS EOF、超时：都当可重试
+            last = e
+            if i + 1 >= attempts:
+                raise
+        time.sleep(2 + 2 * i)
+    raise last
 
 
 def _remote_url_from_config(repo_dir):
@@ -239,11 +251,14 @@ def main():
     token = _token(args.token_file, repo_dir)
     proxy = args.proxy or None
     print(f"仓库: {owner}/{repo}   认证: {'token' if token else '匿名只读'}   代理: {proxy or '直连'}")
-    if args.cmd == "status":
-        sys.exit(cmd_status(args, token, owner, repo, proxy))
-    if args.cmd == "watch":
-        sys.exit(cmd_watch(args, token, owner, repo, proxy))
-    sys.exit(cmd_logs(args, token, owner, repo, proxy))
+    try:
+        if args.cmd == "status":
+            sys.exit(cmd_status(args, token, owner, repo, proxy))
+        if args.cmd == "watch":
+            sys.exit(cmd_watch(args, token, owner, repo, proxy))
+        sys.exit(cmd_logs(args, token, owner, repo, proxy))
+    except urllib.error.URLError as e:
+        sys.exit(f"网络失败（代理 {proxy or '直连'}）：{e}。代理没在跑就先执行 .tools\\start-proxy.ps1")
 
 
 if __name__ == "__main__":
