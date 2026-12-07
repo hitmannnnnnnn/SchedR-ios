@@ -314,13 +314,6 @@ assert [r["room"] for r in parsed_sections[7]["rooms"]] == ["C419", "C417"]
 assert parsed_sections[8]["rooms"][0]["capacity"] == 250
 assert urp_bridge.parse_classroom_sections_json("<html></html>") == {}
 
-variants = urp_bridge._classroom_param_variants("02", "02|03", "2026-12-08")
-# 第一个变体必须同时带楼号和日期：点楼栋是整页渲染，两个参数缺一不可
-assert variants[0] == {"xqh": "02", "jzwbh": "03", "rq": "2026-12-08"}, variants[0]
-assert any(v.get("date") == "2026-12-08" for v in variants), variants
-assert any(v.get("jzwbh") == "03" for v in variants), variants
-# 纯楼号也能用（校区号沿用页面里的）
-assert urp_bridge._classroom_param_variants("02", "03", "")[0]["jzwbh"] == "03"
 assert urp_bridge._classroom_split_building("01|20") == ("01", "20")
 assert urp_bridge._classroom_split_building("20") == ("", "20")
 
@@ -352,4 +345,82 @@ hints = urp_bridge._classroom_js_hints(
 assert "queryFreeRoom" in hints["names"], hints
 assert "/student/teachingResources/freeClassroom/" in hints["paths"], hints
 assert "selectionBar" in hints["selection"], hints
+# 用户 HAR 的真实响应片段，仅保留楼栋字段和 buildingClassroom 函数。
+# 原始 HAR 含会话信息，禁止整份入库。
+from pathlib import Path
+from unittest.mock import patch
+
+fixtures = Path(__file__).resolve().parents[1] / "Fixtures"
+all_page = (fixtures / "classroom_today_all.html").read_text(encoding="utf-8")
+building_page = (fixtures / "classroom_today_building.html").read_text(encoding="utf-8")
+east_json = (fixtures / "classroom_buildings_east.json").read_text(encoding="utf-8")
+parsed_all = urp_bridge.parse_classroom_today_html(all_page)
+parsed_building = urp_bridge.parse_classroom_today_html(building_page)
+assert len(parsed_all["sections"]) == 1
+assert len(parsed_all["sections"][0]["rooms"]) == 482
+assert sum(r["capacity"] is None for r in parsed_all["sections"][0]["rooms"]) == 2
+assert parsed_building["sections"][0]["period"] == 10
+assert parsed_building["sections"][0]["time"] == "19:25-20:10"
+assert len(parsed_building["sections"][0]["rooms"]) == 47
+assert parsed_building["sections"][0]["rooms"][2] == {"room": "4F411", "capacity": 71}
+assert not urp_bridge.parse_classroom_today_html(
+    building_page.replace('tbody += "(71)";', 'tbody += "(72)";'))["sections"]
+# 合成损坏输入：容量片段丢失时不能静默少返回教室。
+assert not urp_bridge.parse_classroom_today_html(
+    building_page.replace('tbody += "(71)";', ''))["sections"]
+
+
+class ClassroomReplay:
+    """离线重放真实页面与东区列表，西区列表为明确标记的合成输入。"""
+
+    def __init__(self, page):
+        self.page = page
+        self.calls = []
+
+    def post(self, url, **kwargs):
+        self.calls.append(("POST", url, kwargs["data"]))
+        return requests.Response(200, {}, self.page.encode("utf-8"), url)
+
+    def get(self, url, **kwargs):
+        self.calls.append(("GET", url, kwargs["params"]))
+        # 合成西区楼栋，验证两校区请求和过滤，不代表学校响应。
+        west = '[{"id":{"campusNumber":"01","teachingBuildingNumber":"20"},"teachingBuildingName":"合成教学楼"}]'
+        body = east_json if kwargs["params"]["xqh"] == "02" else west
+        return requests.Response(200, {}, body.encode("utf-8"), url)
+
+
+replay = ClassroomReplay(building_page)
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|03"))
+assert result["ok"], result
+assert len(result["sections"][0]["rooms"]) == 47
+assert replay.calls[0] == ("POST", "https://example.edu" + urp_bridge.CLASSROOM_TODAY_PATH,
+                           {"position": "02_03", "xqm": "东区"})
+assert len(replay.calls) == 3
+assert {b["campus"] for b in result["buildings"]} == {"01", "02"}
+replay = ClassroomReplay(all_page)
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "_save_cookies"):
+    assert json.loads(urp_bridge.fetch_free_classroom("https://example.edu"))["ok"]
+    assert not json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|03"))["ok"]
+    assert not json.loads(urp_bridge.fetch_free_classroom("https://example.edu", date="2000-01-01"))["ok"]
+assert not json.loads(urp_bridge.fetch_free_classroom(building="03|03"))["ok"]
+# 合成 HTTP 错误与登录重定向，验证失败不会被包装为空教室。
+from unittest.mock import Mock
+
+replay = ClassroomReplay(building_page)
+replay.post = Mock(return_value=requests.Response(503, {}, b"unavailable"))
+with patch.object(urp_bridge, "ensure_session", return_value=replay):
+    failed = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|03"))
+    assert not failed["ok"] and "503" in failed["note"]
+    assert failed["diag"]["page"]["status"] == 503
+replay.post = Mock(return_value=requests.Response(200, {}, b"login", "https://example.edu/login"))
+with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+     patch.object(urp_bridge, "discard_cookies"):
+    try:
+        urp_bridge.fetch_free_classroom("https://example.edu", "02|03")
+        raise AssertionError("登录失效必须向桥接层报错")
+    except RuntimeError as exc:
+        assert str(exc) == "NEED_CAPTCHA"
 print("ALL PYTHON CHECKS PASSED")

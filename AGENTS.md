@@ -77,4 +77,4 @@ xcodebuild test  -project SchedR.xcodeproj -scheme SchedR \
 
 ## 7. 当前未完成的主线
 
-见 `HANDOVER.md` 第 6 节。最紧的一条是**空闲教室查询取不到数据**（已定位到数据走 XHR、`/today` 是 JS 壳子，但数据接口名仍未确认）。
+见 `HANDOVER.md` 第 6 节。空闲教室今天查询已根据真实 HAR 修复本地解析与 POST 协议，仍待 CI 和真机验收。数据在 `/today` 响应的内联 `buildingClassroom()` 中。其他日期缺真实请求与响应样本，必须明确报出限制。

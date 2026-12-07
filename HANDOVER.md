@@ -4,6 +4,12 @@
 
 生成时间：2026-12-07 ｜ 仓库 HEAD：`469db40` ｜ 提交数：214 ｜ 分支：`main`
 
+## Codex 接管补记
+
+- 接管基线为 `main` 的 `cc4feef`（215 个提交），与 GitHub 公开分支一致。相对 `469db40` 仅新增两份交接文档。Windows Python 3.12.10 离线自测通过，Swift 编译和模拟器测试沿用同一代码的 Actions run `47793224084`，两个任务均成功。
+- IPA run `47793256118` 成功，匿名下载产物返回 HTTP 401，包内文件尚未实测。现行 `ipa.yml` 在归档后剔除 `lib-dynload-sim`，因此两套扩展目录应在打包前分别检查，最终真机 IPA 应检查模拟器目录缺失、模拟器 `.so` 为 0、真机 `.so` 至少 60，并比对桥接文件。当前工作流在打包前只要求至少 10 个真机模块，尚未达到交付验收门槛。
+- 已收到真实 HAR，新的协议证据和回归结果见 §6.1。旧版“数据仅走 XHR”的判断已被真实响应修正。
+
 ---
 
 ## 1. 一分钟了解
@@ -156,30 +162,17 @@ CPython 3.12（App/Resources/python/*.py）
 
 ## 6. 当前进度
 
-### 6.1 进行中：空闲教室查询（唯一未打通的功能）
+### 6.1 空闲教室查询
 
-**现状**：界面、楼栋下拉、按节次/按教室两种展示、失败诊断全部就绪；**取不到任何教室数据**，界面显示「需要重新登录教务系统 / 解析失败」+ 可复制的 diag。
+用户提供的 HAR 共 69 条请求，2 条 XHR 均为教学楼列表。切换机械学院楼发送 `POST /student/teachingResources/freeClassroom/today`，表单为 `position=02_03&xqm=东区`。不限楼栋为 `position=02_n`，页面隐藏楼号为空。
 
-**已确认的事实（都有实测证据，别重复验证）**：
-1. 数据**不在 HTML 里**。`/student/teachingResources/freeClassroom/today` 返回 651 KB～926 KB，`room_hits: 0`，页面是 JS 渲染的壳子。
-2. **同一 URL 两次请求长度不同**（926,682 → 651,424），URL 上的参数（`rq`/`date`/`day`/`jzwbh`/`xqh`）**全被忽略**，四种参数组合返回长度完全相同 → 不能靠「带参数抓页面」拿数据。
-3. 页面通过 XHR 取数，已探明两个接口：
-   - `queryCodeCampusList` → `[{campusName:"东区",campusNumber:"02"},{西区,01},{北区,03},{师范大学校区,04},…]`（**已验证可用**）
-   - `queryCodeTeaBuildingList?&xqh=02` → 楼栋列表，真实形状：`[{"id":{"campusNumber":"02","teachingBuildingNumber":"03"},"remark":"","teachingBuildingName":"机械学院楼"},…]`（用户已给出原文）
-4. **点楼栋不发新请求**：选中「机械学院楼」后表格内容变化，但 Network 只重发了一次 `queryCodeTeaBuildingList`（2.2 kB）→ 数据在**首次页面加载时的某个 XHR** 里，或在渲染时另有接口且未被捕获。
-5. cookie `selectionBar=1006002001` **不是楼栋选择器**（切换楼栋后不变），已证伪。
-6. `/today` 页只引用 8 个第三方脚本（jQuery 3.4.1、jquery-migrate、jquery.mobile、ace-extra、html5shiv、respond、My97DatePicker），**没有本项目自己的业务 JS 引用**（业务脚本在页面内联或被别的机制加载）→ 接口名必须在**内联脚本**里找。
+数据在响应内联 `buildingClassroom()` 的字符串拼接语句中，网页最后写入 `#tbodyFreeClassroom`。旧版 `room_hits=0` 不能证明响应没有教室数据。两个响应都只包含第 10 节，时间为 19:25–20:10，不得补出其他节次。
 
-**已在代码里做好的准备（`469db40`）**：
-- `_classroom_js_hints(html)`：从内联脚本抠出所有 `/student/...` 路径、`freeClassroom/xxx`、以及形如 `queryXxx`/`listXxx`/含 classroom 的字符串，外加 `selectionBar` 前后 400 字上下文 → 写进 `diag.js_hints`；
-- `diag.building_tries`：楼栋请求的 endpoint/status/len/count/snippet/异常文本（以前被 `except: continue` 静默吞掉）；
-- `data_names` 白名单：只把含 classroom/freeroom/room 的候选名字拿去试数据接口。
-
-**下一步该做什么**（按性价比排序）：
-1. 让用户装最新 IPA，把新 diag 里的 `js_hints.paths` / `js_hints.names` / `selectionBar` 上下文贴回来 —— 数据接口名极可能就在里面。
-2. 若 hints 里没有：让用户在浏览器打开 F12 → Network → **勾选「保留日志」→ 刷新页面** → 把第一条（页面加载时）的 XHR 列表截图或 HAR 保存发来。这是**唯一可靠**的取接口方式。
-3. 楼栋解析本身已可用（用户给的 JSON 在本机解析验证通过），但 App 内仍返回 0 条且无 `building_tries` —— 重装新包后看 `building_tries` 才能确定是接口没调、还是异常被吞。
-4. 教学楼**只做东区（02）/西区（01）**，北区（03）、师范大学校区（04）**按用户要求不做**。
+- 真实片段存于 `Tests/Fixtures/classroom_today_all.html`、`classroom_today_building.html`，仅保留校区、楼号隐藏字段与渲染函数，无会话和个人信息。东区楼栋 JSON 单独保存。
+- 全楼栋片段解析出 482 条记录，其中 2 条容量为 null，机械学院楼为 47 条。保留中文实验室名称，未知容量以 null 表示。
+- 请求改为真实 POST，核对响应校区与楼号，移除查询链中的参数猜测。解析只读字面量，不执行 JavaScript。结构不匹配报失败。
+- 明天、后天和自选日期尚缺真实响应，当前明确报“该日期的查询协议尚未验证，请先查询今天”。页面虽含导航链接，其参数与返回格式仍需真实抓包验证。
+- 本地 Python 自测通过，6 个 Python 模块语法解析通过。Git 推送权限检查失败，Git Credential Manager 报临时目录访问拒绝，随后提示无法取得 GitHub 用户名。当前无可用的新凭据，未读取旧 PAT。新代码的 Swift 编译、CI、IPA 和真机验收待 GitHub 登录恢复后执行。
 
 ### 6.2 已完成（真机验证过的）
 
@@ -295,10 +288,8 @@ CPython 3.12（App/Resources/python/*.py）
 
 ---
 
-## 12. 接手后的第一步建议
+## 12. 后续工作
 
-1. `git log --oneline -20` 看最近做了什么，最后几条都是空闲教室。
-2. 读 `AGENTS.md` 第 3 节，先把 `Tests/python/test_urp_bridge.py` 跑通（秒级，无需 Xcode）。
-3. 读本文件 §6.1，然后**只做一件事**：把空闲教室的数据接口确定下来。最省事路径是让用户给一次「刷新页面时的 XHR 列表 / HAR」，不要继续猜接口名——之前已经猜了三轮（`queryCodeTeaBuildingList`、`selectionBar`、URL 参数），全部证伪。
-4. 拿到接口后：`urp_bridge.py` 里加解析 + `Tests/python` 加断言 + `Tests/Fixtures` 放真实响应，再改 `data/Classroom` 的 Repository，最后 UI 只需换数据源（界面已经按真实页面重做过）。
-5. 收尾：`ipa.yml` 触发一次出包，核对 §8 的三条产物指标，把 IPA 给用户装。
+1. 用新代码运行 GitHub Actions 编译与单测，出包后核对桥文件和真机扩展模块。当前环境无 `GITHUB_TOKEN` / `GH_TOKEN`，禁止读取旧 PAT 文件。
+2. 安装新包验证今天的楼栋查询。HAR 捕获时只剩第 10 节，是否仅返回剩余节次需另一次真实响应确认。
+3. 后续用其他日期的真实请求、响应补齐日期查询，继续只做东区和西区。

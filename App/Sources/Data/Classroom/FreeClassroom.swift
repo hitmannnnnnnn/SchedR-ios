@@ -148,7 +148,7 @@ final class FreeClassroomRepository {
         let args: [ScheduleRepository.PythonArgument] = [.string(""), .string(building), .string(date)]
         let raw: String
         do {
-            raw = try bridge.call("urp_bridge", "fetch_free_classroom", args)
+            raw = try bridge.call("urp_bridge", "fetch_free_classroom_json", args)
         } catch {
             throw Self.failure(error)
         }

@@ -2470,6 +2470,46 @@ def parse_classroom_today_html(html: str):
     这一页的教室名和容量是拆在多层标签里的（`<span>C419</span><span>(84)</span>`），
     对单元格原文直接做正则匹配不到，所以先整页去掉标签，再按「第N节」切片逐段找。
     """
+    script = re.search(
+        r'function\s+buildingClassroom\s*\(\s*\)\s*\{([\s\S]*?)'
+        r'\$\("#tbodyFreeClassroom"\)\.html\(tbody\);', html or "")
+    if script:
+        sections = []
+        source = script.group(1)
+        rows = list(re.finditer(r'''tbody\s*\+=\s*"<tr id='(\d+)'>";''', source))
+        for index, row in enumerate(rows):
+            stop = rows[index + 1].start() if index + 1 < len(rows) else len(source)
+            chunk = source[row.end():stop]
+            period = int(row.group(1))
+            time_match = CLASSROOM_TIME_RE.search(chunk)
+            if not 1 <= period <= 12 or not time_match:
+                return {"sections": [], "current": ""}
+            rooms = []
+            # 仅读取服务端生成的字面量，不执行网页 JavaScript。
+            pattern = (
+                r'tbody\s*\+=\s*("(?:[^"\\]|\\.)*")\s*;\s*'
+                r'if\s*\(\s*(\d+|null)\s*!=\s*null\s*\)\s*\{\s*'
+                r'tbody\s*\+=\s*"\((\d+|null)\)"\s*;\s*\}\s*'
+                r'tbody\s*\+=\s*"</font>"'
+            )
+            candidates = re.findall(r'tbody\s*\+=\s*"[^"\r\n]*<font', chunk)
+            for found in re.finditer(pattern, chunk):
+                if found.group(2) != found.group(3):
+                    return {"sections": [], "current": ""}
+                literal = json.loads(found.group(1))
+                room = _text_of(literal.split("<font", 1)[0]).strip()
+                if not room:
+                    return {"sections": [], "current": ""}
+                capacity = None if found.group(2) == "null" else int(found.group(2))
+                rooms.append({"room": room, "capacity": capacity})
+            if len(rooms) != len(candidates):
+                return {"sections": [], "current": ""}
+            sections.append({
+                "label": "第%d节" % period, "period": period,
+                "time": "%s-%s" % (time_match.group(1), time_match.group(2)),
+                "rooms": rooms,
+            })
+        return {"sections": sections, "current": classroom_current_building(html)}
     text = _text_of(html or "")
     hits = list(CLASSROOM_SECTION_RE.finditer(text))
     merged, order = {}, []
@@ -3010,34 +3050,6 @@ def _classroom_split_building(building: str):
     return "", raw
 
 
-def _classroom_param_variants(campus: str, building: str, date: str):
-    """URL 参数名各版本不同，逐个试；xqh 是校区号，先带上。"""
-    campus_of_building, code = _classroom_split_building(building)
-    if campus_of_building:
-        campus = campus_of_building
-    out = []
-    if code:
-        for bkey in ("jzwbh", "jxl", "jxlmc", "building"):
-            for dkey in ("rq", "date", "day", ""):
-                item = {"xqh": campus, bkey: code}
-                if dkey and date:
-                    item[dkey] = date
-                out.append(item)
-    if date:
-        for dkey in ("rq", "date", "day"):
-            out.append({"xqh": campus, dkey: date})
-    out.append({"xqh": campus})
-    seen, unique = set(), []
-    for item in out:
-        key = tuple(sorted(item.items()))
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(item)
-    # 每次查询最多试 10 组参数：设备上等太久不如早报错
-    return unique[:10]
-
-
 def _classroom_json_get(base: str, sess, name: str, params: dict):
     url = base + CLASSROOM_AJAX_PREFIX + name
     headers = {
@@ -3120,173 +3132,70 @@ def classroom_buildings(base_url: str = ""):
 
 
 def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "", period: int = 0):
-    """查某一教学楼、某一天的空闲教室。
-
-    这一页是 JS 壳子：教室表格不在 HTML 里，而是加载后由 js 再请求一次 JSON 接口
-    （浏览器里点 Network 就能看到 `.../freeClassroom/queryCodeTeaBuildingList?xqh=02`）。
-    所以先按页面里出现的接口名去问 JSON，解析不到再退回 HTML 表格解析。
-    """
+    """按真实 HAR 的 goDetail 表单查询今天的空闲教室。"""
     base = _norm_base(base_url)
+    diag = {}
+    if date and date != time.strftime("%Y-%m-%d"):
+        return json.dumps({"ok": False, "date": date,
+                           "note": "该日期的查询协议尚未验证，请先查询今天"}, ensure_ascii=False)
+    campus, code = _classroom_split_building(building)
+    campus = campus or "02"
+    if campus not in ("02", "01") or (code and not re.fullmatch(r"[A-Za-z0-9]+", code)):
+        return json.dumps({"ok": False, "note": "教学楼编号无效，请重新选择教学楼"}, ensure_ascii=False)
+    payload = {"position": campus + "_" + (code or "n"),
+               "xqm": {"02": "东区", "01": "西区"}[campus]}
     sess = ensure_session(base)
-    diag = {"tried": []}
     try:
-        html = _classroom_open_page(base, sess, diag)
-    except RuntimeError:
-        raise
-    except Exception as exc:
-        return json.dumps({
-            "ok": False, "note": "打不开空闲教室页：%s" % exc,
-            "index": CLASSROOM_TODAY_PATH, "diag": diag,
-        }, ensure_ascii=False)
-
-    campus = _classroom_campus(html)
-    diag["xqh"] = campus
-    buildings = parse_classroom_buildings(html)
-    names = _classroom_discover(base, sess, html, diag)
-    hints = _classroom_js_hints(html)
-    diag["js_hints"] = hints
-    for name in hints["names"]:
-        if name not in names:
-            names.append(name)
-    diag["ajax_names"] = names
-    # 只把「可能是教室数据」的接口拿去试，楼栋/校区接口单独走
-    data_names = [name for name in names
-                  if any(key in name.lower() for key in ("classroom", "freeroom", "room", "class"))
-                  and "building" not in name.lower()]
-
-    # 楼栋清单顺便补齐（页面通常没有，走 JSON 接口）
-    if len(buildings) < 3:
-        for name in names:
-            if "building" not in name.lower():
-                continue
-            try:
-                resp = _classroom_json_get(base, sess, name, {"xqh": campus})
-            except Exception as exc:
-                diag.setdefault("building_tries", []).append(
-                    {"endpoint": name, "error": "%s: %s" % (type(exc).__name__, exc)})
-                continue
-            items = parse_classroom_buildings_json(resp.text or "")
-            diag.setdefault("building_tries", []).append(
-                {"endpoint": name, "status": getattr(resp, "status_code", 0),
-                 "len": len(resp.text or ""), "count": len(items),
-                 "snippet": (resp.text or "")[:200]})
-            if items:
-                buildings = items
-                diag["buildings_from"] = name
-                break
-
-    # 1) 先问 JSON 接口
-    variants = _classroom_param_variants(campus, building, date)
-
-    # 1a) 这一页是「按楼栋整页渲染」的：浏览器里点楼栋会整页重载，
-    #     所以带参数再 GET 一次页面，表格就在 HTML 里（不带参数时是空壳）。
-    for params in variants:
-        try:
-            resp = sess.get(base + CLASSROOM_TODAY_PATH, params=params,
-                            headers={"Referer": base + CLASSROOM_TODAY_PATH},
-                            timeout=30, allow_redirects=True)
-        except Exception as exc:
-            diag.setdefault("page_tries", []).append(
-                {"params": params, "error": "%s: %s" % (type(exc).__name__, exc)})
-            continue
+        resp = sess.post(base + CLASSROOM_TODAY_PATH, data=payload,
+                         headers={"Referer": base + CLASSROOM_TODAY_PATH},
+                         timeout=30, allow_redirects=True)
         body = resp.text or ""
         final = (getattr(resp, "url", "") or "").lower()
         if any(key in final for key in ("/login", "gotologin")) or _looks_like_login(body):
             discard_cookies(base)
             _SESSIONS.pop(base, None)
             raise RuntimeError("NEED_CAPTCHA")
-        page_parsed = parse_classroom_today_html(body)
-        diag.setdefault("page_tries", []).append({
-            "params": params, "status": getattr(resp, "status_code", 0),
-            "len": len(body), "sections": len(page_parsed["sections"]),
-            "current": page_parsed.get("current") or "",
-            "rooms": sum(len(item["rooms"]) for item in page_parsed["sections"]),
-        })
-        if page_parsed["sections"]:
-            if not buildings:
-                buildings = parse_classroom_buildings(body)
-            _save_cookies(sess, base)
-            return json.dumps({
-                "ok": True, "index": CLASSROOM_TODAY_PATH, "endpoint": "page",
-                "date": date, "building": building, "buildings": buildings,
-                "sections": page_parsed["sections"],
-                "current": page_parsed.get("current") or "",
-                "payload": params, "diag": diag,
-            }, ensure_ascii=False)
-
-    for name in data_names:
-        for params in variants:
-            try:
-                resp = _classroom_json_get(base, sess, name, params)
-            except Exception as exc:
-                diag["tried"].append({"endpoint": name, "params": params,
-                                      "error": "%s: %s" % (type(exc).__name__, exc)})
-                continue
-            body = resp.text or ""
-            sections = parse_classroom_sections_json(body)
-            diag["tried"].append({
-                "endpoint": name, "params": params,
-                "status": getattr(resp, "status_code", 0), "len": len(body),
-                "sections": len(sections), "snippet": body[:200],
-            })
-            if not body.lstrip().startswith(("{", "[")):
-                # 不是 JSON 就说明这个接口名不对，别再拿别的参数烦它
-                break
-            if sections:
-                _save_cookies(sess, base)
-                return json.dumps({
-                    "ok": True, "index": CLASSROOM_TODAY_PATH, "endpoint": name,
-                    "date": date, "building": building, "buildings": buildings,
-                    "sections": [sections[key] for key in sorted(sections)],
-                    "current": classroom_current_building(html),
-                    "payload": params, "diag": diag,
-                }, ensure_ascii=False)
-
-    # 2) 退回 HTML（表格万一真在页面里）
-    parsed = parse_classroom_today_html(html)
-    if not parsed["sections"]:
-        for src in _classroom_iframes(html):
-            url = _classroom_absolute(base, src)
-            if not url:
-                continue
-            try:
-                sub = sess.get(url, headers={"Referer": base + CLASSROOM_TODAY_PATH},
-                               timeout=30, allow_redirects=True)
-            except Exception:
-                continue
-            sub_parsed = parse_classroom_today_html(sub.text or "")
-            if sub_parsed["sections"]:
-                parsed = sub_parsed
-                diag["iframe_used"] = src
-                if not buildings:
-                    buildings = parse_classroom_buildings(sub.text or "")
-                break
-
-    _save_cookies(sess, base)
-    if not parsed["sections"]:
-        diag["metrics"] = _classroom_metrics(html)
+        diag["page"] = {"status": resp.status_code, "len": len(body)}
+        resp.raise_for_status()
+        fields = {}
+        for tag in re.findall(r"<input\b[^>]*>", body, re.I):
+            fields[_attr(tag, "id")] = _attr(tag, "value")
+        if fields.get("xqh") != campus or fields.get("jxlh") != code:
+            raise ValueError("页面返回的校区或教学楼与请求不一致")
+        parsed = parse_classroom_today_html(body)
+        if not parsed["sections"]:
+            raise ValueError("页面没有可识别的节次数据")
+        buildings = []
+        for campus_code in ("02", "01"):
+            listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": campus_code})
+            listing.raise_for_status()
+            items = parse_classroom_buildings_json(listing.text or "")
+            if not items:
+                raise ValueError("教学楼列表解析失败（校区 %s）" % campus_code)
+            buildings.extend(item for item in items if item.get("campus") == campus_code)
+        current = next((item["name"] for item in buildings
+                        if item["value"] == campus + "|" + code), "")
+        _save_cookies(sess, base)
         return json.dumps({
-            "ok": False,
-            "note": "接口和页面里都没有「节次 → 空闲教室」的数据",
-            "index": CLASSROOM_TODAY_PATH,
-            "buildings": buildings,
-            "payload": {"building": building, "date": date, "xqh": campus},
-            "snippet": _classroom_snippet(html, 600),
-            "diag": diag,
+            "ok": True, "index": CLASSROOM_TODAY_PATH, "endpoint": "page-post",
+            "date": date, "building": building, "buildings": buildings,
+            "sections": parsed["sections"], "current": current,
+            "payload": payload, "diag": diag,
         }, ensure_ascii=False)
+    except RuntimeError as exc:
+        if "NEED_CAPTCHA" in str(exc):
+            raise
+        note = str(exc)
+    except Exception as exc:
+        note = "%s: %s" % (type(exc).__name__, exc)
+    return json.dumps({"ok": False, "note": "空闲教室查询失败：" + note,
+                       "index": CLASSROOM_TODAY_PATH, "payload": payload, "diag": diag}, ensure_ascii=False)
 
-    return json.dumps({
-        "ok": True, "index": CLASSROOM_TODAY_PATH, "endpoint": "",
-        "date": date, "building": building, "buildings": buildings,
-        "sections": parsed["sections"], "current": parsed.get("current") or "",
-        "payload": {"building": building, "date": date, "xqh": campus},
-        "diag": diag,
-    }, ensure_ascii=False)
 
+def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0):
+    """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
+    return fetch_free_classroom(base_url, building, date, period)
 
-# ── JSON 字符串出口（给 Kotlin 用）─────────────────────────────────────
-# Kotlin 侧一律调这四个，拿到 str 后用 JSONObject 解析。
-# 原因见 urp_json.py 顶部说明：PyObject 转 Map 会得到 PyObject 键。
 
 def ocr_status_json() -> str:
     """ocr_status() 的 JSON 字符串版本。"""

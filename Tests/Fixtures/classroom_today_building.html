@@ -1,0 +1,2400 @@
+<input type="hidden" id="xqh" value="02">
+<input type="hidden" id="jxlh" value="03">
+<script>
+function buildingClassroom() {
+
+        var tbody = "";
+
+        var szlc = "";
+
+        var lc = "";
+
+		var xxbm = "100018";//学校编码
+
+
+
+        var tbody = "<tr ><th width='100px' style='text-align: center; vertical-align: middle'>节次<br></th><th id='h6' style='min-height:50px'>空闲教室<br></th> </tr>";
+
+        
+
+        tbody += "<tr id='10'>";
+
+
+
+        tbody += "<td width='100px' style='text-align: center; vertical-align: middle'>第10节<br />";//19:25-20:10
+
+		if(xxbm != "100006"){
+
+			tbody += "19:25-20:10";
+
+		}
+
+        tbody += "</td><td id='h10' style='min-height:50px;word-break:break-all;'>"
+
+        
+
+        tbody += "<div ></div>";
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "纺机实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "纺机实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "1";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "数控技术实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "数控技术实验室 <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4F411";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4F411 <font color='#ADADAD' size='2'>";
+
+        if (71 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(71)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4F410";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4F410 <font color='#ADADAD' size='2'>";
+
+        if (120 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(120)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "热处理实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "热处理实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "硬度测试实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "硬度测试实验室 <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "流体传动与控制实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "流体传动与控制实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "PLC实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "PLC实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "金相观察实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "金相观察实验室 <font color='#ADADAD' size='2'>";
+
+        if (28 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(28)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "1";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "先进制造实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "先进制造实验室 <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E511";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E511 <font color='#ADADAD' size='2'>";
+
+        if (50 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(50)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E509";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E509 <font color='#ADADAD' size='2'>";
+
+        if (80 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(80)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E507";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E507 <font color='#ADADAD' size='2'>";
+
+        if (80 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(80)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "4";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "公差与技术测量实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "公差与技术测量实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "4";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "智能制造实验室（工厂）";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "智能制造实验室（工厂） <font color='#ADADAD' size='2'>";
+
+        if (50 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(50)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E419";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E419 <font color='#ADADAD' size='2'>";
+
+        if (80 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(80)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E417";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E417 <font color='#ADADAD' size='2'>";
+
+        if (80 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(80)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "4";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E416";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E416 <font color='#ADADAD' size='2'>";
+
+        if (60 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(60)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "4";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机房小一区";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机房小一区 <font color='#ADADAD' size='2'>";
+
+        if (33 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(33)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E411";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E411 <font color='#ADADAD' size='2'>";
+
+        if (77 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(77)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E410";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E410 <font color='#ADADAD' size='2'>";
+
+        if (129 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(129)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E407";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E407 <font color='#ADADAD' size='2'>";
+
+        if (60 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(60)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E405";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E405 <font color='#ADADAD' size='2'>";
+
+        if (60 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(60)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "4";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "智能制造实验室（产线）";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "智能制造实验室（产线） <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "3";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "材料成型及自动化实验室二";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "材料成型及自动化实验室二 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "3";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "材料成型及自动化实验室一";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "材料成型及自动化实验室一 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "3";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E317";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E317 <font color='#ADADAD' size='2'>";
+
+        if (80 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(80)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "3";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "工业设计精加工工作室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "工业设计精加工工作室 <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "3";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "工业设计成型工作室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "工业设计成型工作室 <font color='#ADADAD' size='2'>";
+
+        if (20 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(20)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E309";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E309 <font color='#ADADAD' size='2'>";
+
+        if (60 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(60)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E307";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E307 <font color='#ADADAD' size='2'>";
+
+        if (60 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(60)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E305";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E305 <font color='#ADADAD' size='2'>";
+
+        if (70 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(70)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E303";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E303 <font color='#ADADAD' size='2'>";
+
+        if (70 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(70)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "3";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机械创新实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机械创新实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机电一体化实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机电一体化实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "微机控制实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "微机控制实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机械原理陈列实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机械原理陈列实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "金相试样制备实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "金相试样制备实验室 <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机械原理实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机械原理实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机械传动实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机械传动实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机械设计实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机械设计实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "2";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "机电传动控制实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "机电传动控制实验室 <font color='#ADADAD' size='2'>";
+
+        if (30 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(30)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "1";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "特种加工实验室（一）";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "特种加工实验室（一） <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "1";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "4E416";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "4E416 <font color='#ADADAD' size='2'>";
+
+        if (120 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(120)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "1";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "表面工程实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "表面工程实验室 <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "1";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "制造技术实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "制造技术实验室 <font color='#ADADAD' size='2'>";
+
+        if (15 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(15)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        tbody += ",";
+
+        
+
+        
+
+
+
+
+
+        lc = "1";
+
+        if (lc == "" || lc == null) {
+
+            var jsm = "材料力学第一实验室";
+
+            lc = jsm.replace(/[^0-9]/ig, "").substring(0, 1);
+
+            lc = lc == "" ? jsm.substring(0, 1) : lc;
+
+        }
+
+        if (szlc != "" && szlc != lc) {
+
+            tbody = tbody.substring(0, tbody.length - 1);
+
+            tbody += "<br/>";
+
+        }
+
+
+
+        tbody += "材料力学第一实验室 <font color='#ADADAD' size='2'>";
+
+        if (120 !=
+
+        null
+
+    )
+
+        {
+
+            tbody += "(120)";
+
+        }
+
+        tbody += "</font>";
+
+        szlc = lc;
+
+        
+
+        
+
+        tbody += "<br />";
+
+        
+
+        tbody += "</td> </tr>";
+
+        
+
+
+
+        $("#tbodyFreeClassroom").html(tbody);
+}
+</script>
