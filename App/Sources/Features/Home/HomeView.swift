@@ -151,12 +151,10 @@ struct HomeView: View {
 
     private var functionGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 14) {
-            gridLink("成绩查询", icon: "chart.bar.doc.horizontal") { ScoreView() }
-            gridLink("考试安排", icon: "calendar.badge.clock") { ExamView() }
             gridLink("空闲教室", icon: "door.left.hand.open") { FreeClassroomView() }
             gridLink("座位预约", icon: "chair.lounge") { SeatListView() }
-            gridLink("宿舍电费", icon: "bolt") { PowerView() }
-            gridLink("U净", icon: "washer") { UJingView() }
+            gridLink("喝水", icon: "drop.fill") { UJingView(initialDestination: .water) }
+            gridLink("洗澡", icon: "shower.fill") { UJingView(initialDestination: .shower) }
             gridLink("好友课表", icon: "person.2") { FriendsView() }
             gridLink("扫一扫", icon: "qrcode.viewfinder") { ScannerView() }
         }
@@ -180,7 +178,9 @@ struct HomeView: View {
                     .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 22)
+            .frame(maxHeight: .infinity)
+            .frame(minHeight: 150)
+            .aspectRatio(1, contentMode: .fit)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)

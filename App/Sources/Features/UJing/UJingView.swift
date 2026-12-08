@@ -1,11 +1,18 @@
 import SwiftUI
 
-/// U净：登录 + 四个分类入口（洗澡 / 洗衣服 / 喝水 / 吹头发）。
+/// U净：登录、余额与洗澡/喝水入口。
 ///
 /// 主页只留账号和分类入口，各业务的具体内容都在自己的页面里：
 /// 洗澡 → `ShowerView`，洗衣服 → `WasherOrderView`，
 /// 喝水 → `WaterTakeView`，吹头发 → `DryerOrderView`。
+enum UJingDestination: Equatable {
+    case water, shower
+}
+
 struct UJingView: View {
+    var initialDestination: UJingDestination? = nil
+    @State private var openingDestination = false
+    @State private var didOpenInitialDestination = false
     @State private var store = UJingStore()
     @State private var account = UJingAccount()
 
@@ -28,24 +35,6 @@ struct UJingView: View {
                 if let balanceFailure {
                     failureSection(balanceFailure)
                 }
-                Section {
-                    Button {
-                        reloadBalance()
-                    } label: {
-                        Label("刷新数据", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(loadingData)
-
-                    Button(role: .destructive) {
-                        store.logout()
-                        account = store.account()
-                        clearData()
-                    } label: {
-                        Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                } footer: {
-                    Text("退出只清 token 与余额，手机号会保留。")
-                }
             } else {
                 loginSection
             }
@@ -63,12 +52,43 @@ struct UJingView: View {
         }
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if account.loggedIn {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("刷新余额") { reloadBalance() }
+                        Button("退出登录", role: .destructive) {
+                            store.logout()
+                            account = store.account()
+                            clearData()
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $openingDestination) {
+            if initialDestination == .water { WaterTakeView() }
+            else if initialDestination == .shower { ShowerView() }
+        }
+        .onChange(of: account.loggedIn) { _, loggedIn in
+            if loggedIn { openInitialDestination() }
+            else { didOpenInitialDestination = false }
+        }
         .refreshable { reloadBalance() }
         .task {
             account = store.account()
             if mobile.isEmpty { mobile = account.mobile }
-            if account.loggedIn { reloadBalance() }
+            if account.loggedIn {
+                reloadBalance()
+                openInitialDestination()
+            }
         }
+    }
+
+    private func openInitialDestination() {
+        guard initialDestination != nil, !didOpenInitialDestination else { return }
+        didOpenInitialDestination = true
+        openingDestination = true
     }
 
     // MARK: - 登录
@@ -199,83 +219,49 @@ struct UJingView: View {
 
     private var accountSection: some View {
         Section {
-            LabeledContent("余额", value: balance?.totalText ?? "—")
-            if !account.nickText.isEmpty {
-                LabeledContent("昵称", value: account.nickText)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("余额").font(.headline).foregroundStyle(.secondary)
+                Text(balance?.totalText ?? "—")
+                    .font(.system(size: 44, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
             }
-            LabeledContent("手机号", value: account.mobile)
-            if !account.college.isEmpty {
-                LabeledContent("学院", value: account.college)
-            }
-            LabeledContent("服务主体", value: "\(account.serviceSubjectID)")
-            if let balance, balance.giftFen > 0 {
-                LabeledContent("其中赠送", value: balance.giftText)
-            }
-            if balance == nil, balanceFailure == nil {
-                Text("余额读取中…")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            NavigationLink {
-                RechargeView()
-            } label: {
-                Label("充值", systemImage: "creditcard")
-            }
-            if loadingData {
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text("读取中…").font(.footnote)
-                }
-            }
-        } header: {
-            Text("账号")
-        } footer: {
-            if balance == nil, balanceFailure != nil {
-                Text("余额读取失败：显示「—」而不是编一个 0 元。")
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 18)
         }
     }
-
-    // MARK: - 已登录：四个分类
 
     private var categorySection: some View {
         Section {
-            NavigationLink {
-                ShowerView()
-            } label: {
-                categoryRow("洗澡", "选澡堂、设用水码、激活/取消", "shower.fill")
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                categoryButton("洗澡", icon: "shower.fill") { ShowerView() }
+                categoryButton("喝水", icon: "drop.fill") { WaterTakeView() }
             }
-            NavigationLink {
-                WasherOrderView()
-            } label: {
-                categoryRow("洗衣服", "扫机身码下单，可选洗衣液/除菌液", "washer")
-            }
-            NavigationLink {
-                WaterTakeView()
-            } label: {
-                categoryRow("喝水", "扫饮水机码取水，记录在页面里", "drop.fill")
-            }
-            NavigationLink {
-                DryerOrderView()
-            } label: {
-                categoryRow("吹头发", "扫吹风机码下单", "wind")
-            }
-        } footer: {
-            Text("取水走余额（小票）支付；洗衣与吹头发下单后需支付宝付款。")
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
 
-    private func categoryRow(_ title: String, _ detail: String, _ icon: String) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        } icon: {
-            Image(systemName: icon)
+    private func categoryButton<Destination: View>(
+        _ title: String, icon: String, @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    VStack(spacing: 18) {
+                        Image(systemName: icon).font(.system(size: 46))
+                            .foregroundStyle(Color.accentColor)
+                        Text(title).font(.title2.weight(.semibold)).foregroundStyle(.primary)
+                    }
+                }
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
         }
+        .buttonStyle(.plain)
     }
 
     private func failureSection(_ line: String) -> some View {
