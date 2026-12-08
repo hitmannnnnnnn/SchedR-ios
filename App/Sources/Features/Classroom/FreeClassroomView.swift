@@ -62,6 +62,46 @@ struct FreeClassroomView: View {
     @State private var savedBuildings: [FreeClassroom.Building] = []
 
     var body: some View {
+        Group {
+            if page.needsLogin { loginGate } else { queryContent }
+        }
+        .navigationTitle(page.needsLogin ? "重新登录" : "空闲教室")
+        .navigationBarTitleDisplayMode(.inline)
+        // 日期或教学楼一变就重查：用户要求「选完之后立刻自动刷新」
+        .task(id: reloadKey) { await load() }
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { clock = $0 }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { clock = Date() }
+        }
+        .onChange(of: effectiveDateText) { _, _ in
+            queryPage = 1
+        }
+        .onChange(of: customPeriod) { _, _ in queryPage = 1 }
+        .onChange(of: customWeek) { _, _ in queryPage = 1 }
+        .onChange(of: buildingValue) { _, _ in queryPage = 1 }
+        .onChange(of: campusValue) { _, _ in
+            buildingValue = FreeClassroom.selectedBuilding(in: savedBuildings, campus: campusValue, current: "")
+            queryPage = 1
+        }
+        .onChange(of: day) { _, _ in
+            queryPage = 1
+        }
+        .onChange(of: model.phase) { _, newValue in
+            if case .failed = newValue {
+                awaitingRelogin = false
+                if page.needsLogin { message = newValue.message }
+            }
+        }
+        .onChange(of: model.isCaptchaPresented) { _, presented in
+            if !presented && !model.phase.isSyncing { awaitingRelogin = false }
+        }
+        .onChange(of: model.sessionRevision) { _, _ in
+            awaitingRelogin = false
+            page.needsLogin = false
+        }
+    }
+
+    private var queryContent: some View {
         List {
             conditionSection
             statusSection
@@ -84,36 +124,39 @@ struct FreeClassroomView: View {
                     .buttonStyle(.borderless)
                 }
             }
+            if !loading {
+                let uncertain = page.sections.filter { $0.rooms.contains { $0.buildingName == "场地归属待确认" } }
+                if !uncertain.isEmpty {
+                    Section("场地归属待确认") {
+                        ForEach(uncertain) { section in
+                            VStack(alignment: .leading) {
+                                Text(section.title)
+                                Text(roomList(section.rooms.filter { $0.buildingName == "场地归属待确认" }))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
             diagnosticsSection
         }
-        .navigationTitle("空闲教室")
-        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "教室号")
-        // 日期或教学楼一变就重查：用户要求「选完之后立刻自动刷新」
-        .task(id: reloadKey) { await load() }
-        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { clock = $0 }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { clock = Date() }
+    }
+
+    private var loginGate: some View {
+        ContentUnavailableView {
+            Label("需要重新登录教务系统", systemImage: "person.badge.key")
+        } description: {
+            Text("请输入验证码完成重新登录，登录成功后自动进入空闲教室查询。")
+            if !message.isEmpty { Text(message) }
+        } actions: {
+            Button(awaitingRelogin ? "正在登录…" : "确认重新登录") {
+                awaitingRelogin = model.reloginWithSavedCredentials(requireCaptcha: true)
+                if !awaitingRelogin { message = model.phase.message }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(awaitingRelogin || model.phase.isSyncing)
         }
-        .onChange(of: effectiveDateText) { _, _ in
-            buildingValue = ""
-            queryPage = 1
-        }
-        .onChange(of: customPeriod) { _, _ in queryPage = 1 }
-        .onChange(of: customWeek) { _, _ in queryPage = 1 }
-        .onChange(of: buildingValue) { _, _ in queryPage = 1 }
-        .onChange(of: campusValue) { _, _ in
-            buildingValue = ""
-            queryPage = 1
-        }
-        .onChange(of: day) { _, _ in
-            buildingValue = ""
-            queryPage = 1
-        }
-        .onChange(of: model.phase) { _, newValue in
-            if case .failed = newValue { awaitingRelogin = false }
-        }
-        .onChange(of: model.sessionRevision) { _, _ in awaitingRelogin = false }
     }
 
     // MARK: - 条件
@@ -146,10 +189,9 @@ struct FreeClassroomView: View {
             }
 
             if buildingOptions.isEmpty {
-                LabeledContent("教学楼", value: "不限")
+                LabeledContent("教学楼", value: "加载中…")
             } else {
                 Picker("教学楼", selection: $buildingValue) {
-                    Text("不限").tag("")
                     ForEach(["02", "01"].filter { campus in
                         buildingOptions.contains { $0.campus == campus }
                     }, id: \.self) { campus in
@@ -197,7 +239,7 @@ struct FreeClassroomView: View {
         } else if page.needsLogin {
             Section {
                 Button {
-                    awaitingRelogin = model.reloginWithSavedCredentials()
+                    awaitingRelogin = model.reloginWithSavedCredentials(requireCaptcha: true)
                     if !awaitingRelogin { message = model.phase.message }
                 } label: {
                     Label("重新登录教务系统", systemImage: "person.badge.key")
@@ -340,7 +382,7 @@ struct FreeClassroomView: View {
 
     private var rows: [FreeClassroom.RoomRow] {
         cachedRows.filter { (matches($0.room) || matches($0.number))
-            && (buildingValue.isEmpty || $0.building == buildingValue) }
+            && (!buildingValue.isEmpty && $0.building == buildingValue) }
     }
 
     private var buildingOptions: [FreeClassroom.Building] {
@@ -366,7 +408,7 @@ struct FreeClassroomView: View {
                                       time: section.time,
                                       rooms: section.rooms.filter {
                                           (matches($0.room) || matches($0.number))
-                                              && (buildingValue.isEmpty || $0.building == buildingValue)
+                                              && (!buildingValue.isEmpty && $0.building == buildingValue)
                                       })
             }
             .filter { !$0.rooms.isEmpty }
@@ -395,7 +437,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
+        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)|\(page.needsLogin)"
     }
 
     private var effectiveDate: Date {
@@ -419,7 +461,7 @@ struct FreeClassroomView: View {
     }
 
     private var buildingName: String {
-        guard !buildingValue.isEmpty else { return "不限教学楼" }
+        guard !buildingValue.isEmpty else { return "加载中…" }
         return buildingOptions.first { $0.value == buildingValue }?.name ?? buildingValue
     }
 
@@ -449,6 +491,7 @@ struct FreeClassroomView: View {
     }()
 
     private func load() async {
+        guard !page.needsLogin else { return }
         loading = true
         message = ""
         let target = effectiveDateText
@@ -472,11 +515,8 @@ struct FreeClassroomView: View {
             cachedRows = prepared.1
             let fetched = prepared.0
             page = fetched
-            if !fetched.buildings.isEmpty && !buildingValue.isEmpty
-                && !fetched.buildings.contains(where: { $0.value == buildingValue }) {
-                // 教务把教学楼编号换了：回到「不限」，避免显示上一栋楼的旧数据
-                buildingValue = ""
-            }
+            buildingValue = FreeClassroom.selectedBuilding(in: savedBuildings,
+                campus: campusValue, current: buildingValue)
         } catch is CancellationError {
             return
         } catch let error as FreeClassroomError {

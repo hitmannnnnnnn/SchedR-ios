@@ -3298,15 +3298,16 @@ def _classroom_assign_catalog(sections, campus):
     for section in sections:
         rooms = []
         for room in section["rooms"]:
-            candidates = index.get((campus, room["room"]), [])
+            candidates = [candidate for candidate in index.get((campus, room["room"]), [])
+                          if candidate["capacity"] == room["capacity"]]
             if len(candidates) != 1:
-                excluded.add(room["room"])
+                if candidates and all(candidate["building_name"].endswith("运动场") for candidate in candidates):
+                    # 同名同容量场地保留原始记录，不推断具体归属和占用。
+                    rooms.append(dict(room, building="", building_name="场地归属待确认", campus=campus))
+                else:
+                    excluded.add(room["room"])
                 continue
             candidate = candidates[0]
-            # 容量变化可能意味着改名或目录过期，不能强行匹配。
-            if room["capacity"] != candidate["capacity"]:
-                excluded.add(room["room"])
-                continue
             rooms.append(dict(room, building=candidate["building"],
                 building_name=candidate["building_name"], campus=campus))
         section["rooms"] = rooms
@@ -3391,7 +3392,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         notes = []
         if not parsed["sections"]:
             notes.append("教务页面未返回可查询节次")
-        if is_future and not code:
+        if is_future and not code and not local_filter:
             # 整校区HTML没有楼栋身份，同节同名记录不能合并成同一教室。
             ambiguous = set()
             for section in parsed["sections"]:

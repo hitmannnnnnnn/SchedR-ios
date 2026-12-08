@@ -158,6 +158,28 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(model.sessionRevision, 1)
     }
 
+    func testDefaultBuildingUsesFirstNumberAndPreservesValidSelection() {
+        // 合成楼栋目录，验证默认值及切校区不串楼。
+        let options = [FreeClassroom.Building(name: "合成十号", value: "02|10", campus: "02"),
+                       FreeClassroom.Building(name: "合成二号", value: "02|02", campus: "02"),
+                       FreeClassroom.Building(name: "合成西区", value: "01|51", campus: "01")]
+        XCTAssertEqual(FreeClassroom.selectedBuilding(in: options, campus: "02", current: ""), "02|02")
+        XCTAssertEqual(FreeClassroom.selectedBuilding(in: options, campus: "02", current: "02|10"), "02|10")
+        XCTAssertEqual(FreeClassroom.selectedBuilding(in: options, campus: "01", current: "02|10"), "01|51")
+    }
+
+    func testSameBuildingSameNameDifferentCapacityHasSeparateIdentity() {
+        // 合成重名教室，容量不同不得合并节次。
+        let page = FreeClassroom.Page(sections: [
+            FreeClassroom.Section(period: 1, label: "", time: "", rooms: [
+                FreeClassroom.Entry(room: "合成教室", capacity: 60, building: "02|03")]),
+            FreeClassroom.Section(period: 2, label: "", time: "", rooms: [
+                FreeClassroom.Entry(room: "合成教室", capacity: 120, building: "02|03")])])
+        XCTAssertEqual(page.roomRows.count, 2)
+        XCTAssertEqual(Set(page.roomRows.map(\.id)).count, 2)
+        XCTAssertTrue(page.roomRows.allSatisfy { $0.periods.count == 1 })
+    }
+
     // MARK: - 首页工具
 
     func testMondayBasedWeekday() {

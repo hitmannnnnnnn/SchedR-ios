@@ -204,7 +204,7 @@ final class AppModel {
     /// 用户只能猜去哪里登录。现在这个入口复用主流程：
     /// 触发同步 → 教务要验证码就弹验证码框 → 输入后继续同步。
     @discardableResult
-    func reloginWithSavedCredentials() -> Bool {
+    func reloginWithSavedCredentials(requireCaptcha: Bool = false) -> Bool {
         let account = settings.account.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !account.isEmpty else {
             phase = .failed("还没有保存教务账号，请先到「我的」里登录一次")
@@ -215,7 +215,12 @@ final class AppModel {
             return false
         }
         if case .syncing = phase { return false }
-        startSync(captcha: nil)
+        if requireCaptcha {
+            phase = .syncing("获取验证码…")
+            prepareCaptcha(reset: true)
+        } else {
+            startSync(captcha: nil)
+        }
         return true
     }
 
@@ -388,13 +393,15 @@ final class AppModel {
         }
     }
 
-    private func prepareCaptcha() {
+    private func prepareCaptcha(reset: Bool = false) {
         let baseUrl = settings.baseUrl
         let repo = repository
         DispatchQueue.global(qos: .userInitiated).async {
+            if reset { repo.resetCaptcha(baseUrl: baseUrl) }
             let image = repo.fetchCaptcha(baseUrl: baseUrl)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                if reset { self.phase = .idle }
                 self.captchaImage = image
                 self.captchaText = ""
                 self.isCaptchaPresented = true

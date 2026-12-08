@@ -16,7 +16,7 @@ enum FreeClassroom {
         var campus: String = ""
         var number: String = ""
 
-        var id: String { building.isEmpty ? room : building + "|" + (number.isEmpty ? room : number) }
+        var id: String { building.isEmpty ? room : building + "|" + (number.isEmpty ? room + "|" + String(capacity) : number) }
 
         var capacityText: String { capacity > 0 ? "\(capacity) 座" : "" }
     }
@@ -52,7 +52,7 @@ enum FreeClassroom {
         var campus: String = ""
         var number: String = ""
 
-        var id: String { building.isEmpty ? room : building + "|" + (number.isEmpty ? room : number) }
+        var id: String { building.isEmpty ? room : building + "|" + (number.isEmpty ? room + "|" + String(capacity) : number) }
 
         /// 1…10 节，每节一个状态，界面按顺序画格子
         func isFree(_ period: Int) -> Bool { periods.contains(period) }
@@ -129,6 +129,13 @@ enum FreeClassroom {
         var periods: [Int] {
             Array(Set(sections.map(\.period))).sorted()
         }
+    }
+
+    /// 无“不限”选项；目录加载后选择当前校区编号最小的楼栋。
+    static func selectedBuilding(in options: [Building], campus: String, current: String) -> String {
+        let scoped = options.filter { $0.campus == campus }
+        if scoped.contains(where: { $0.value == current }) { return current }
+        return scoped.sorted { naturalLess($0.value, $1.value) }.first?.value ?? ""
     }
 
     /// 教室号的自然顺序：先比字母前缀，再比数字（避免 C10 排在 C2 前面）
