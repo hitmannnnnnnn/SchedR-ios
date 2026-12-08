@@ -3458,7 +3458,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 
 
 
-def _fetch_classroom_selection(base, building, date, periods, week, term):
+def _fetch_classroom_selection(base, building, date, periods, week, term, context=None):
     """真实浏览器证据：明确学期，多节次一次提交；分页完整后才返回成功。"""
     path = "/student/teachingResources/freeClassroomQuery/custom"
     diag, payload = {}, {}
@@ -3471,7 +3471,9 @@ def _fetch_classroom_selection(base, building, date, periods, week, term):
             raise ValueError("请选择第一节至第十节，不能重复")
         chosen.sort()
         target = CalendarDate.fromisoformat(date)
-        sess = ensure_session(base)
+        sess = context.get("session") if context else None
+        if sess is None:
+            sess = ensure_session(base)
 
         def check(response):
             if _looks_like_login(response.text or "") or any(
@@ -3480,9 +3482,13 @@ def _fetch_classroom_selection(base, building, date, periods, week, term):
                 raise RuntimeError("NEED_CAPTCHA")
             response.raise_for_status()
 
-        response = sess.get(base + path, timeout=30, allow_redirects=True)
-        check(response)
-        html = response.text or ""
+        html = context.get("html") if context else None
+        if html is None:
+            response = sess.get(base + path, timeout=30, allow_redirects=True)
+            check(response)
+            html = response.text or ""
+            if context is not None:
+                context.update(session=sess, html=html)
         term_select = re.search(r'<select\b[^>]*id=["\']executiveEducationPlanNumber["\'][^>]*>(.*?)</select>', html, re.I | re.S)
         options = re.findall(r'<option\b[^>]*>', term_select.group(1), re.I) if term_select else []
         if not term or term not in {_attr(tag, "value") for tag in options}:
@@ -3542,7 +3548,8 @@ def _fetch_classroom_selection(base, building, date, periods, week, term):
         for info in catalog_buildings:
             if info["campus"] == campus:
                 buildings.setdefault(info["value"], info)
-        _save_cookies(sess, base)
+        if context is None:
+            _save_cookies(sess, base)
         return json.dumps({"ok": True, "index": path, "date": date, "payload": payload, "diag": diag,
             "buildings": list(buildings.values()),
             "sections": [{"period": p, "label": "第%d节" % p, "time": "", "rooms": rooms} for p in chosen],
@@ -3556,13 +3563,38 @@ def _fetch_classroom_selection(base, building, date, periods, week, term):
                            "note": "自选查询失败：%s: %s" % (type(exc).__name__, exc)}, ensure_ascii=False)
 
 
+
+def _fetch_classroom_day(base, building, date, week, term):
+    """明确学期获取十个单节整校区结果，全部成功后才交付全天快照。"""
+    context, sections, buildings, canonical, diag = {}, [], {}, {}, []
+    for period in range(1, 11):
+        result = json.loads(_fetch_classroom_selection(base, building, date, str(period), week, term, context))
+        if not result.get("ok"):
+            return json.dumps({"ok": False, "date": date, "diag": {"completed": diag, "failed": result.get("diag", {})},
+                "note": "全天查询第%d节失败：%s" % (period, result.get("note", "未知失败"))}, ensure_ascii=False)
+        # 不把请求节次补成空表；缺失或错节次是失败，不可解释为没有空闲教室。
+        if len(result["sections"]) != 1 or result["sections"][0]["period"] != period:
+            return json.dumps({"ok": False, "note": "全天查询返回的节次与请求不一致"}, ensure_ascii=False)
+        for room in result["sections"][0]["rooms"]:
+            key = (room["building"], room["room"], room["capacity"] or 0)
+            room["room_number"] = canonical.setdefault(key, room["room_number"])
+        sections.extend(result["sections"])
+        buildings.update({item["value"]: item for item in result["buildings"]})
+        diag.append({"period": period, "pages": result["diag"]["pages"]})
+    _save_cookies(context["session"], base)
+    return json.dumps({"ok": True, "date": date, "sections": sections, "buildings": list(buildings.values()),
+                       "diag": {"periods": diag}, "note": ""}, ensure_ascii=False)
+
+
 def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0,
                               week: int = 0, page: int = 1, local_filter: bool = False,
-                              periods: str = "", term: str = ""):
+                              periods: str = "", term: str = "", full_day: bool = False):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
     if local_filter:
         campus, _ = _classroom_split_building(building)
         building = (campus or "02") + "|"
+    if full_day:
+        return _fetch_classroom_day(_norm_base(base_url), building, date, week, term)
     if periods:
         return _fetch_classroom_selection(_norm_base(base_url), building, date, periods, week, term)
     if period:

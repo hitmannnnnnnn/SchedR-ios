@@ -744,6 +744,33 @@ with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.obje
 assert result["ok"] and replay.calls[0][2] == {"position": "02_03", "xqm": "东区"}
 assert result["sections"][0]["rooms"][0]["building"] == "02|03"
 assert len(replay.calls) == 3
+# 合成全天编排响应：只验证十节合并、未选择节次仍保留、失败不交付部分状态。
+# 这些教室和空闲节次均为合成，不能用来证明学校实际占用。
+def synthetic_day_selection(base, building, date, periods, week, term, context):
+    context["session"] = object()
+    period = int(periods)
+    rooms = []
+    if period in (1, 3, 7):
+        rooms = [{"room":"合成全天教室", "room_number":"synthetic-room", "capacity":0,
+                  "building":"02|synthetic", "building_name":"合成教学楼", "campus":"02"}]
+    return json.dumps({"ok":True, "sections":[{"period":period,"label":"合成节次","time":"","rooms":rooms}],
+                       "buildings":[], "diag":{"pages":[{"page":1,"records":len(rooms),"total":len(rooms)}]}})
+with patch.object(urp_bridge, "_fetch_classroom_selection", side_effect=synthetic_day_selection) as operation, \
+     patch.object(urp_bridge, "_save_cookies"):
+    day_result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|03", "2026-12-09",
+        week=15, term="2026-2027-1-1", full_day=True, local_filter=True))
+assert day_result["ok"] and operation.call_count == 10
+assert [s["period"] for s in day_result["sections"] if s["rooms"]] == [1,3,7]
+assert all(call.args[1] == "02|" for call in operation.call_args_list)
+def synthetic_day_failure(*args):
+    if args[3] == "4":
+        return json.dumps({"ok":False,"note":"合成第四节失败"})
+    return synthetic_day_selection(*args)
+with patch.object(urp_bridge, "_fetch_classroom_selection", side_effect=synthetic_day_failure) as operation:
+    day_result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|", "2026-12-09",
+        week=15, term="2026-2027-1-1", full_day=True))
+assert not day_result["ok"] and "sections" not in day_result and operation.call_count == 4
+
 # 不受信PR不解密私有目录；其余测试照常执行，明确报告跳过范围。
 if (fixtures / "classroom_catalog_ui.json").exists():
     # 用户授权浏览器的新真实证据：明确学期使筛选生效，多节次为同时空闲交集。
@@ -768,6 +795,15 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     assert [s["period"] for s in selected["sections"]] == [1, 2, 3]
     assert all(len(s["rooms"]) == 11 for s in selected["sections"])
     assert len(replay.calls) == 2
+    # 真实表单和组合响应回放，验证一次全天查询内部只读取一次配置，不跨查询复用。
+    shared_context = {}
+    replay = SelectionReplay()
+    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies") as save:
+        for _ in range(2):
+            assert json.loads(urp_bridge._fetch_classroom_selection("https://example.edu", "02|20", "2026-12-09",
+                "1,2,3", 15, "2026-2027-1-1", shared_context))["ok"]
+    assert sum(call[0] == "GET" for call in replay.calls) == 1 and len(replay.calls) == 3
+    assert save.call_count == 0
     assert "A109" not in {r["room"] for r in selected["sections"][0]["rooms"]}
     single = [e for e in selection_evidence["exchanges"] if e["payload"].get("teaNum") == "20"
               and e["payload"]["weeks"] == "15" and e["payload"]["wSection"] in ("3/1", "3/3")]

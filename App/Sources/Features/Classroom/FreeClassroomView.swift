@@ -71,7 +71,7 @@ struct FreeClassroomView: View {
         }
         .navigationTitle(page.needsLogin ? "重新登录" : "空闲教室")
         .navigationBarTitleDisplayMode(.inline)
-        // 日期或教学楼一变就重查：用户要求「选完之后立刻自动刷新」
+        // 日期、校区和登录变化查询；模式、楼栋和节次仅筛选完整快照。
         .task(id: reloadKey) { await load() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) {
             clock = $0
@@ -85,8 +85,8 @@ struct FreeClassroomView: View {
         .onChange(of: campusValue) { _, _ in
             buildingValue = FreeClassroom.selectedBuilding(in: savedBuildings, campus: campusValue, current: "")
         }
-        .onChange(of: day) { _, choice in
-            if choice == .custom && selectedPeriods.isEmpty { selectedPeriods = [1] }
+        .onChange(of: mode) { _, choice in
+            if choice == .bySection && selectedPeriods.isEmpty { selectedPeriods = [1] }
         }
         .sheet(isPresented: $showingPeriods) { periodPicker }
         .onChange(of: model.phase) { _, newValue in
@@ -171,14 +171,6 @@ struct FreeClassroomView: View {
 
             }
 
-            Button {
-                draftPeriods = selectedPeriods
-                showingPeriods = true
-            } label: {
-                LabeledContent("节次", value: periodSelectionText)
-            }
-            .foregroundStyle(.primary)
-
             if buildingOptions.isEmpty {
                 LabeledContent("教学楼", value: "加载中…")
             } else {
@@ -204,15 +196,25 @@ struct FreeClassroomView: View {
                 }
             }
             .pickerStyle(.segmented)
+
+            if mode == .bySection {
+                Button {
+                    draftPeriods = selectedPeriods
+                    showingPeriods = true
+                } label: {
+                    LabeledContent("节次", value: periodSelectionText)
+                }
+                .foregroundStyle(.primary)
+            }
         } header: {
             Text("条件")
         } footer: {
             if let fetchedAt {
                 Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened)) · 缓存1小时")
             }
-            Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty ? "" : " · \(day == .custom ? "同时空闲" : "空闲") \(rows.count) 间")")
-            if !selectedPeriods.isEmpty {
-                Text(day == .custom ? "所选节次须同时空闲，其他节次未查询。" : "显示在所选节次均空闲的教室。")
+            Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty ? "" : " · \(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
+            if mode == .bySection && !selectedPeriods.isEmpty {
+                Text("显示在所选节次均空闲的教室，蓝格为该教室全天已查询的空闲节次。")
             }
             if !loading && !page.currentBuilding.isEmpty && page.currentBuilding != buildingName {
                 Text("教务实际返回的是「\(page.currentBuilding)」——它忽略了教学楼参数，不是你以为的那栋。")
@@ -253,7 +255,7 @@ struct FreeClassroomView: View {
                         selectedPeriods = draftPeriods
                         showingPeriods = false
                     }
-                    .disabled(day == .custom && draftPeriods.isEmpty)
+                    .disabled(draftPeriods.isEmpty)
                 }
             }
         }
@@ -310,22 +312,11 @@ struct FreeClassroomView: View {
     @ViewBuilder
     private var resultSection: some View {
         if !loading && !page.sections.isEmpty {
-            switch mode {
-            case .byRoom:
-                ForEach(roomGroups) { group in
-                    Section {
-                        ForEach(group.rows) { row in roomRow(row) }
-                    } header: {
-                        Text("\(group.name)（\(group.rows.count)）")
-                    }
-                }
-            case .bySection:
-                ForEach(roomGroups) { group in
-                    Section {
-                        ForEach(sections(in: group.id)) { section in sectionRow(section) }
-                    } header: {
-                        Text(group.name)
-                    }
+            ForEach(roomGroups) { group in
+                Section {
+                    ForEach(group.rows) { row in roomRow(row) }
+                } header: {
+                    Text("\(group.name)（\(group.rows.count)）")
                 }
             }
         }
@@ -366,24 +357,6 @@ struct FreeClassroomView: View {
         .padding(.vertical, 2)
     }
 
-    private func sectionRow(_ section: FreeClassroom.Section) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(section.title)
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Text("\(section.rooms.count) 间")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            Text(roomList(section.rooms))
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 2)
-    }
-
     private func roomList(_ rooms: [FreeClassroom.Entry]) -> String {
         rooms
             .filter { matches($0.room) || matches($0.number) }
@@ -418,7 +391,7 @@ struct FreeClassroomView: View {
     // MARK: - 数据
 
     private var rows: [FreeClassroom.RoomRow] {
-        FreeClassroom.matchingRows(cachedRows, periods: selectedPeriods).filter { (matches($0.room) || matches($0.number))
+        FreeClassroom.matchingRows(cachedRows, periods: mode == .bySection ? selectedPeriods : []).filter { (matches($0.room) || matches($0.number))
             && (!buildingValue.isEmpty && $0.building == buildingValue) }
     }
 
@@ -437,31 +410,6 @@ struct FreeClassroomView: View {
         }
     }
 
-    private var sections: [FreeClassroom.Section] {
-        let allowed = Set(rows.map(\.id))
-        return page.sections
-            .filter { selectedPeriods.isEmpty || selectedPeriods.contains($0.period) }
-            .map { section in
-                FreeClassroom.Section(period: section.period,
-                                      label: section.label,
-                                      time: section.time,
-                                      rooms: section.rooms.filter {
-                                          allowed.contains($0.id)
-                                      })
-            }
-            .filter { !$0.rooms.isEmpty }
-    }
-
-    private func sections(in building: String) -> [FreeClassroom.Section] {
-        sections.compactMap { section in
-            let rooms = section.rooms.filter { $0.building == building }
-            guard !rooms.isEmpty else { return nil }
-            return FreeClassroom.Section(period: section.period, label: section.label,
-                                         time: section.time, rooms: rooms)
-        }
-    }
-
-
     private var queryTerm: TermSpec {
         day == .custom ? TermCalculator.autoTerm(for: effectiveDate) : model.termSpec
     }
@@ -479,7 +427,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(day == .custom ? selectedPeriods.sorted().map(String.init).joined(separator: ",") : "")|\(queryTerm.xnm)|\(queryTerm.term)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
+        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(queryTerm.xnm)|\(queryTerm.term)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
     }
 
     private var effectiveDate: Date {
@@ -534,15 +482,14 @@ struct FreeClassroomView: View {
 
     private func load(forceRefresh: Bool = false) async {
         guard !page.needsLogin else { return }
-        if day == .custom && selectedPeriods.isEmpty { return }
         loading = true
         message = ""
         let target = effectiveDateText
         let building = campusValue + "|"
         let custom = day == .custom
-        let chosen = custom ? selectedPeriods.sorted().map(String.init).joined(separator: ",") : ""
         let term = custom ? "\(queryTerm.xnm)-\(queryTerm.xnm + 1)-\(queryTerm.term)-1" : ""
-        let period = custom ? selectedPeriods.reduce(0) { $0 | (1 << $1) } : 0
+        // -1隔离旧版仅查询组合节次的快照，避免把不完整状态用于全天格子。
+        let period = custom ? -1 : 0
         let week = day == .today ? 0 : customWeek
         let requestedPage = 1
         let requestIdentity = reloadKey
@@ -559,7 +506,7 @@ struct FreeClassroomView: View {
                 let snapshot = try await ClassroomQueryCache.shared.fetch(key: cacheKey, force: force) {
                     try await Task.detached(priority: .userInitiated) {
                         try FreeClassroomRepository().fetch(building: building, date: target,
-                            period: 0, week: week, page: requestedPage, localFilter: true, periods: chosen, term: term)
+                            period: 0, week: week, page: requestedPage, localFilter: true, term: term, fullDay: custom)
                     }.value
                 }
                 return try await Task.detached(priority: .userInitiated) {

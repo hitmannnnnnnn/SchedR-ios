@@ -24,6 +24,9 @@ final class ClassroomQueryCacheTests: XCTestCase {
             campus: first.campus, date: first.date, period: 14, week: first.week, page: first.page, term: first.term)
         XCTAssertNotEqual(first.digest, anotherTerm.digest)
         XCTAssertNotEqual(first.digest, otherPeriods.digest)
+        let fullDay = ClassroomQueryCache.Key(school: first.school, account: first.account,
+            campus: first.campus, date: first.date, period: -1, week: first.week, page: first.page, term: first.term)
+        XCTAssertNotEqual(fullDay.digest, otherPeriods.digest)
     }
 
     func testHourCachePersistsWithoutExtendingExpiryAndCanForceRefresh() async throws {
