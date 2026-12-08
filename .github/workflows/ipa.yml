@@ -24,6 +24,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # PR不读取私有目录密钥；可信push/手动构建缺密钥时明确失败。
+      - name: Restore private classroom catalog
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          CLASSROOM_CATALOG_KEY: ${{ secrets.CLASSROOM_CATALOG_KEY }}
+        run: ./scripts/classroom-catalog.ps1
+
       - name: Toolchain info
         run: |
           xcodebuild -version

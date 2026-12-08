@@ -395,7 +395,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(buildingValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
+        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)"
     }
 
     private var effectiveDate: Date {
@@ -452,7 +452,7 @@ struct FreeClassroomView: View {
         loading = true
         message = ""
         let target = effectiveDateText
-        let building = buildingValue.isEmpty && campusValue == "01" ? "01|" : buildingValue
+        let building = campusValue + "|"
         let period = day == .custom ? customPeriod : 0
         let week = day == .today ? 0 : customWeek
         let requestedPage = queryPage
@@ -463,7 +463,7 @@ struct FreeClassroomView: View {
                 try Task.checkCancellation()
                 return try await Task.detached(priority: .userInitiated) {
                     let fetched = try FreeClassroomRepository().fetch(building: building, date: target,
-                        period: period, week: week, page: requestedPage)
+                        period: period, week: week, page: requestedPage, localFilter: true)
                     return (fetched, fetched.roomRows, fetched.buildingOptions)
                 }.value
             }

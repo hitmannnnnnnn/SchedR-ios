@@ -161,10 +161,10 @@ final class FreeClassroomRepository {
 
     /// 查某教学楼某一天的空闲教室；`building` 传空表示教务默认的那栋
     func fetch(building: String, date: String, period: Int = 0, week: Int = 0,
-               page: Int = 1) throws -> FreeClassroom.Page {
+               page: Int = 1, localFilter: Bool = false) throws -> FreeClassroom.Page {
         try bridge.start()
         let args: [ScheduleRepository.PythonArgument] = [
-            .string(""), .string(building), .string(date), .int(period), .int(week), .int(page)
+            .string(""), .string(building), .string(date), .int(period), .int(week), .int(page), .bool(localFilter)
         ]
         let raw: String
         do {

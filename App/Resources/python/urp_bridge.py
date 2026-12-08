@@ -3276,8 +3276,45 @@ def _fetch_custom_classroom(base, sess, date, period, week, page, building, diag
                            "note": "自选查询失败：%s: %s" % (type(exc).__name__, exc)}, ensure_ascii=False)
 
 
+_CLASSROOM_CATALOG = None
+
+
+def _classroom_catalog():
+    """内置真实UI目录，只用于名称归属，不能作为空闲状态来源。"""
+    global _CLASSROOM_CATALOG
+    if _CLASSROOM_CATALOG is None:
+        with open(os.path.join(os.path.dirname(__file__), "classroom_catalog.json"), encoding="utf-8") as file:
+            catalog = json.load(file)
+        index = {}
+        for room in catalog["rooms"]:
+            index.setdefault((room["campus"], room["room"]), []).append(room)
+        _CLASSROOM_CATALOG = (catalog["buildings"], index)
+    return _CLASSROOM_CATALOG
+
+
+def _classroom_assign_catalog(sections, campus):
+    _, index = _classroom_catalog()
+    excluded = set()
+    for section in sections:
+        rooms = []
+        for room in section["rooms"]:
+            candidates = index.get((campus, room["room"]), [])
+            if len(candidates) != 1:
+                excluded.add(room["room"])
+                continue
+            candidate = candidates[0]
+            # 容量变化可能意味着改名或目录过期，不能强行匹配。
+            if room["capacity"] != candidate["capacity"]:
+                excluded.add(room["room"])
+                continue
+            rooms.append(dict(room, building=candidate["building"],
+                building_name=candidate["building_name"], campus=campus))
+        section["rooms"] = rooms
+    return len(excluded)
+
+
 def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "", period: int = 0,
-                         week: int = 0, page: int = 1):
+                         week: int = 0, page: int = 1, local_filter: bool = False):
     """按真实 HAR 查询今天、后续两天或自选教学周与节次。"""
     base = _norm_base(base_url)
     diag = {}
@@ -3334,7 +3371,9 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         buildings = []
         building_errors = []
         # 明天的楼栋筛选尚未打通，不请求界面用不到的列表。
-        for campus_code in ((campus,) if is_future else ("02", "01")):
+        if local_filter:
+            buildings = [dict(item) for item in _classroom_catalog()[0] if item["campus"] == campus]
+        for campus_code in (() if local_filter else ((campus,) if is_future else ("02", "01"))):
             entry = {"endpoint": "queryCodeTeaBuildingList", "xqh": campus_code}
             try:
                 listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": campus_code})
@@ -3367,6 +3406,11 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
                     section["rooms"] = [room for room in section["rooms"] if room["room"] not in ambiguous]
                 diag["ambiguous_names_removed"] = len(ambiguous)
                 notes.append("结果不完整：已排除%d个缺少楼栋标识的同名教室或场地" % len(ambiguous))
+        if local_filter:
+            excluded = _classroom_assign_catalog(parsed["sections"], campus)
+            diag["catalog_excluded_names"] = excluded
+            if excluded:
+                notes.append("结果不完整：%d个名称归属不明、重名或容量变化，未参与楼栋筛选" % excluded)
         if building_errors:
             notes.append("教学楼列表加载失败（%s）" % "；".join(building_errors))
         current = next((item["name"] for item in buildings
@@ -3395,13 +3439,16 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 
 
 def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0,
-                              week: int = 0, page: int = 1):
+                              week: int = 0, page: int = 1, local_filter: bool = False):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
     if period:
         return json.dumps({"ok": False,
             "note": "该查询的周次与节次筛选尚未验证有效，已暂停展示空闲状态，等待真实筛选响应确认",
             "date": date, "building": building}, ensure_ascii=False)
-    return fetch_free_classroom(base_url, building, date, period, week, page)
+    if local_filter:
+        campus, _ = _classroom_split_building(building)
+        building = (campus or "02") + "|"
+    return fetch_free_classroom(base_url, building, date, period, week, page, local_filter)
 
 
 def ocr_status_json() -> str:

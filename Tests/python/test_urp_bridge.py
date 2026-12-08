@@ -744,4 +744,40 @@ with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.obje
 assert result["ok"] and replay.calls[0][2] == {"position": "02_03", "xqm": "东区"}
 assert result["sections"][0]["rooms"][0]["building"] == "02|03"
 assert len(replay.calls) == 3
+# 不受信PR不解密私有目录；其余测试照常执行，明确报告跳过范围。
+if (fixtures / "classroom_catalog_ui.json").exists():
+    # 真实UI归属表分页采集：两校区761条。它只描述归属，不能充当空闲响应。
+    catalog_ui = json.loads((fixtures / "classroom_catalog_ui.json").read_text(encoding="utf-8"))
+    assert [sum(len(p["rows"]) for p in g["pages"]) for g in catalog_ui["observations"]] == [496, 265]
+    for group in catalog_ui["observations"]:
+        expected = 1
+        for captured in group["pages"]:
+            assert captured["first"] == expected
+            assert captured["last"] - captured["first"] + 1 == len(captured["rows"])
+            expected = captured["last"] + 1
+        assert expected == group["pages"][0]["total"] + 1
+    # 真实综合数据只请求校区整表；楼栋清单内置，不再发辅助列表请求。
+    replay = WestAfterReplay(west_after_page)
+    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+        result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", after_date, local_filter=True))
+    assert result["ok"] and len(replay.calls) == 2, "综合目录回放失败"
+    assert replay.calls[0][2] == {"position": "01_n", "xqm": "西区"}
+    assert len(result["buildings"]) == 13
+    mapped = [r for section in result["sections"] for r in section["rooms"]]
+    assert len(mapped) == 2122 and {r["campus"] for r in mapped} == {"01"}
+    assert any(r["building"] == "01|54" and r["room"] == "3C302" for r in mapped)
+    assert all(r["room"] != "117" for r in mapped)
+    # 本地切楼只筛选同一真实响应；不能把目录中存在但不在空闲响应的教室补入。
+    known_buildings, known_index = urp_bridge._classroom_catalog()
+    assert len(known_buildings) == 30
+    assert len(known_index[("01", "117")]) == 2
+    # 合成未知名称和容量变化：都不能获得猜测归属，亦不能变成成功空闲条目。
+    synthetic_sections = [{"period":1,"rooms":[{"room":"合成未知教室","capacity":10},
+        {"room":"3C302","capacity":9999},{"room":"117","capacity":160}]}]
+    assert urp_bridge._classroom_assign_catalog(synthetic_sections,"01") == 3
+    assert synthetic_sections[0]["rooms"] == []
+else:
+    import os
+    assert os.environ.get("ALLOW_PRIVATE_CATALOG_SKIP") == "1", "私有目录未恢复"
+    print("SKIPPED PRIVATE CATALOG CHECKS: PR has no decryption key")
 print("ALL PYTHON CHECKS PASSED")
