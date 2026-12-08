@@ -9,13 +9,19 @@ import SwiftUI
 /// 每 10 秒刷新一次「现在」：不做秒级，按分钟展示足够，
 /// 秒级会让整个列表持续重组。
 struct AgendaView: View {
+    var embedded = false
     @Environment(AppModel.self) private var model
 
     @State private var now = Date()
     private let ticker = Timer.publish(every: 10, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded { content } else { NavigationStack { content } }
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
@@ -28,7 +34,6 @@ struct AgendaView: View {
             .navigationTitle("日程")
             .navigationBarTitleDisplayMode(.inline)
             .onReceive(ticker) { now = $0 }
-        }
     }
 
     // MARK: - 数据

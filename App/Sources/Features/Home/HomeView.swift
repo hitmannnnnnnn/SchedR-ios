@@ -9,10 +9,6 @@ import UIKit
 struct HomeView: View {
     @Environment(AppModel.self) private var model
 
-    /// 切到别的 Tab（日程/日程表）。这两个页面自带 NavigationStack，
-    /// 用 push 会出现双层导航栏，所以这里改成切 Tab。
-    var onOpenTab: (Int) -> Void = { _ in }
-
     @State private var power = PowerConfig()
     @State private var now = Date()
 
@@ -21,7 +17,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 18) {
                     agendaCard
                     powerCard
                     functionGrid
@@ -33,7 +29,7 @@ struct HomeView: View {
             .navigationTitle("校园信息")
             .navigationBarTitleDisplayMode(.large)
             .onAppear { power = PowerStore().load(); now = Date() }
-            .onReceive(ticker) { now = $0 }
+            .onReceive(ticker) { now = $0; power = PowerStore().load() }
         }
     }
 
@@ -51,24 +47,24 @@ struct HomeView: View {
     }
 
     private var agendaCard: some View {
-        Button {
-            onOpenTab(1)
+        NavigationLink {
+            AgendaView(embedded: true)
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "calendar")
-                        .font(.title2)
+                        .font(.largeTitle)
                         .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(todayCourses.isEmpty ? "今天没有课了" : "今天还有 \(todayCourses.count) 个日程")
-                            .font(.headline)
+                            .font(.title3.weight(.semibold))
                         Text(Self.dayLine(now, week: model.week))
-                            .font(.caption)
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.tertiary)
                 }
 
@@ -82,13 +78,13 @@ struct HomeView: View {
                     }
                     if todayCourses.count > 3 {
                         Text("还有 \(todayCourses.count - 3) 个")
-                            .font(.caption2)
+                            .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+            .padding(20)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
@@ -104,7 +100,7 @@ struct HomeView: View {
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                 Text(course.place)
-                    .font(.caption2)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -128,24 +124,24 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "bolt.fill")
-                    .font(.title2)
+                    .font(.largeTitle)
                     .foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(power.battery.isEmpty ? "未读取电费" : "余额 \(power.battery)")
-                        .font(.headline)
+                        .font(.title3.weight(.semibold))
                     Text(power.meterAt > 0
                          ? "最后一次读表：\(Self.dayText(power.meterAt))"
                          : (power.bound ? "点进去刷新一次" : "还没绑定宿舍房间"))
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.tertiary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+            .padding(20)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
@@ -154,7 +150,7 @@ struct HomeView: View {
     // MARK: - 功能格子
 
     private var functionGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 14) {
             gridLink("成绩查询", icon: "chart.bar.doc.horizontal") { ScoreView() }
             gridLink("考试安排", icon: "calendar.badge.clock") { ExamView() }
             gridLink("空闲教室", icon: "door.left.hand.open") { FreeClassroomView() }
@@ -174,17 +170,17 @@ struct HomeView: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.title3)
+                    .font(.system(size: 32))
                     .foregroundStyle(Color.accentColor)
-                    .frame(height: 24)
+                    .frame(height: 42)
                 Text(title)
-                    .font(.caption2)
+                    .font(.callout)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 22)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)

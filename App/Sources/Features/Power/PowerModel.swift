@@ -184,7 +184,27 @@ final class PowerModel {
 
     // MARK: - 读表
 
+    private static var reading = false
+    private static var lastAutoAttempt = Date.distantPast
+
+    static func shouldRefresh(lastRead: Int64, now: Date) -> Bool {
+        let age = now.timeIntervalSince1970 - Double(lastRead) / 1000
+        return lastRead <= 0 || age >= 3600 || age < 0
+    }
+
+    func refreshIfDue(now: Date = Date()) async {
+        guard !isWorking, !Self.reading else { return }
+        config = store.load()
+        guard config.bound, Self.shouldRefresh(lastRead: config.meterAt, now: now),
+              now.timeIntervalSince(Self.lastAutoAttempt) >= 3600 else { return }
+        Self.lastAutoAttempt = now
+        await readMeter()
+    }
+
     func readMeter() async {
+        guard !Self.reading, !isWorking else { return }
+        Self.reading = true
+        defer { Self.reading = false }
         guard config.bound else {
             phase = .failed("先把校区、楼栋、楼层、房间选完")
             return

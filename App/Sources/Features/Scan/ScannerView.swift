@@ -7,6 +7,7 @@ import VisionKit
 struct ScannerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var scanned: String?
+    @State private var delivered = false
 
     /// 扫到内容后的回调（不传时保持原有「复制+提示」行为）
     var onScanned: ((String) -> Void)?
@@ -64,11 +65,14 @@ struct ScannerView: View {
     }
 
     private func handleScan(_ code: String) {
-        guard scanned == nil else { return }
-        scanned = code
+        guard !delivered, scanned == nil else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if let onScanned {
+            delivered = true
             onScanned(code)
+            dismiss()
+        } else {
+            scanned = code
         }
     }
 }

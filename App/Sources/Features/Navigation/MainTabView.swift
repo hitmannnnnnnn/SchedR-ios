@@ -1,25 +1,22 @@
 import SwiftUI
 
-/// 主 Tab：校园信息（首页）/ 日程 / 日程表 / 发现 / 我的。
+/// 主Tab：校园信息 / 日程表 / 发现 / 我的。
 ///
 /// 首页是用户要求的「开屏主菜单」：今日还剩哪些课、宿舍电费、常用功能入口，
 /// 一屏看完，细节再点进去。它与「发现」不重复 —— 「发现」是完整功能清单。
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
 
-    /// 首页的日程卡要能跳到「日程」Tab，所以选择项要提到这里。
+    /// 保持其他页面的既有Tab标识。
     @State private var selection = 0
+    @State private var power = PowerModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $selection) {
-            HomeView(onOpenTab: { selection = $0 })
+            HomeView()
                 .tabItem { Label("校园信息", systemImage: "house") }
                 .tag(0)
-
-            // 日程 = 今天的时间轴（对应上游 ui/agenda）
-            AgendaView()
-                .tabItem { Label("日程", systemImage: "clock") }
-                .tag(1)
 
             // 日程表 = 整周网格（用户要求的叫法，和页面大标题一致）
             ScheduleView()
@@ -33,6 +30,15 @@ struct MainTabView: View {
             ProfileView()
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
                 .tag(4)
+        }
+        .task {
+            while !Task.isCancelled {
+                if scenePhase == .active { await power.refreshIfDue() }
+                do { try await Task.sleep(for: .seconds(60)) } catch { break }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await power.refreshIfDue() } }
         }
     }
 }
@@ -98,7 +104,7 @@ struct DiscoverView: View {
                         PowerView()
                     } label: {
                         DiscoverRow(icon: "bolt", title: "宿舍电费",
-                                    subtitle: "余额、缴费入口", ready: true)
+                                    subtitle: "剩余电量、每日用电", ready: true)
                     }
                 }
 

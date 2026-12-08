@@ -166,8 +166,9 @@ final class WaterTakeState: ObservableObject {
             saveDeviceCode(parsed.deviceCode)
             failed = false
             statusText = ""
-            // 扫到即进入下单确认，不需要再点一次「取水」
-            confirmTake = true
+            // 返回取水页并显示识别结果，用户点击取水后再确认付费。
+            cachedSession = nil
+            confirmTake = false
         case .failure(let error):
             failed = true
             statusText = error.errorDescription ?? "无法识别的二维码"
