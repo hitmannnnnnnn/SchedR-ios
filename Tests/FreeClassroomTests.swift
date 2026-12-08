@@ -260,6 +260,25 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(FreeClassroom.periodLabels.last, "第十节")
     }
 
+    func testUnconfirmedRecordsUseSportsCategoryWithoutChangingRawSnapshot() {
+        // 合成归属记录，仅验证用户分类，不代表实际体育场或真实空闲状态。
+        let raw = FreeClassroom.Page(sections: [
+            .init(period: 1, label: "合成节次", time: "", rooms: [
+                .init(room: "合成待确认教室", capacity: 30, buildingName: "教室归属待确认", campus: "02"),
+                .init(room: "合成待确认场地", capacity: 0, buildingName: "场地归属待确认", campus: "01"),
+                .init(room: "合成已确认", capacity: 30, building: "02|03", buildingName: "合成教学楼", campus: "02")]),
+            .init(period: 7, label: "合成节次", time: "", rooms: [
+                .init(room: "合成待确认教室", capacity: 30, buildingName: "教室归属待确认", campus: "02")])])
+        let displayed = raw.groupingUnconfirmedRooms()
+        XCTAssertEqual(displayed.roomRows.first { $0.room == "合成待确认教室" }?.periods, [1, 7])
+        XCTAssertEqual(displayed.roomRows.first { $0.room == "合成待确认教室" }?.buildingName, "体育场")
+        XCTAssertEqual(displayed.buildingOptions.filter { $0.name == "体育场" }.map(\.campus), ["01", "02"])
+        XCTAssertEqual(displayed.buildingOptions.last?.value, "02|~sports")
+        XCTAssertEqual(FreeClassroom.selectedBuilding(in: displayed.buildingOptions, campus: "02", current: ""), "02|03")
+        XCTAssertEqual(raw.sections[0].rooms[0].building, "")
+        XCTAssertEqual(raw.sections[0].rooms[0].buildingName, "教室归属待确认")
+    }
+
     private func date(
         _ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ calendar: Calendar
     ) -> Date {

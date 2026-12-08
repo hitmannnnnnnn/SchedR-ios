@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// 空闲教室查询：选日期 + 选教学楼 → 立刻查，结果两种看法（按教室 / 按节次）。
 ///
@@ -58,7 +57,6 @@ struct FreeClassroomView: View {
     @State private var loading = false
     @State private var message = ""
     @State private var awaitingRelogin = false
-    @State private var copied = false
     @State private var selectedPeriods: Set<Int> = []
     @State private var draftPeriods: Set<Int> = []
     @State private var showingPeriods = false
@@ -110,21 +108,7 @@ struct FreeClassroomView: View {
             conditionSection
             statusSection
             resultSection
-            if !loading {
-                let uncertain = page.sections.filter { $0.rooms.contains { $0.buildingName.hasSuffix("归属待确认") } }
-                if !uncertain.isEmpty {
-                    Section("归属待确认") {
-                        ForEach(uncertain) { section in
-                            VStack(alignment: .leading) {
-                                Text(section.title)
-                                Text(roomList(section.rooms.filter { $0.buildingName.hasSuffix("归属待确认") }))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            diagnosticsSection
+
         }
         .searchable(text: $query, prompt: "教室号")
         .refreshable { await load(forceRefresh: true) }
@@ -363,37 +347,6 @@ struct FreeClassroomView: View {
         .padding(.vertical, 2)
     }
 
-    private func roomList(_ rooms: [FreeClassroom.Entry]) -> String {
-        rooms
-            .filter { matches($0.room) || matches($0.number) }
-            .map { entry in
-                let name = entry.number.isEmpty || entry.number == entry.room ? entry.room : "\(entry.number) \(entry.room)"
-                return entry.capacity > 0 ? "\(name)(\(entry.capacity))" : name
-            }
-            .joined(separator: " ")
-    }
-
-    // MARK: - 排障
-
-    @ViewBuilder
-    private var diagnosticsSection: some View {
-        if !page.diagnostics.isEmpty {
-            Section {
-                Text(page.diagnostics)
-                    .font(.system(size: 10, design: .monospaced))
-                    .textSelection(.enabled)
-                Button {
-                    UIPasteboard.general.string = page.diagnostics
-                    copied = true
-                } label: {
-                    Label(copied ? "已复制" : "复制原始响应（排障）", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-            } header: {
-                Text("原始响应")
-            }
-        }
-    }
-
     // MARK: - 数据
 
     private var missingPeriods: Set<Int> {
@@ -520,7 +473,7 @@ struct FreeClassroomView: View {
                     }.value
                 }
                 return try await Task.detached(priority: .userInitiated) {
-                    let fetched = snapshot.page
+                    let fetched = snapshot.page.groupingUnconfirmedRooms()
                     return (fetched, fetched.roomRows, fetched.buildingOptions, snapshot.fetchedAt)
                 }.value
             }

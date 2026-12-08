@@ -40,6 +40,8 @@ enum FreeClassroom {
         var campus: String = ""
 
         var id: String { value }
+        // 用户自定义分类，不是教务教学楼编号，不参与网络请求。
+        var isSportsCategory: Bool { value.hasSuffix("|~sports") }
     }
 
     /// 把「节次 → 教室」翻过来：某间教室这一天哪几节空着
@@ -89,9 +91,33 @@ enum FreeClassroom {
             }
             return options.values.sorted { left, right in
                 if left.campus != right.campus { return left.campus < right.campus }
+                if left.isSportsCategory != right.isSportsCategory { return !left.isSportsCategory }
                 return FreeClassroom.naturalLess(left.value.components(separatedBy: "|").last ?? left.value,
                                                  right.value.components(separatedBy: "|").last ?? right.value)
             }
+        }
+
+        /// 按用户要求将未确认记录归入“体育场”，只改变展示分类，保留原始快照。
+        func groupingUnconfirmedRooms() -> Page {
+            var displayed = self
+            displayed.sections = sections.map { section in
+                let rooms = section.rooms.map { entry -> Entry in
+                    guard entry.building.isEmpty, entry.buildingName.hasSuffix("归属待确认") else { return entry }
+                    var grouped = entry
+                    grouped.building = entry.campus + "|~sports"
+                    grouped.buildingName = "体育场"
+                    return grouped
+                }
+                return Section(period: section.period, label: section.label, time: section.time, rooms: rooms)
+            }
+            let campuses = Set(buildings.map(\.campus) + sections.flatMap { $0.rooms.map(\.campus) })
+            for campus in campuses.sorted() where campus == "01" || campus == "02" {
+                let value = campus + "|~sports"
+                if !displayed.buildings.contains(where: { $0.value == value }) {
+                    displayed.buildings.append(Building(name: "体育场", value: value, campus: campus))
+                }
+            }
+            return displayed
         }
 
         /// 按教室汇总，节次升序、教室按自然顺序（C2 < C10）
@@ -136,7 +162,10 @@ enum FreeClassroom {
     static func selectedBuilding(in options: [Building], campus: String, current: String) -> String {
         let scoped = options.filter { $0.campus == campus }
         if scoped.contains(where: { $0.value == current }) { return current }
-        return scoped.sorted { naturalLess($0.value, $1.value) }.first?.value ?? ""
+        return scoped.sorted {
+            if $0.isSportsCategory != $1.isSportsCategory { return !$0.isSportsCategory }
+            return naturalLess($0.value, $1.value)
+        }.first?.value ?? ""
     }
 
     /// 多选节次要求全部空闲；空选择保留当天全部结果，不推断缺失节次。
