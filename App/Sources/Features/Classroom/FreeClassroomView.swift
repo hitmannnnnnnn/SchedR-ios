@@ -196,8 +196,13 @@ struct FreeClassroomView: View {
             if let fetchedAt {
                 Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened)) · 缓存1小时")
             }
-            Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty || !missingPeriods.isEmpty ? "" : " · \(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
-            if mode == .bySection && !selectedPeriods.isEmpty {
+            if isSportsCategory {
+                Text("\(dateText) · 体育场")
+                Text("按原始节次列出记录。")
+            } else {
+                Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty || !missingPeriods.isEmpty ? "" : " · \(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
+            }
+            if !isSportsCategory && mode == .bySection && !selectedPeriods.isEmpty {
                 Text("显示在所选节次均空闲的教室，蓝格为该教室全天已查询的空闲节次。")
             }
             if !loading && !page.currentBuilding.isEmpty && page.currentBuilding != buildingName {
@@ -302,12 +307,28 @@ struct FreeClassroomView: View {
     @ViewBuilder
     private var resultSection: some View {
         if !loading && !page.sections.isEmpty {
+            if isSportsCategory {
+                ForEach(sportsSections) { section in
+                    Section(section.title) {
+                        ForEach(Array(section.rooms.enumerated()), id: \.offset) { _, entry in
+                            HStack {
+                                Text(entry.room)
+                                Spacer()
+                                if entry.capacity > 0 {
+                                    Text(entry.capacityText).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             ForEach(roomGroups) { group in
                 Section {
                     ForEach(group.rows) { row in roomRow(row) }
                 } header: {
                     Text("\(group.name)（\(group.rows.count)）")
                 }
+            }
             }
         }
     }
@@ -348,6 +369,20 @@ struct FreeClassroomView: View {
     }
 
     // MARK: - 数据
+
+    private var isSportsCategory: Bool { buildingValue.hasSuffix("|~sports") }
+
+    // 未确认记录没有物理教室身份，按原始节次展示，不跨节次拼接成一间教室。
+    private var sportsSections: [FreeClassroom.Section] {
+        page.sections.compactMap { section in
+            guard mode == .byRoom || selectedPeriods.contains(section.period) else { return nil }
+            let rooms = section.rooms.filter {
+                $0.building == buildingValue && (matches($0.room) || matches($0.number))
+            }
+            guard !rooms.isEmpty else { return nil }
+            return FreeClassroom.Section(period: section.period, label: section.label, time: section.time, rooms: rooms)
+        }
+    }
 
     private var missingPeriods: Set<Int> {
         mode == .bySection ? selectedPeriods.subtracting(Set(page.periods)) : []

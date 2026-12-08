@@ -270,7 +270,8 @@ final class FreeClassroomTests: XCTestCase {
             .init(period: 7, label: "合成节次", time: "", rooms: [
                 .init(room: "合成待确认教室", capacity: 30, buildingName: "教室归属待确认", campus: "02")])])
         let displayed = raw.groupingUnconfirmedRooms()
-        XCTAssertEqual(displayed.roomRows.first { $0.room == "合成待确认教室" }?.periods, [1, 7])
+        XCTAssertEqual(displayed.sections.map(\.period), [1, 7])
+        XCTAssertEqual(displayed.sections.map { $0.rooms.count }, [3, 1])
         XCTAssertEqual(displayed.roomRows.first { $0.room == "合成待确认教室" }?.buildingName, "体育场")
         XCTAssertEqual(displayed.buildingOptions.filter { $0.name == "体育场" }.map(\.campus), ["01", "02"])
         XCTAssertEqual(displayed.buildingOptions.last?.value, "02|~sports")
