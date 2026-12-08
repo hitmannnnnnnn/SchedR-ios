@@ -459,7 +459,7 @@ struct FreeClassroomView: View {
         do {
             // 合并连续的日期、校区、楼栋联动变更。
             try await Task.sleep(for: .milliseconds(250))
-            let fetched = try await ClassroomQueryGate.shared.run {
+            let prepared = try await ClassroomQueryGate.shared.run {
                 try Task.checkCancellation()
                 return try await Task.detached(priority: .userInitiated) {
                     let fetched = try FreeClassroomRepository().fetch(building: building, date: target,
@@ -468,9 +468,9 @@ struct FreeClassroomView: View {
                 }.value
             }
             guard !Task.isCancelled else { return }
-            if !fetched.2.isEmpty { savedBuildings = fetched.2 }
-            cachedRows = fetched.1
-            let fetched = fetched.0
+            if !prepared.2.isEmpty { savedBuildings = prepared.2 }
+            cachedRows = prepared.1
+            let fetched = prepared.0
             page = fetched
             if !fetched.buildings.isEmpty && !buildingValue.isEmpty
                 && !fetched.buildings.contains(where: { $0.value == buildingValue }) {
