@@ -164,6 +164,13 @@ CPython 3.12（App/Resources/python/*.py）
 
 ### 6.1 空闲教室查询
 
+#### 具体楼栋新证据（xiaftomo111.har）
+
+共937条请求。第869条POST今天页 `position=01_54&xqm=西区` 返回 `xqh=01,jxlh=54`。第903条GET后天页HTTP200、122181字符，SHA-256 `eb126bebb6d60101ad537d493ff4576b5f0b1b0cb6530499dc62ae0853068585`，仍返回同一校区楼号。真实楼栋列表54为经济学院楼，1–10节各8条共80条，包含3C402-403、3C302等；不限楼栋同期2262条，证实服务端保留所选楼栋并缩小结果。提取两份脱敏函数片段至 `classroom_west_building_empty.html.gz`、`classroom_after_west_building.html.gz`。
+
+接入方式统一为POST选校区楼栋→GET明天/后天→加载所选校区楼栋列表，常规3请求，初始化与日期响应均严格校验xqh/jxlh。只在校验通过后为教室附楼栋身份，错楼号/不限楼栋响应报错。删除已证伪的逐节自选分页整日查询及对应合成测试；自选仍暂停。未来选楼不再依赖教学周，界面删除该场景的周次说明。真实回放验证西区经济学院楼后天80条；明天及东区为明确标注的路由合成检查，实际占用待真机验收，不称为真实抓包验证。
+
+
 #### 具体楼栋接入的证据缺口
 
 用户要求接入具体楼栋后，已重新遍历当前6份HAR。明后天成功HTML的 `jxlh` 均为空，西区POST仅见 `position=01_n`；仅旧东区今天抓包有 `02_03`，没有明后天具体楼栋成功响应。不能据今天参数直接放行未来楼栋。xiaftomo.har后天页的 `goDetail(p,xqm)` 仍POST今天地址；另外脚本 `showFreeClassrooms()` 声明GET `/student/teachingResources/freeClassroom/today/` 加所选节次、参数 `dayplus:2`，成功回调读取 `spareroomObjList` 和 `acmcBuildingName`，但现有HAR没有该请求的实际响应，也未找到该函数调用入口。这是脚本线索，不能称为已验证接口。待补充网站选择具体楼栋后进入明天/后天的HAR，再校验是否保持楼号、响应是否真筛选。此次只调查，未改业务代码；Python自测通过。

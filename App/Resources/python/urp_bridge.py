@@ -3276,61 +3276,6 @@ def _fetch_custom_classroom(base, sess, date, period, week, page, building, diag
                            "note": "自选查询失败：%s: %s" % (type(exc).__name__, exc)}, ensure_ascii=False)
 
 
-def _fetch_future_building(base, sess, date, week, building, diag):
-    """按真实周次/星期/节次/楼号参数取全日数据，逐页校验后一次返回。"""
-    try:
-        if week < 1:
-            raise ValueError("无法匹配教学周，请检查课表学期起始日")
-        campus, code = _classroom_split_building(building)
-        if campus != "02" or not code:
-            raise ValueError("后续日期楼栋查询目前只支持东区")
-        sections, config, options = [], None, {}
-        for period in range(1, 11):
-            page, total, rooms, seen = 1, None, [], set()
-            while True:
-                details = {}
-                result = json.loads(_fetch_custom_classroom(base, sess, date, period, week, page,
-                    building, details, config=config, include_options=False))
-                diag.setdefault("building_queries", []).append({
-                    "period": period, "page": page, "ok": result["ok"], "details": details})
-                if not result["ok"]:
-                    raise ValueError(result["note"])
-                config = details["custom_config"]
-                if total is not None and total != result["total_count"]:
-                    raise ValueError("教学楼查询分页期间总数发生变化，请刷新重试")
-                total = result["total_count"]
-                for room in result["sections"][0]["rooms"]:
-                    if room["room_number"] in seen:
-                        raise ValueError("教学楼查询分页出现重复教室")
-                    seen.add(room["room_number"])
-                    rooms.append(room)
-                for item in result["buildings"]:
-                    options[item["value"]] = item
-                if page * 10 >= total:
-                    break
-                page += 1
-            sections.append({"period": period, "label": "第%d节" % period, "time": "", "rooms": rooms})
-        try:
-            listing = _classroom_json_get(base, sess, "queryCodeTeaBuildingList", {"xqh": campus})
-            listing.raise_for_status()
-            for item in parse_classroom_buildings_json(listing.text or ""):
-                if item.get("campus") == campus:
-                    options[item["value"]] = item
-        except Exception as exc:
-            diag["building_list_error"] = str(exc)
-        return json.dumps({"ok": True, "date": date, "sections": sections,
-            "buildings": list(options.values()), "diag": diag,
-            "current": options.get(building, {}).get("name", ""),
-            "payload": {"date": date, "week": week, "building": building},
-            "note": "教学楼列表加载失败：" + diag["building_list_error"] if "building_list_error" in diag else ""
-        }, ensure_ascii=False)
-    except Exception as exc:
-        if "NEED_CAPTCHA" in str(exc):
-            raise RuntimeError("NEED_CAPTCHA")
-        return json.dumps({"ok": False, "diag": diag,
-            "note": "教学楼查询失败：%s: %s" % (type(exc).__name__, exc)}, ensure_ascii=False)
-
-
 def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "", period: int = 0,
                          week: int = 0, page: int = 1):
     """按真实 HAR 查询今天、后续两天或自选教学周与节次。"""
@@ -3351,12 +3296,6 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     campus = campus or "02"
     if campus not in ("02", "01") or (code and not re.fullmatch(r"[\w-]+", code)):
         return json.dumps({"ok": False, "note": "教学楼编号无效，请重新选择教学楼"}, ensure_ascii=False)
-    if is_future and code:
-        if campus != "02":
-            return json.dumps({"ok": False, "note": "后续日期楼栋查询目前只支持东区"}, ensure_ascii=False)
-        if week < 1:
-            return json.dumps({"ok": False, "note": "无法匹配教学周，请检查课表学期起始日"}, ensure_ascii=False)
-        return _fetch_future_building(base, ensure_session(base), date, week, building, diag)
     payload = {"position": campus + "_" + (code or "n"),
                "xqm": {"02": "东区", "01": "西区"}[campus]}
     sess = ensure_session(base)
@@ -3458,10 +3397,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
 def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0,
                               week: int = 0, page: int = 1):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
-    campus, code = _classroom_split_building(building)
-    west_future = (campus == "01" and not code and date in tuple(
-        (CalendarDate.today() + timedelta(days=offset)).isoformat() for offset in (1, 2)))
-    if period or (building and date and date != CalendarDate.today().isoformat() and not west_future):
+    if period:
         return json.dumps({"ok": False,
             "note": "该查询的周次与节次筛选尚未验证有效，已暂停展示空闲状态，等待真实筛选响应确认",
             "date": date, "building": building}, ensure_ascii=False)

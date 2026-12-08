@@ -144,12 +144,6 @@ struct FreeClassroomView: View {
                 }
             }
 
-            if day != .today && day != .custom && !buildingValue.isEmpty {
-                LabeledContent("教学周", value: customWeek > 0
-                    ? "第\(customWeek)周\(model.termStartIsDerived ? "（按课表起始日推算）" : "")"
-                    : "所选日期早于学期起始日")
-            }
-
             if buildingOptions.isEmpty {
                 LabeledContent("教学楼", value: "不限")
             } else {
