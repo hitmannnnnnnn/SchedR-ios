@@ -5,14 +5,32 @@ import SwiftUI
 /// 主页只留账号和分类入口，各业务的具体内容都在自己的页面里：
 /// 洗澡 → `ShowerView`，洗衣服 → `WasherOrderView`，
 /// 喝水 → `WaterTakeView`，吹头发 → `DryerOrderView`。
-enum UJingDestination: Equatable {
+enum UJingDestination: Hashable {
     case water, shower
 }
 
+/// 首页业务入口直接显示目标页；未登录时只显示登录表单。
+struct UJingServiceView: View {
+    let destination: UJingDestination
+    @State private var loggedIn = UJingStore().account().loggedIn
+
+    var body: some View {
+        Group {
+            if loggedIn {
+                if destination == .water { WaterTakeView() }
+                else { ShowerView() }
+            } else {
+                UJingView(loginOnly: true, onAuthenticated: { loggedIn = true })
+            }
+        }
+        .onAppear { loggedIn = UJingStore().account().loggedIn }
+    }
+}
+
 struct UJingView: View {
-    var initialDestination: UJingDestination? = nil
-    @State private var openingDestination = false
-    @State private var didOpenInitialDestination = false
+    var loginOnly = false
+    var onAuthenticated: (() -> Void)? = nil
+    @State private var destination: UJingDestination? = nil
     @State private var store = UJingStore()
     @State private var account = UJingAccount()
 
@@ -29,9 +47,24 @@ struct UJingView: View {
 
     var body: some View {
         List {
-            if account.loggedIn {
+            if account.loggedIn && loginOnly {
+                ProgressView()
+            } else if account.loggedIn {
                 accountSection
                 categorySection
+                Section {
+                    Button { reloadBalance() } label: {
+                        Label("刷新余额", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(loadingData)
+                    Button(role: .destructive) {
+                        store.logout()
+                        account = store.account()
+                        clearData()
+                    } label: {
+                        Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                }
                 if let balanceFailure {
                     failureSection(balanceFailure)
                 }
@@ -52,27 +85,9 @@ struct UJingView: View {
         }
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if account.loggedIn {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("刷新余额") { reloadBalance() }
-                        Button("退出登录", role: .destructive) {
-                            store.logout()
-                            account = store.account()
-                            clearData()
-                        }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                }
-            }
-        }
-        .navigationDestination(isPresented: $openingDestination) {
-            if initialDestination == .water { WaterTakeView() }
-            else if initialDestination == .shower { ShowerView() }
-        }
-        .onChange(of: account.loggedIn) { _, loggedIn in
-            if loggedIn { openInitialDestination() }
-            else { didOpenInitialDestination = false }
+        .navigationDestination(item: $destination) { target in
+            if target == .water { WaterTakeView() }
+            else { ShowerView() }
         }
         .refreshable { reloadBalance() }
         .task {
@@ -80,15 +95,9 @@ struct UJingView: View {
             if mobile.isEmpty { mobile = account.mobile }
             if account.loggedIn {
                 reloadBalance()
-                openInitialDestination()
+                if loginOnly { onAuthenticated?() }
             }
         }
-    }
-
-    private func openInitialDestination() {
-        guard initialDestination != nil, !didOpenInitialDestination else { return }
-        didOpenInitialDestination = true
-        openingDestination = true
     }
 
     // MARK: - 登录
@@ -203,6 +212,7 @@ struct UJingView: View {
                     account.loginAt = Int64(Date().timeIntervalSince1970 * 1000)
                 }
                 account = store.account()
+                onAuthenticated?()
                 captcha = ""
                 isError = false
                 message = "登录成功"
@@ -235,8 +245,8 @@ struct UJingView: View {
     private var categorySection: some View {
         Section {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                categoryButton("洗澡", icon: "shower.fill") { ShowerView() }
-                categoryButton("喝水", icon: "drop.fill") { WaterTakeView() }
+                categoryButton("洗澡", icon: "shower.fill", target: .shower)
+                categoryButton("喝水", icon: "drop.fill", target: .water)
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
@@ -244,22 +254,26 @@ struct UJingView: View {
         }
     }
 
-    private func categoryButton<Destination: View>(
-        _ title: String, icon: String, @ViewBuilder destination: @escaping () -> Destination
-    ) -> some View {
-        NavigationLink {
-            destination()
+    private func categoryButton(_ title: String, icon: String, target: UJingDestination) -> some View {
+        Button {
+            destination = target
         } label: {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     VStack(spacing: 18) {
-                        Image(systemName: icon).font(.system(size: 46))
+                        Image(systemName: icon)
+                            .font(.system(size: 46))
+                            .frame(width: 64, height: 64)
                             .foregroundStyle(Color.accentColor)
-                        Text(title).font(.title2.weight(.semibold)).foregroundStyle(.primary)
+                        Text(title)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.primary)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+                .contentShape(RoundedRectangle(cornerRadius: 20))
         }
         .buttonStyle(.plain)
     }

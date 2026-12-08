@@ -153,8 +153,8 @@ struct HomeView: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 14) {
             gridLink("空闲教室", icon: "door.left.hand.open") { FreeClassroomView() }
             gridLink("座位预约", icon: "chair.lounge") { SeatListView() }
-            gridLink("喝水", icon: "drop.fill") { UJingView(initialDestination: .water) }
-            gridLink("洗澡", icon: "shower.fill") { UJingView(initialDestination: .shower) }
+            gridLink("喝水", icon: "drop.fill") { UJingServiceView(destination: .water) }
+            gridLink("洗澡", icon: "shower.fill") { UJingServiceView(destination: .shower) }
             gridLink("好友课表", icon: "person.2") { FriendsView() }
             gridLink("扫一扫", icon: "qrcode.viewfinder") { ScannerView() }
         }
