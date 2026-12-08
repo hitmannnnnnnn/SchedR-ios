@@ -166,6 +166,11 @@ CPython 3.12（App/Resources/python/*.py）
 
 #### 私有目录加密交付
 
+业务提交 `ce210fb` 已推送main，验证分支 `ci/classroom-local-ce210fb` 的 `d51a7c9` 仅更换两个Runner标签，应用及测试源码一致。iOS run `47997830067`、IPA run `47997830102` 均成功，745项测试、3项跳过、0失败，Python全套通过。三个可信job解密步骤均成功；模拟PR无密钥时仅私有目录检查明确跳过，普通协议检查继续通过。
+
+包在 `build/verified-local-filter/`，完整版10,434,059字节，无小组件版10,404,399字节。两包urp_bridge.py为140,246字节，SHA-256 `7a9cc9cbede3d49ffeee7058c0043c0eab10a0e5c8eb1a43b3bcd3d9d9662b05`；catalog为81,799字节，SHA-256 `faac3e26c0b84a6a008bf78bf2b92e5979c6fcfb64bd4f5ab8a80ae47f1b20ab`，Python代码与提交、目录与本地原始文件均逐字节一致。真机扩展各66个、模拟器扩展0个、模拟器目录缺失，无小组件版无PlugIns。IPA未包含原始UI采集文件和密文管理文件；公开Git只跟踪密文，不跟踪两份目录明文。切楼不联网、首次综合查询仍有网络等待，待用户真机验收。
+
+
 用户明确不希望目录明文出现在公开源代码中，并授权加密资源入库、密钥放Actions Secret、CI临时解密再打包。私有目录与UI分页原始归属记录均未提交过。现在二者统一压缩、使用AES-256-GCM加密到 `private/classroom-catalog.enc`（21766字节），带版本AAD、随机nonce及认证tag。`scripts/classroom-catalog.ps1` 使用PowerShell/.NET内置密码库，应用及CI未新增第三方依赖；本地管理端仅临时使用PyNaCl调用GitHub标准密钥封装API，不入库不打包。密钥仅内存生成，通过GitHub公钥密封上传至 `CLASSROOM_CATALOG_KEY` Secret（HTTP201），从未打印或写文件。
 
 CI仅可信push/手动运行解密，PR不读取Secret。Python普通协议检查始终跑，PR没有目录时明确打印私有目录检查跳过；可信构建缺密钥或认证失败直接失败。正确密钥逐字节还原、错误密钥及密文篡改拒绝均本地通过。明文输出JSON两条路径已gitignore，CI日志不输出目录载荷，密钥不写入IPA。IPA仍含可提取的离线目录，此限制已告知且用户接受。后续需要更新目录时应重新生成密钥、同步Secret与密文，不能从GitHub取回密钥明文。
