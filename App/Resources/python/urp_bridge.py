@@ -3524,12 +3524,16 @@ def _fetch_classroom_selection(base, building, date, periods, week, term):
             if len(all_records) == total:
                 break
             page_number += 1
-        rooms, buildings = [], {}
+        rooms, buildings, room_keys = [], {}, set()
         for record in all_records:
             info = _classroom_building(record)
             if info["value"] in ("01|100", "02|200"):
                 continue
             buildings[info["value"]] = info
+            room_key = (info["value"], record["classroomName"], record["classNumberOfSeats"] or 0)
+            if room_key in room_keys:
+                continue
+            room_keys.add(room_key)
             rooms.append({"room": record["classroomName"], "room_number": record["id"]["classroomNumber"],
                           "capacity": record["classNumberOfSeats"], "building": info["value"],
                           "building_name": info["name"], "campus": campus})
@@ -3556,15 +3560,15 @@ def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str 
                               week: int = 0, page: int = 1, local_filter: bool = False,
                               periods: str = "", term: str = ""):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
+    if local_filter:
+        campus, _ = _classroom_split_building(building)
+        building = (campus or "02") + "|"
     if periods:
         return _fetch_classroom_selection(_norm_base(base_url), building, date, periods, week, term)
     if period:
         return json.dumps({"ok": False,
             "note": "该查询的周次与节次筛选尚未验证有效，已暂停展示空闲状态，等待真实筛选响应确认",
             "date": date, "building": building}, ensure_ascii=False)
-    if local_filter:
-        campus, _ = _classroom_split_building(building)
-        building = (campus or "02") + "|"
     return fetch_free_classroom(base_url, building, date, period, week, page, local_filter)
 
 

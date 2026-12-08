@@ -778,13 +778,25 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     assert "3_15_1" not in selection_evidence["detail"]["occupied"]
     replay = SelectionReplay()
     with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
-        selected = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", "2026-12-16",
+        selected = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", "2026-12-16",
             week=16, periods="1,2,3", term="2026-2027-1-1", local_filter=True))
     assert selected["ok"], selected
     assert [p["records"] for p in selected["diag"]["pages"]] == [50,50,50,25]
     assert len(replay.calls) == 5 and selected["total_count"] == 168
     assert all(len(section["rooms"]) == 168 for section in selected["sections"])
     assert all(r["campus"] == "01" and r["building"] != "01|100" for r in selected["sections"][0]["rooms"])
+    # 合成同楼不同标识但同名同容量，按用户规则合并；不冒充真实占用证据。
+    synthetic_duplicate = json.loads(selection_evidence["exchanges"][3]["response"])
+    a = synthetic_duplicate[0]["records"][0]
+    b = json.loads(json.dumps(a))
+    b["id"]["classroomNumber"] += "-synthetic-alias"
+    synthetic_duplicate[0].update(records=[a,b], pageNum=1, pageSize=50)
+    synthetic_duplicate[0]["pageContext"]["totalCount"] = 2
+    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"), patch.object(
+            replay, "post", return_value=requests.Response(200, {}, json.dumps(synthetic_duplicate).encode())):
+        merged = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|20", "2026-12-09",
+            week=15, periods="1,2,3", term="2026-2027-1-1"))
+    assert merged["ok"] and merged["total_count"] == 1
     # 合成故障：重复第一页、后页HTTP失败、错误学期和非法节次必须整体失败，不返回部分空闲。
     real_post = replay.post
     def repeat_page(url, **kwargs):
