@@ -58,6 +58,7 @@ struct FreeClassroomView: View {
     @State private var copied = false
     @State private var customPeriod = 1
     @State private var queryPage = 1
+    @State private var cachedRows: [FreeClassroom.RoomRow] = []
     @State private var savedBuildings: [FreeClassroom.Building] = []
 
     var body: some View {
@@ -338,13 +339,12 @@ struct FreeClassroomView: View {
     // MARK: - 数据
 
     private var rows: [FreeClassroom.RoomRow] {
-        page.roomRows.filter { (matches($0.room) || matches($0.number))
+        cachedRows.filter { (matches($0.room) || matches($0.number))
             && (buildingValue.isEmpty || $0.building == buildingValue) }
     }
 
     private var buildingOptions: [FreeClassroom.Building] {
-        let options = page.buildingOptions.isEmpty ? savedBuildings : page.buildingOptions
-        return options.filter { $0.campus == campusValue }
+        return savedBuildings.filter { $0.campus == campusValue }
     }
 
     private var roomGroups: [RoomGroup] {
@@ -457,18 +457,28 @@ struct FreeClassroomView: View {
         let week = day == .today ? 0 : customWeek
         let requestedPage = queryPage
         do {
-            let fetched = try await Task.detached(priority: .userInitiated) {
-                try FreeClassroomRepository().fetch(building: building, date: target,
-                    period: period, week: week, page: requestedPage)
-            }.value
+            // 合并连续的日期、校区、楼栋联动变更。
+            try await Task.sleep(for: .milliseconds(250))
+            let fetched = try await ClassroomQueryGate.shared.run {
+                try Task.checkCancellation()
+                return try await Task.detached(priority: .userInitiated) {
+                    let fetched = try FreeClassroomRepository().fetch(building: building, date: target,
+                        period: period, week: week, page: requestedPage)
+                    return (fetched, fetched.roomRows, fetched.buildingOptions)
+                }.value
+            }
             guard !Task.isCancelled else { return }
-            if !fetched.buildingOptions.isEmpty { savedBuildings = fetched.buildingOptions }
+            if !fetched.2.isEmpty { savedBuildings = fetched.2 }
+            cachedRows = fetched.1
+            let fetched = fetched.0
             page = fetched
             if !fetched.buildings.isEmpty && !buildingValue.isEmpty
                 && !fetched.buildings.contains(where: { $0.value == buildingValue }) {
                 // 教务把教学楼编号换了：回到「不限」，避免显示上一栋楼的旧数据
                 buildingValue = ""
             }
+        } catch is CancellationError {
+            return
         } catch let error as FreeClassroomError {
             guard !Task.isCancelled else { return }
             let needsLogin: Bool
