@@ -3169,14 +3169,14 @@ def _classroom_future_page(base, sess, path, payload, diag):
         initialize("recover")
 
 
-def _classroom_search_page(text, page, campus):
+def _classroom_search_page(text, page, campus, page_size=10):
     data = json.loads(text)[0]
     total = data["pageContext"]["totalCount"]
     records = data["records"]
     if (type(total) is not int or total < 0 or data["pageNum"] != page
-            or data["pageSize"] != 10 or page > max(1, (total + 9) // 10)
+            or data["pageSize"] != page_size or page > max(1, (total + page_size - 1) // page_size)
             or not isinstance(records, list)
-            or len(records) != min(10, max(0, total - (page - 1) * 10))):
+            or len(records) != min(page_size, max(0, total - (page - 1) * page_size))):
         raise ValueError("教务返回的分页信息不一致")
     identities = set()
     for record in records:
@@ -3457,9 +3457,107 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
                        "index": path, "payload": payload, "diag": diag}, ensure_ascii=False)
 
 
+
+def _fetch_classroom_selection(base, building, date, periods, week, term):
+    """真实浏览器证据：明确学期，多节次一次提交；分页完整后才返回成功。"""
+    path = "/student/teachingResources/freeClassroomQuery/custom"
+    diag, payload = {}, {}
+    try:
+        campus, code = _classroom_split_building(building)
+        if campus not in ("01", "02"):
+            raise ValueError("请选择东区或西区")
+        chosen = [int(value) for value in periods.split(",")]
+        if not chosen or len(set(chosen)) != len(chosen) or any(p < 1 or p > 10 for p in chosen):
+            raise ValueError("请选择第一节至第十节，不能重复")
+        chosen.sort()
+        target = CalendarDate.fromisoformat(date)
+        sess = ensure_session(base)
+
+        def check(response):
+            if _looks_like_login(response.text or "") or any(
+                    value in (getattr(response, "url", "") or "").lower()
+                    for value in ("/login", "gotologin")):
+                raise RuntimeError("NEED_CAPTCHA")
+            response.raise_for_status()
+
+        response = sess.get(base + path, timeout=30, allow_redirects=True)
+        check(response)
+        html = response.text or ""
+        term_select = re.search(r'<select\b[^>]*id=["\']executiveEducationPlanNumber["\'][^>]*>(.*?)</select>', html, re.I | re.S)
+        options = re.findall(r'<option\b[^>]*>', term_select.group(1), re.I) if term_select else []
+        if not term or term not in {_attr(tag, "value") for tag in options}:
+            raise ValueError("课表学期不在教务可选学期中，请先同步对应学期课表")
+        week_list = re.search(r'<[ou]l\b[^>]*id=["\']test-drag["\'][^>]*>(.*?)</[ou]l>', html, re.I | re.S)
+        weeks = {int(_text_of(item)) for item in re.findall(r'<li\b[^>]*>(.*?)</li>', week_list.group(1), re.I | re.S)
+                 if _text_of(item).isdigit()} if week_list else set()
+        if week not in weeks:
+            raise ValueError("所选日期的教学周超出教务页面可选范围，请检查课表学期起始日")
+        payload = {"weeks": str(week), "executiveEducationPlanNumber": term,
+                   "codeCampusListNumber": campus,
+                   "wSection": ",".join("%d/%d" % (target.isoweekday(), p) for p in chosen),
+                   "pageNum": 1, "pageSize": 50}
+        if code:
+            payload["teaNum"] = code
+        path = "/student/teachingResources/freeClassroomQuery/search"
+        all_records, identities, expected_total = [], set(), None
+        page_number = 1
+        while True:
+            payload["pageNum"] = page_number
+            response = sess.post(base + path, data=payload,
+                headers={"Referer": base + "/student/teachingResources/freeClassroomQuery/custom",
+                         "X-Requested-With": "XMLHttpRequest"}, timeout=30, allow_redirects=True)
+            check(response)
+            records, total = _classroom_search_page(response.text, page_number, campus, 50)
+            diag.setdefault("pages", []).append({"page": page_number, "status": response.status_code,
+                                                  "records": len(records), "total": total})
+            if expected_total is None:
+                expected_total = total
+            if total != expected_total or total > 5000:
+                raise ValueError("查询期间总数变化或超出处理范围，请刷新重试")
+            for record in records:
+                identity = tuple(record["id"][key] for key in
+                                 ("campusNumber", "teachingBuildingNumber", "classroomNumber"))
+                if identity in identities or (code and identity[1] != code):
+                    raise ValueError("教务分页重复或返回了其他教学楼，不能展示不完整结果")
+                identities.add(identity)
+            all_records.extend(records)
+            if len(all_records) == total:
+                break
+            page_number += 1
+        rooms, buildings = [], {}
+        for record in all_records:
+            info = _classroom_building(record)
+            if info["value"] in ("01|100", "02|200"):
+                continue
+            buildings[info["value"]] = info
+            rooms.append({"room": record["classroomName"], "room_number": record["id"]["classroomNumber"],
+                          "capacity": record["classNumberOfSeats"], "building": info["value"],
+                          "building_name": info["name"], "campus": campus})
+        # 目录仅提供楼栋选项；自选结果的归属直接使用本次响应中的真实标识。
+        catalog_buildings, _ = _classroom_catalog()
+        for info in catalog_buildings:
+            if info["campus"] == campus:
+                buildings.setdefault(info["value"], info)
+        _save_cookies(sess, base)
+        return json.dumps({"ok": True, "index": path, "date": date, "payload": payload, "diag": diag,
+            "buildings": list(buildings.values()),
+            "sections": [{"period": p, "label": "第%d节" % p, "time": "", "rooms": rooms} for p in chosen],
+            "total_count": len(rooms), "note": "" if rooms else "教务返回所选节次没有同时空闲的教室"}, ensure_ascii=False)
+    except Exception as exc:
+        if "NEED_CAPTCHA" in str(exc):
+            discard_cookies(base)
+            _SESSIONS.pop(base, None)
+            raise RuntimeError("NEED_CAPTCHA")
+        return json.dumps({"ok": False, "index": path, "payload": payload, "diag": diag,
+                           "note": "自选查询失败：%s: %s" % (type(exc).__name__, exc)}, ensure_ascii=False)
+
+
 def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str = "", period: int = 0,
-                              week: int = 0, page: int = 1, local_filter: bool = False):
+                              week: int = 0, page: int = 1, local_filter: bool = False,
+                              periods: str = "", term: str = ""):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
+    if periods:
+        return _fetch_classroom_selection(_norm_base(base_url), building, date, periods, week, term)
     if period:
         return json.dumps({"ok": False,
             "note": "该查询的周次与节次筛选尚未验证有效，已暂停展示空闲状态，等待真实筛选响应确认",

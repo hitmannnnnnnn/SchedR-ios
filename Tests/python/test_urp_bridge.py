@@ -746,6 +746,66 @@ assert result["sections"][0]["rooms"][0]["building"] == "02|03"
 assert len(replay.calls) == 3
 # 不受信PR不解密私有目录；其余测试照常执行，明确报告跳过范围。
 if (fixtures / "classroom_catalog_ui.json").exists():
+    # 用户授权浏览器的新真实证据：明确学期使筛选生效，多节次为同时空闲交集。
+    selection_evidence = json.loads((fixtures / "classroom_catalog_ui.json").read_text(encoding="utf-8"))["custom_protocol"]
+    class SelectionReplay:
+        def __init__(self):
+            self.calls = []
+        def get(self, url, **kwargs):
+            self.calls.append(("GET", url))
+            return requests.Response(200, {}, selection_evidence["form"].encode(), url)
+        def post(self, url, **kwargs):
+            actual = {key: str(value) for key, value in kwargs["data"].items()}
+            self.calls.append(("POST", actual.copy()))
+            matches = [item for item in selection_evidence["exchanges"] if item["payload"] == actual]
+            assert matches, "没有对应真实响应，不能使用其他条件的记录"
+            return requests.Response(200, {}, matches[0]["response"].encode(), url)
+    replay = SelectionReplay()
+    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+        selected = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|20", "2026-12-09",
+            week=15, periods="1,2,3", term="2026-2027-1-1"))
+    assert selected["ok"], selected
+    assert [s["period"] for s in selected["sections"]] == [1, 2, 3]
+    assert all(len(s["rooms"]) == 11 for s in selected["sections"])
+    assert len(replay.calls) == 2
+    assert "A109" not in {r["room"] for r in selected["sections"][0]["rooms"]}
+    single = [e for e in selection_evidence["exchanges"] if e["payload"].get("teaNum") == "20"
+              and e["payload"]["weeks"] == "15" and e["payload"]["wSection"] in ("3/1", "3/3")]
+    assert [json.loads(e["response"])[0]["pageContext"]["totalCount"] for e in single] == [30, 25]
+    assert "A109" in {r["classroomName"] for r in json.loads(single[0]["response"])[0]["records"]}
+    assert "A109" not in {r["classroomName"] for r in json.loads(single[1]["response"])[0]["records"]}
+    assert "3_15_3" in selection_evidence["detail"]["occupied"]
+    assert "3_15_1" not in selection_evidence["detail"]["occupied"]
+    replay = SelectionReplay()
+    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+        selected = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", "2026-12-16",
+            week=16, periods="1,2,3", term="2026-2027-1-1", local_filter=True))
+    assert selected["ok"], selected
+    assert [p["records"] for p in selected["diag"]["pages"]] == [50,50,50,25]
+    assert len(replay.calls) == 5 and selected["total_count"] == 168
+    assert all(len(section["rooms"]) == 168 for section in selected["sections"])
+    assert all(r["campus"] == "01" and r["building"] != "01|100" for r in selected["sections"][0]["rooms"])
+    # 合成故障：重复第一页、后页HTTP失败、错误学期和非法节次必须整体失败，不返回部分空闲。
+    real_post = replay.post
+    def repeat_page(url, **kwargs):
+        kwargs["data"] = dict(kwargs["data"], pageNum=1)
+        return real_post(url, **kwargs)
+    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(replay, "post", side_effect=repeat_page):
+        failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", "2026-12-16",
+            week=16, periods="1,2,3", term="2026-2027-1-1"))
+    assert not failed["ok"] and "sections" not in failed
+    first_real = [e for e in selection_evidence["exchanges"] if e["payload"]["codeCampusListNumber"] == "01"
+                  and e["payload"]["pageSize"] == "50" and e["payload"]["pageNum"] == "1"][0]
+    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(replay, "post", side_effect=[
+            requests.Response(200, {}, first_real["response"].encode()), requests.Response(500, {}, b"synthetic failure")]):
+        failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", "2026-12-16",
+            week=16, periods="1,2,3", term="2026-2027-1-1"))
+    assert not failed["ok"] and "sections" not in failed and "500" in failed["note"]
+    with patch.object(urp_bridge, "ensure_session", return_value=replay):
+        for args in [{"periods":"1,1"}, {"periods":"11"}, {"term":"不存在的学期"}, {"week":25}]:
+            options = dict(week=16, periods="1,2,3", term="2026-2027-1-1")
+            options.update(args)
+            assert not json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", "2026-12-16", **options))["ok"]
     # 真实UI归属表分页采集：两校区761条。它只描述归属，不能充当空闲响应。
     catalog_ui = json.loads((fixtures / "classroom_catalog_ui.json").read_text(encoding="utf-8"))
     assert [sum(len(p["rows"]) for p in g["pages"]) for g in catalog_ui["observations"]] == [496, 265]
@@ -794,4 +854,3 @@ else:
     assert os.environ.get("ALLOW_PRIVATE_CATALOG_SKIP") == "1", "私有目录未恢复"
     print("SKIPPED PRIVATE CATALOG CHECKS: PR has no decryption key")
 print("ALL PYTHON CHECKS PASSED")
-

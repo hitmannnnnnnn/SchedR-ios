@@ -15,6 +15,17 @@ final class ClassroomQueryCacheTests: XCTestCase {
         .init(school: "https://example.edu", account: account, campus: campus,
               date: date, period: 0, week: 0, page: 1)
     }
+    func testSelectedPeriodSetsAndTermsHaveSeparateCacheKeys() {
+        var first = key()
+        first.term = "合成学期甲"
+        var anotherTerm = first
+        anotherTerm.term = "合成学期乙"
+        let otherPeriods = ClassroomQueryCache.Key(school: first.school, account: first.account,
+            campus: first.campus, date: first.date, period: 14, week: first.week, page: first.page, term: first.term)
+        XCTAssertNotEqual(first.digest, anotherTerm.digest)
+        XCTAssertNotEqual(first.digest, otherPeriods.digest)
+    }
+
     func testHourCachePersistsWithoutExtendingExpiryAndCanForceRefresh() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

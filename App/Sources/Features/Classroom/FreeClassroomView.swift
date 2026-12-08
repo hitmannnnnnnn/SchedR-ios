@@ -59,8 +59,9 @@ struct FreeClassroomView: View {
     @State private var message = ""
     @State private var awaitingRelogin = false
     @State private var copied = false
-    @State private var customPeriod = 1
-    @State private var queryPage = 1
+    @State private var selectedPeriods: Set<Int> = []
+    @State private var draftPeriods: Set<Int> = []
+    @State private var showingPeriods = false
     @State private var cachedRows: [FreeClassroom.RoomRow] = []
     @State private var savedBuildings: [FreeClassroom.Building] = []
 
@@ -81,19 +82,13 @@ struct FreeClassroomView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { clock = Date() }
         }
-        .onChange(of: effectiveDateText) { _, _ in
-            queryPage = 1
-        }
-        .onChange(of: customPeriod) { _, _ in queryPage = 1 }
-        .onChange(of: customWeek) { _, _ in queryPage = 1 }
-        .onChange(of: buildingValue) { _, _ in queryPage = 1 }
         .onChange(of: campusValue) { _, _ in
             buildingValue = FreeClassroom.selectedBuilding(in: savedBuildings, campus: campusValue, current: "")
-            queryPage = 1
         }
-        .onChange(of: day) { _, _ in
-            queryPage = 1
+        .onChange(of: day) { _, choice in
+            if choice == .custom && selectedPeriods.isEmpty { selectedPeriods = [1] }
         }
+        .sheet(isPresented: $showingPeriods) { periodPicker }
         .onChange(of: model.phase) { _, newValue in
             if case .failed = newValue {
                 awaitingRelogin = false
@@ -115,24 +110,6 @@ struct FreeClassroomView: View {
             conditionSection
             statusSection
             resultSection
-            if day == .custom && (page.pageSize > 0 || queryPage > 1) {
-                Section {
-                    HStack {
-                        Button("上一页") { queryPage -= 1 }
-                            .disabled(queryPage <= 1 || loading)
-                        Spacer()
-                        if page.pageSize > 0 {
-                            Text("第\(page.pageNumber)页 · 共\(page.totalCount)间")
-                        } else {
-                            Text("第\(queryPage)页")
-                        }
-                        Spacer()
-                        Button("下一页") { queryPage += 1 }
-                            .disabled(page.pageSize == 0 || queryPage * page.pageSize >= page.totalCount || loading)
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
             if !loading {
                 let uncertain = page.sections.filter { $0.rooms.contains { $0.buildingName.hasSuffix("归属待确认") } }
                 if !uncertain.isEmpty {
@@ -189,14 +166,18 @@ struct FreeClassroomView: View {
             if day == .custom {
                 DatePicker("选择日期", selection: $customDate, displayedComponents: .date)
                 LabeledContent("教学周", value: customWeek > 0
-                    ? "第\(customWeek)周\(model.termStartIsDerived ? "（按课表起始日推算）" : "")"
+                    ? "第\(customWeek)周\(!model.settings.hasTermStart(for: queryTerm) ? "（按课表起始日推算）" : "")"
                     : "所选日期早于学期起始日")
-                Picker("节次", selection: $customPeriod) {
-                    ForEach(1...10, id: \.self) { period in
-                        Text("第\(period)节").tag(period)
-                    }
-                }
+
             }
+
+            Button {
+                draftPeriods = selectedPeriods
+                showingPeriods = true
+            } label: {
+                LabeledContent("节次", value: periodSelectionText)
+            }
+            .foregroundStyle(.primary)
 
             if buildingOptions.isEmpty {
                 LabeledContent("教学楼", value: "加载中…")
@@ -229,12 +210,54 @@ struct FreeClassroomView: View {
             if let fetchedAt {
                 Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened)) · 缓存1小时")
             }
-            Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty ? "" : " · \(day == .custom ? "本页" : "空闲") \(rows.count) 间")")
+            Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty ? "" : " · \(day == .custom ? "同时空闲" : "空闲") \(rows.count) 间")")
+            if !selectedPeriods.isEmpty {
+                Text(day == .custom ? "所选节次须同时空闲，其他节次未查询。" : "显示在所选节次均空闲的教室。")
+            }
             if !loading && !page.currentBuilding.isEmpty && page.currentBuilding != buildingName {
                 Text("教务实际返回的是「\(page.currentBuilding)」——它忽略了教学楼参数，不是你以为的那栋。")
                     .foregroundStyle(.orange)
             }
         }
+    }
+
+    private var periodSelectionText: String {
+        selectedPeriods.isEmpty ? "全部节次" : selectedPeriods.sorted().map { FreeClassroom.periodLabels[$0 - 1] }.joined(separator: "、")
+    }
+
+    private var periodPicker: some View {
+        NavigationStack {
+            List {
+                ForEach(1...10, id: \.self) { period in
+                    Button {
+                        if draftPeriods.contains(period) { draftPeriods.remove(period) }
+                        else { draftPeriods.insert(period) }
+                    } label: {
+                        HStack {
+                            Text(FreeClassroom.periodLabels[period - 1])
+                            Spacer()
+                            Image(systemName: draftPeriods.contains(period) ? "checkmark.square.fill" : "square")
+                        }
+                    }
+                    .accessibilityLabel(FreeClassroom.periodLabels[period - 1])
+                    .accessibilityValue(draftPeriods.contains(period) ? "已勾选" : "未勾选")
+                }
+            }
+            .navigationTitle("选择节次")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showingPeriods = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        selectedPeriods = draftPeriods
+                        showingPeriods = false
+                    }
+                    .disabled(day == .custom && draftPeriods.isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.large])
     }
 
     // MARK: - 状态
@@ -336,6 +359,7 @@ struct FreeClassroomView: View {
                                               lineWidth: free ? 0 : 0.8)
                         )
                         .foregroundStyle(free ? Color.accentColor : Color.secondary.opacity(0.35))
+                        .accessibilityLabel("第\(period)节，\(free ? "空闲" : (day == .custom && !page.periods.contains(period) ? "未查询" : "未列为空闲"))")
                 }
             }
         }
@@ -394,7 +418,7 @@ struct FreeClassroomView: View {
     // MARK: - 数据
 
     private var rows: [FreeClassroom.RoomRow] {
-        cachedRows.filter { (matches($0.room) || matches($0.number))
+        FreeClassroom.matchingRows(cachedRows, periods: selectedPeriods).filter { (matches($0.room) || matches($0.number))
             && (!buildingValue.isEmpty && $0.building == buildingValue) }
     }
 
@@ -414,14 +438,15 @@ struct FreeClassroomView: View {
     }
 
     private var sections: [FreeClassroom.Section] {
+        let allowed = Set(rows.map(\.id))
         return page.sections
+            .filter { selectedPeriods.isEmpty || selectedPeriods.contains($0.period) }
             .map { section in
                 FreeClassroom.Section(period: section.period,
                                       label: section.label,
                                       time: section.time,
                                       rooms: section.rooms.filter {
-                                          (matches($0.room) || matches($0.number))
-                                              && (!buildingValue.isEmpty && $0.building == buildingValue)
+                                          allowed.contains($0.id)
                                       })
             }
             .filter { !$0.rooms.isEmpty }
@@ -437,8 +462,12 @@ struct FreeClassroomView: View {
     }
 
 
+    private var queryTerm: TermSpec {
+        day == .custom ? TermCalculator.autoTerm(for: effectiveDate) : model.termSpec
+    }
+
     private var customWeek: Int {
-        let start = model.settings.termStart(for: model.termSpec)
+        let start = model.settings.termStart(for: queryTerm)
         guard Calendar.current.startOfDay(for: effectiveDate) >= Calendar.current.startOfDay(for: start) else { return 0 }
         return TermCalculator.weekOf(termStart: start, today: effectiveDate)
     }
@@ -450,7 +479,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
+        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(day == .custom ? selectedPeriods.sorted().map(String.init).joined(separator: ",") : "")|\(queryTerm.xnm)|\(queryTerm.term)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
     }
 
     private var effectiveDate: Date {
@@ -505,17 +534,21 @@ struct FreeClassroomView: View {
 
     private func load(forceRefresh: Bool = false) async {
         guard !page.needsLogin else { return }
+        if day == .custom && selectedPeriods.isEmpty { return }
         loading = true
         message = ""
         let target = effectiveDateText
         let building = campusValue + "|"
-        let period = day == .custom ? customPeriod : 0
+        let custom = day == .custom
+        let chosen = custom ? selectedPeriods.sorted().map(String.init).joined(separator: ",") : ""
+        let term = custom ? "\(queryTerm.xnm)-\(queryTerm.xnm + 1)-\(queryTerm.term)-1" : ""
+        let period = custom ? selectedPeriods.reduce(0) { $0 | (1 << $1) } : 0
         let week = day == .today ? 0 : customWeek
-        let requestedPage = queryPage
+        let requestedPage = 1
         let requestIdentity = reloadKey
         let cacheKey = ClassroomQueryCache.Key(school: model.settings.baseUrl,
             account: model.settings.account, campus: campusValue, date: target,
-            period: period, week: period == 0 ? 0 : week, page: requestedPage)
+            period: period, week: custom ? week : 0, page: requestedPage, term: term)
         let force = forceRefresh || forceNextQuery
         forceNextQuery = false
         do {
@@ -526,7 +559,7 @@ struct FreeClassroomView: View {
                 let snapshot = try await ClassroomQueryCache.shared.fetch(key: cacheKey, force: force) {
                     try await Task.detached(priority: .userInitiated) {
                         try FreeClassroomRepository().fetch(building: building, date: target,
-                            period: period, week: week, page: requestedPage, localFilter: true)
+                            period: 0, week: week, page: requestedPage, localFilter: true, periods: chosen, term: term)
                     }.value
                 }
                 return try await Task.detached(priority: .userInitiated) {

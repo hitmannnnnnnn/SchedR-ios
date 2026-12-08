@@ -139,6 +139,14 @@ enum FreeClassroom {
         return scoped.sorted { naturalLess($0.value, $1.value) }.first?.value ?? ""
     }
 
+    /// 多选节次要求全部空闲；空选择保留当天全部结果，不推断缺失节次。
+    static func matchingRows(_ rows: [RoomRow], periods: Set<Int>) -> [RoomRow] {
+        rows.filter { periods.isSubset(of: $0.periods) }
+    }
+
+    static let periodLabels = ["第一节", "第二节", "第三节", "第四节", "第五节",
+                               "第六节", "第七节", "第八节", "第九节", "第十节"]
+
     /// 教室号的自然顺序：先比字母前缀，再比数字（避免 C10 排在 C2 前面）
     static func naturalLess(_ lhs: String, _ rhs: String) -> Bool {
         let result = lhs.compare(rhs, options: [.numeric, .caseInsensitive],
@@ -169,10 +177,10 @@ final class FreeClassroomRepository {
 
     /// 查某教学楼某一天的空闲教室；`building` 传空表示教务默认的那栋
     func fetch(building: String, date: String, period: Int = 0, week: Int = 0,
-               page: Int = 1, localFilter: Bool = false) throws -> FreeClassroom.Page {
+               page: Int = 1, localFilter: Bool = false, periods: String = "", term: String = "") throws -> FreeClassroom.Page {
         try bridge.start()
         let args: [ScheduleRepository.PythonArgument] = [
-            .string(""), .string(building), .string(date), .int(period), .int(week), .int(page), .bool(localFilter)
+            .string(""), .string(building), .string(date), .int(period), .int(week), .int(page), .bool(localFilter), .string(periods), .string(term)
         ]
         let raw: String
         do {

@@ -14,6 +14,7 @@ actor ClassroomQueryCache {
         let period: Int
         let week: Int
         let page: Int
+        var term: String = ""
 
         var digest: String {
             let encoder = JSONEncoder()

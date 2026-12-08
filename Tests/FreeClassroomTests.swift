@@ -245,6 +245,19 @@ final class FreeClassroomTests: XCTestCase {
         XCTAssertEqual(page.totalRooms, 1)
     }
 
+    func testSelectedPeriodsRequireEveryPeriodAndDoNotInferMissingOnes() {
+        // 合成聚合记录，仅验证多选交集，不代表真实教室空闲。
+        let rows = [FreeClassroom.RoomRow(room: "合成甲", capacity: 0, periods: [1, 2, 3]),
+                    FreeClassroom.RoomRow(room: "合成乙", capacity: 0, periods: [1, 2]),
+                    FreeClassroom.RoomRow(room: "合成丙", capacity: 0, periods: [9, 10])]
+        XCTAssertEqual(FreeClassroom.matchingRows(rows, periods: [1, 3]).map(\.room), ["合成甲"])
+        XCTAssertEqual(FreeClassroom.matchingRows(rows, periods: []).count, 3)
+        XCTAssertTrue(FreeClassroom.matchingRows(rows, periods: [4]).isEmpty)
+        XCTAssertEqual(FreeClassroom.periodLabels.count, 10)
+        XCTAssertEqual(FreeClassroom.periodLabels.first, "第一节")
+        XCTAssertEqual(FreeClassroom.periodLabels.last, "第十节")
+    }
+
     private func date(
         _ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ calendar: Calendar
     ) -> Date {
