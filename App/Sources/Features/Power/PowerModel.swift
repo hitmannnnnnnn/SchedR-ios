@@ -195,6 +195,7 @@ final class PowerModel {
     func refreshIfDue(now: Date = Date()) async {
         guard !isWorking, !Self.reading else { return }
         config = store.load()
+        history = historyStore.load()
         guard config.bound, Self.shouldRefresh(lastRead: config.meterAt, now: now),
               now.timeIntervalSince(Self.lastAutoAttempt) >= 3600 else { return }
         Self.lastAutoAttempt = now
