@@ -8,7 +8,7 @@ import Foundation
 enum FreeClassroom {
 
     /// 一个教室 + 它的座位数
-    struct Entry: Identifiable, Hashable {
+    struct Entry: Identifiable, Hashable, Codable {
         let room: String
         let capacity: Int
         var building: String = ""
@@ -22,7 +22,7 @@ enum FreeClassroom {
     }
 
     /// 一个节次下所有空闲教室
-    struct Section: Identifiable, Hashable {
+    struct Section: Identifiable, Hashable, Codable {
         let period: Int
         let label: String
         let time: String
@@ -34,7 +34,7 @@ enum FreeClassroom {
     }
 
     /// 教学楼（右侧竖排）
-    struct Building: Identifiable, Hashable {
+    struct Building: Identifiable, Hashable, Codable {
         let name: String
         let value: String
         var campus: String = ""
@@ -58,7 +58,8 @@ enum FreeClassroom {
         func isFree(_ period: Int) -> Bool { periods.contains(period) }
     }
 
-    struct Page: Equatable {
+    struct Page: Equatable, Codable {
+        var querySucceeded: Bool = false
         var sections: [Section] = []
         var buildings: [Building] = []
         /// 教务页面自己高亮的那栋楼。参数被忽略时它会和用户选的不一样，
@@ -213,6 +214,7 @@ final class FreeClassroomRepository {
 
         var page = FreeClassroom.Page()
         let ok = (object["ok"] as? Bool) ?? false
+        page.querySucceeded = ok
         page.note = string(object["note"])
         page.currentBuilding = string(object["current"])
         page.pageNumber = (object["page"] as? Int) ?? 1

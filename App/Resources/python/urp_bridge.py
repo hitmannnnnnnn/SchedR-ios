@@ -3288,29 +3288,47 @@ def _classroom_catalog():
         index = {}
         for room in catalog["rooms"]:
             index.setdefault((room["campus"], room["room"]), []).append(room)
-        _CLASSROOM_CATALOG = (catalog["buildings"], index)
+        buildings = [item for item in catalog["buildings"] if item["value"] not in ("01|100", "02|200")]
+        _CLASSROOM_CATALOG = (buildings, index)
     return _CLASSROOM_CATALOG
 
 
 def _classroom_assign_catalog(sections, campus):
     _, index = _classroom_catalog()
     excluded = set()
+    def normalized_capacity(value):
+        return None if value in (None, 0) else value
     for section in sections:
         rooms = []
         for room in section["rooms"]:
-            candidates = [candidate for candidate in index.get((campus, room["room"]), [])
-                          if candidate["capacity"] == room["capacity"]]
+            original = index.get((campus, room["room"]), [])
+            if original and all(candidate["building"] in ("01|100", "02|200") for candidate in original):
+                continue
+            candidates = [candidate for candidate in original
+                          if normalized_capacity(candidate["capacity"]) == normalized_capacity(room["capacity"])]
+            # 同楼同名同容量的目录重复只保留一条，不跨楼任意选第一条。
+            candidates = list({(candidate["building"], normalized_capacity(candidate["capacity"])): candidate
+                               for candidate in candidates}.values())
             if len(candidates) != 1:
-                if candidates and all(candidate["building_name"].endswith("运动场") for candidate in candidates):
-                    # 同名同容量场地保留原始记录，不推断具体归属和占用。
-                    rooms.append(dict(room, building="", building_name="场地归属待确认", campus=campus))
+                if candidates:
+                    # 目录中各楼栋记录都保留；综合响应不能区分时保留原始记录待确认。
+                    label = "场地归属待确认" if all(candidate["building_name"].endswith("运动场")
+                        for candidate in candidates) else "教室归属待确认"
+                    rooms.append(dict(room, building="", building_name=label, campus=campus))
                 else:
                     excluded.add(room["room"])
                 continue
             candidate = candidates[0]
             rooms.append(dict(room, building=candidate["building"],
                 building_name=candidate["building_name"], campus=campus))
-        section["rooms"] = rooms
+        unique = {}
+        pending = []
+        for room in rooms:
+            if not room["building"]:
+                pending.append(room)
+            else:
+                unique.setdefault((room["building"], room["room"], normalized_capacity(room["capacity"])), room)
+        section["rooms"] = list(unique.values()) + pending
     return len(excluded)
 
 

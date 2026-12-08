@@ -762,16 +762,18 @@ if (fixtures / "classroom_catalog_ui.json").exists():
         result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", after_date, local_filter=True))
     assert result["ok"] and len(replay.calls) == 2, "综合目录回放失败"
     assert replay.calls[0][2] == {"position": "01_n", "xqm": "西区"}
-    assert len(result["buildings"]) == 13
+    assert len(result["buildings"]) == 12
     mapped = [r for section in result["sections"] for r in section["rooms"]]
-    assert len(mapped) == 2262 and {r["campus"] for r in mapped} == {"01"}
+    assert len(mapped) == 2192 and {r["campus"] for r in mapped} == {"01"}
     assert any(r["building"] == "01|54" and r["room"] == "3C302" for r in mapped)
     assert any(r["room"] == "117" and r["capacity"] == 160 and r["building"] == "01|54" for r in mapped)
     assert any(r["room"] == "117" and r["capacity"] == 120 and r["building"] == "01|55" for r in mapped)
     assert sum(r["building_name"] == "场地归属待确认" for r in mapped) == 120
     # 本地切楼只筛选同一真实响应；不能把目录中存在但不在空闲响应的教室补入。
     known_buildings, known_index = urp_bridge._classroom_catalog()
-    assert len(known_buildings) == 30
+    assert len(known_buildings) == 28
+    assert all(b["value"] not in ("01|100", "02|200") for b in known_buildings)
+    assert all(r.get("building") not in ("01|100", "02|200") for r in mapped)
     assert len(known_index[("01", "117")]) == 2
     # 合成未知名称和容量变化：都不能获得猜测归属，亦不能变成成功空闲条目。
     synthetic_sections = [{"period":1,"rooms":[{"room":"合成未知教室","capacity":10},
@@ -779,8 +781,17 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     assert urp_bridge._classroom_assign_catalog(synthetic_sections,"01") == 2
     assert len(synthetic_sections[0]["rooms"]) == 1
     assert synthetic_sections[0]["rooms"][0]["building"] == "01|54"
+    # 同楼重复合并；跨楼记录保留在目录，空闲响应归属不明时不分配给任一楼。
+    east_sections = urp_bridge.parse_classroom_today_html(tomorrow_page)["sections"]
+    assert urp_bridge._classroom_assign_catalog(east_sections, "02") == 0
+    assert any(r["room"] == "织造实验室" and r["building_name"] == "教室归属待确认"
+        for section in east_sections for r in section["rooms"])
+    assert len({r["building"] for r in known_index[("02", "织造实验室")]}) == 2
+    assert any(r["room"] == "A302" and r["capacity"] is None
+        for section in east_sections for r in section["rooms"])
 else:
     import os
     assert os.environ.get("ALLOW_PRIVATE_CATALOG_SKIP") == "1", "私有目录未恢复"
     print("SKIPPED PRIVATE CATALOG CHECKS: PR has no decryption key")
 print("ALL PYTHON CHECKS PASSED")
+

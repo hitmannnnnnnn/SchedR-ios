@@ -44,6 +44,9 @@ struct FreeClassroomView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var clock = Date()
+    @State private var fetchedAt: Date?
+    @State private var cacheRefreshRevision = 0
+    @State private var forceNextQuery = false
 
     @State private var day: DayChoice = .today
     @State private var customDate = Date()
@@ -69,7 +72,12 @@ struct FreeClassroomView: View {
         .navigationBarTitleDisplayMode(.inline)
         // 日期或教学楼一变就重查：用户要求「选完之后立刻自动刷新」
         .task(id: reloadKey) { await load() }
-        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { clock = $0 }
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) {
+            clock = $0
+            if let fetchedAt, !loading, $0.timeIntervalSince(fetchedAt) >= ClassroomQueryCache.lifetime {
+                cacheRefreshRevision += 1
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { clock = Date() }
         }
@@ -98,6 +106,7 @@ struct FreeClassroomView: View {
         .onChange(of: model.sessionRevision) { _, _ in
             awaitingRelogin = false
             page.needsLogin = false
+            forceNextQuery = true
         }
     }
 
@@ -125,13 +134,13 @@ struct FreeClassroomView: View {
                 }
             }
             if !loading {
-                let uncertain = page.sections.filter { $0.rooms.contains { $0.buildingName == "场地归属待确认" } }
+                let uncertain = page.sections.filter { $0.rooms.contains { $0.buildingName.hasSuffix("归属待确认") } }
                 if !uncertain.isEmpty {
-                    Section("场地归属待确认") {
+                    Section("归属待确认") {
                         ForEach(uncertain) { section in
                             VStack(alignment: .leading) {
                                 Text(section.title)
-                                Text(roomList(section.rooms.filter { $0.buildingName == "场地归属待确认" }))
+                                Text(roomList(section.rooms.filter { $0.buildingName.hasSuffix("归属待确认") }))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -141,6 +150,7 @@ struct FreeClassroomView: View {
             diagnosticsSection
         }
         .searchable(text: $query, prompt: "教室号")
+        .refreshable { await load(forceRefresh: true) }
     }
 
     private var loginGate: some View {
@@ -216,6 +226,9 @@ struct FreeClassroomView: View {
         } header: {
             Text("条件")
         } footer: {
+            if let fetchedAt {
+                Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened)) · 缓存1小时")
+            }
             Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty ? "" : " · \(day == .custom ? "本页" : "空闲") \(rows.count) 间")")
             if !loading && !page.currentBuilding.isEmpty && page.currentBuilding != buildingName {
                 Text("教务实际返回的是「\(page.currentBuilding)」——它忽略了教学楼参数，不是你以为的那栋。")
@@ -437,7 +450,7 @@ struct FreeClassroomView: View {
     }
 
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)|\(page.needsLogin)"
+        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(customPeriod)|\(queryPage)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
     }
 
     private var effectiveDate: Date {
@@ -490,7 +503,7 @@ struct FreeClassroomView: View {
         return formatter
     }()
 
-    private func load() async {
+    private func load(forceRefresh: Bool = false) async {
         guard !page.needsLogin else { return }
         loading = true
         message = ""
@@ -499,18 +512,30 @@ struct FreeClassroomView: View {
         let period = day == .custom ? customPeriod : 0
         let week = day == .today ? 0 : customWeek
         let requestedPage = queryPage
+        let requestIdentity = reloadKey
+        let cacheKey = ClassroomQueryCache.Key(school: model.settings.baseUrl,
+            account: model.settings.account, campus: campusValue, date: target,
+            period: period, week: period == 0 ? 0 : week, page: requestedPage)
+        let force = forceRefresh || forceNextQuery
+        forceNextQuery = false
         do {
             // 合并连续的日期、校区、楼栋联动变更。
             try await Task.sleep(for: .milliseconds(250))
             let prepared = try await ClassroomQueryGate.shared.run {
                 try Task.checkCancellation()
+                let snapshot = try await ClassroomQueryCache.shared.fetch(key: cacheKey, force: force) {
+                    try await Task.detached(priority: .userInitiated) {
+                        try FreeClassroomRepository().fetch(building: building, date: target,
+                            period: period, week: week, page: requestedPage, localFilter: true)
+                    }.value
+                }
                 return try await Task.detached(priority: .userInitiated) {
-                    let fetched = try FreeClassroomRepository().fetch(building: building, date: target,
-                        period: period, week: week, page: requestedPage, localFilter: true)
-                    return (fetched, fetched.roomRows, fetched.buildingOptions)
+                    let fetched = snapshot.page
+                    return (fetched, fetched.roomRows, fetched.buildingOptions, snapshot.fetchedAt)
                 }.value
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, requestIdentity == reloadKey else { return }
+            fetchedAt = prepared.0.querySucceeded && !prepared.0.sections.isEmpty ? prepared.3 : nil
             if !prepared.2.isEmpty { savedBuildings = prepared.2 }
             cachedRows = prepared.1
             let fetched = prepared.0
@@ -520,17 +545,19 @@ struct FreeClassroomView: View {
         } catch is CancellationError {
             return
         } catch let error as FreeClassroomError {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, requestIdentity == reloadKey else { return }
             let needsLogin: Bool
             if case .needsLogin = error {
                 needsLogin = true
             } else {
                 needsLogin = false
             }
+            fetchedAt = nil
             page = FreeClassroom.Page(note: error.errorDescription ?? "查询失败", needsLogin: needsLogin)
             message = needsLogin ? "" : page.note
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, requestIdentity == reloadKey else { return }
+            fetchedAt = nil
             page = FreeClassroom.Page()
             message = error.localizedDescription
         }
