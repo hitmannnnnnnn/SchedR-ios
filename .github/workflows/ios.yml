@@ -23,7 +23,7 @@ jobs:
   # ── 1. Swift 编译 + 单元测试（模拟器）──────────────────────────────
   build:
     name: Build & Test
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
