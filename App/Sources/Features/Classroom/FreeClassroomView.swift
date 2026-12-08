@@ -212,7 +212,7 @@ struct FreeClassroomView: View {
             if let fetchedAt {
                 Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened)) · 缓存1小时")
             }
-            Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty ? "" : " · \(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
+            Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty || !missingPeriods.isEmpty ? "" : " · \(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
             if mode == .bySection && !selectedPeriods.isEmpty {
                 Text("显示在所选节次均空闲的教室，蓝格为该教室全天已查询的空闲节次。")
             }
@@ -292,6 +292,12 @@ struct FreeClassroomView: View {
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.red)
+            }
+        } else if page.querySucceeded && !missingPeriods.isEmpty {
+            Section {
+                Text("教务页面未返回\(missingPeriods.sorted().map { FreeClassroom.periodLabels[$0 - 1] }.joined(separator: "、"))，该时段暂不可查询。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
         } else if !page.note.isEmpty {
             Section {
@@ -389,6 +395,10 @@ struct FreeClassroomView: View {
     }
 
     // MARK: - 数据
+
+    private var missingPeriods: Set<Int> {
+        mode == .bySection ? selectedPeriods.subtracting(Set(page.periods)) : []
+    }
 
     private var rows: [FreeClassroom.RoomRow] {
         FreeClassroom.matchingRows(cachedRows, periods: mode == .bySection ? selectedPeriods : []).filter { (matches($0.room) || matches($0.number))
