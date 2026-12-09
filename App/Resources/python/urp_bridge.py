@@ -3364,7 +3364,8 @@ def _fetch_classroom_day(base, building, date, week, term):
             room["room_number"] = canonical.setdefault(key, room["room_number"])
         sections.extend(result["sections"])
         buildings.update({item["value"]: item for item in result["buildings"]})
-        diag.append({"period": period, "pages": result["diag"]["pages"]})
+        diag.append({"period": period, "pages": result["diag"]["pages"],
+                     "request_timings": result["diag"].get("request_timings", [])})
     _save_cookies(context["session"], base)
     return json.dumps({"ok": True, "date": date, "sections": sections, "buildings": list(buildings.values()),
                        "diag": {"periods": diag}, "note": ""}, ensure_ascii=False)
