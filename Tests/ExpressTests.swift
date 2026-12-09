@@ -2,6 +2,20 @@ import XCTest
 @testable import SchedR
 
 final class ExpressTests: XCTestCase {
+    func testIdentityRefreshBoundaryAndInactiveSuppression() {
+        // 合成时钟：验证60秒边界、后台停刷及失败重试间隔，不代表平台有效期。
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let due = start.addingTimeInterval(60)
+        XCTAssertTrue(ExpressRefreshPolicy.isFresh(start, now: start.addingTimeInterval(59.9)))
+        XCTAssertFalse(ExpressRefreshPolicy.isFresh(start, now: due))
+        XCTAssertFalse(ExpressRefreshPolicy.isFresh(start, now: start.addingTimeInterval(-1)))
+        XCTAssertFalse(ExpressRefreshPolicy.shouldRefresh(nextAttempt: due, now: start.addingTimeInterval(59), busy: false, active: true))
+        XCTAssertTrue(ExpressRefreshPolicy.shouldRefresh(nextAttempt: due, now: due, busy: false, active: true))
+        XCTAssertFalse(ExpressRefreshPolicy.shouldRefresh(nextAttempt: due, now: due, busy: true, active: true))
+        XCTAssertFalse(ExpressRefreshPolicy.shouldRefresh(nextAttempt: nil, now: due, busy: false, active: false))
+        XCTAssertTrue(ExpressRefreshPolicy.shouldRefresh(nextAttempt: nil, now: due, busy: false, active: true))
+        XCTAssertTrue(ExpressRefreshPolicy.shouldRefresh(nextAttempt: due, now: start.addingTimeInterval(-10), busy: false, active: true))
+    }
     @MainActor
     func testPddWebKitSignatureWithSyntheticTime() async throws {
         // 合成时钟，仅验证真实移植的JS能在iOS WebKit运行，不证明平台放行。

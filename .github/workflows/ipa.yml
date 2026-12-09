@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：按真实楼栋参数逐节查询，完成登录刷新与自动周次更新
+# 触发：快递平台横条、60秒身份码更新与横屏放大验收包
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。

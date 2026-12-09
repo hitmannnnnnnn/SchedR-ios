@@ -7,6 +7,9 @@ enum ExpressPlatform: String, CaseIterable, Identifiable, Codable {
     var title: String {
         switch self { case .taobao: return "淘宝／菜鸟"; case .pdd: return "拼多多"; case .jd: return "京东"; case .sf: return "顺丰" }
     }
+    var shortTitle: String {
+        switch self { case .taobao: return "淘宝"; case .pdd: return "拼多多"; case .jd: return "京东"; case .sf: return "顺丰" }
+    }
     var loginURL: URL {
         switch self {
         case .taobao: return URL(string: "https://login.m.taobao.com/login.htm")!
@@ -34,6 +37,20 @@ enum ExpressPlatform: String, CaseIterable, Identifiable, Codable {
         case .jd: return names.contains("pt_key") && (names.contains("pin") || names.contains("pt_pin"))
         case .sf: return !names.isDisjoint(with: ["sessionId", "JSESSIONID", "_login_user_id_"])
         }
+    }
+}
+
+enum ExpressRefreshPolicy {
+    static let interval: TimeInterval = 60
+    static func isFresh(_ updated: Date?, now: Date) -> Bool {
+        guard let updated else { return false }
+        let age = now.timeIntervalSince(updated)
+        return age >= 0 && age < interval
+    }
+    static func shouldRefresh(nextAttempt: Date?, now: Date, busy: Bool, active: Bool) -> Bool {
+        guard active && !busy else { return false }
+        guard let nextAttempt else { return true }
+        return now >= nextAttempt || nextAttempt.timeIntervalSince(now) > interval
     }
 }
 
