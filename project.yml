@@ -33,6 +33,9 @@ targets:
       - path: App/Resources/kaoyan
         type: folder
         buildPhase: resources
+      - path: App/Resources/express
+        type: folder
+        buildPhase: resources
       # entitlements 只是签名配置，不进资源包
       - path: App/Resources/SchedR.entitlements
         buildPhase: none
@@ -43,8 +46,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: App/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "2.1.64"
-        CURRENT_PROJECT_VERSION: "220"
+        MARKETING_VERSION: "2.1.65"
+        CURRENT_PROJECT_VERSION: "221"
         # Swift 通过这层桥看到 PyBridgeC.h，不直接依赖 CPython 头文件
         SWIFT_OBJC_BRIDGING_HEADER: App/Sources/PyBridge/SchedR-Bridging-Header.h
     entitlements:
@@ -72,8 +75,8 @@ targets:
         PRODUCT_NAME: SchedRWidget
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Widget/Info.plist
-        MARKETING_VERSION: "2.1.64"
-        CURRENT_PROJECT_VERSION: "220"
+        MARKETING_VERSION: "2.1.65"
+        CURRENT_PROJECT_VERSION: "221"
         SKIP_INSTALL: YES
     entitlements:
       path: Widget/Resources/SchedRWidget.entitlements

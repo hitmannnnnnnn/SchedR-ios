@@ -77,6 +77,12 @@ struct DiscoverView: View {
 
                 Section("校园生活") {
                     NavigationLink {
+                        ExpressView()
+                    } label: {
+                        DiscoverRow(icon: "shippingbox", title: "快递取件",
+                                    subtitle: "身份码与包裹", ready: true)
+                    }
+                    NavigationLink {
                         FriendsView()
                     } label: {
                         DiscoverRow(icon: "person.2", title: "好友课表",

@@ -157,6 +157,7 @@ struct HomeView: View {
             gridLink("洗澡", icon: "shower.fill") { UJingServiceView(destination: .shower) }
             gridLink("好友课表", icon: "person.2") { FriendsView() }
             gridLink("扫一扫", icon: "qrcode.viewfinder") { ScannerView() }
+            gridLink("快递取件", icon: "shippingbox") { ExpressView() }
         }
     }
 

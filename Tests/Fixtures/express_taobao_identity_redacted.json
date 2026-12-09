@@ -1,0 +1,12 @@
+{
+  "ret": [
+    "SUCCESS::调用成功"
+  ],
+  "data": {
+    "data": {
+      "identityCode": "<身份码>",
+      "accountName": "<账户>",
+      "phone": "<手机号>"
+    }
+  }
+}

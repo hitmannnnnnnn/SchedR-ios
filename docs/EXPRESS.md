@@ -1,0 +1,23 @@
+# 快递取件移植说明
+
+## 来源与范围
+
+上游：[MaShangQu-APP](https://github.com/njpemo/MaShangQu-APP)，基线提交f24fa4bf7022865aa1b2b8829a7f5ffd5bcaf4b5。用户明确要求淘宝/菜鸟、拼多多、京东、顺丰，不接如意邻里。SwiftUI重写界面，Foundation请求与系统WebKit执行协议；既有教务CPython架构保持。没有新增SPM、CocoaPods、数据库或服务端。
+
+PddAdapter、TaobaoAdapter、JdAdapter、SfMimpClient用于请求及响应字段对照；两份拼多多JS资源来自上游assets/pdd，以系统WebKit运行。版权许可随App放入express/LICENSE-MaShangQu.txt。上游LICENSE为MIT，README另写禁止商用，存在表述差异，保留其声明。未移植上游调试日志、更新服务、YYB微信授权服务、伪装微信客户端UA或设备标识。
+
+## 当前实现
+
+- 首页及发现页新增快递取件，四平台切换。官方HTTPS页面登录，用户自己完成短信、扫码或安全验证，点完成登录后检查Cookie名称，再以真实查询确定是否可用。Cookie存在不等于已验证登录成功。
+- 各平台使用独立非持久WebView和临时URLSession；登录Cookie只保存Keychain，不进入JSON备份、诊断和源码。退出清除当前平台凭据。电脑浏览器登录态不迁移进IPA，真机首次需要重新登录。
+- 淘宝MTOP签名、网关token重试一次、身份码。包裹查询移植上游queryMultiStationPackages及分页，缺结构或重复分页失败，不伪装为空。尚未从本次浏览器抓到该旧接口，网站实际queryMultiSitePkgs不能视作等价。
+- 拼多多每个请求重新取服务端时间、用移植JS生成anti-content；拒绝取时失败后伪造时间回退。WebKit保留真实UA/navigator。快递助手完整分页与驿站源串行合并，任一源失败明确失败，不悄悄交付部分数据。
+- 京东使用官方网页登录Cookie，调用上游generateIdentityCode；上游本身未实现京东包裹接口，页面明确说明未支持，不能把空实现当作暂无包裹。未移植微信小程序身份模拟登录。
+- 顺丰使用官方MIMP网页登录Cookie及上游公开网页签名，查询身份码和校园待取列表。success=true但缺包裹数组仍报结构异常，不沿用上游缺obj当空表的宽松处理。
+- 身份码由系统Code128生成，进入后台即隐藏，60秒后隐藏要求刷新。60秒是本App的保守展示窗口，并非声称服务端有效期；离线不展示旧码。失败与包裹错误分别显示，失败不会填入合成数据。
+
+## 证据与验收边界
+
+2026-12-09用户授权网页登录后的菜鸟getIdentityMessage两次HTTP200、SUCCESS，响应303字符，真实字段data.data.identityCode/accountName/phone；网页显示条码。Tests/Fixtures/express_taobao_identity_redacted.json仅保留该真实响应结构，个人值全部替换为中文占位符、删除traceId及额外信息。占位符不能用作真实身份码。网站queryMultiSitePkgs返回空站点数组、页面暂无待取包裹，不证明旧接口兼容。
+
+其他解析单测使用明确标记的合成结构；WebKit算法测试使用合成时钟，仅证明JS可执行，不证明平台接受。四平台真机登录、接口风控、非空包裹和驿站实际扫码仍需用户验收。浏览器工具禁止进入的页面没有通过其他浏览器工具或客户端绕过访问；移植代码交付用户独立测试，未宣称取得受限页面数据。

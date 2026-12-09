@@ -182,6 +182,30 @@ U净方形入口从List内NavigationLink改为普通Button加根部navigationDes
 
 ## 6. 当前进度
 
+### 快递身份码聚合接入调查（2026-12-09）
+
+#### 用户授权直接移植（开发中）
+
+用户明确要求直接移植、稍后真机验收。新增Express四平台模块与首页/发现入口，版本2.1.65(221)，具体移植来源、请求字段及边界见docs/EXPRESS.md。SwiftUI界面、独立临时网络会话、官方WebKit人工登录，Cookie仅Keychain；不迁移电脑网页登录态。淘宝身份码/分页包裹、拼多多身份码/双源分页包裹、京东身份码、顺丰身份码/校园待取列表。京东包裹沿用上游未实现这一真实限制，在界面明确说明，不能把空实现当空包裹。各平台真实登录和非空包裹仍待真机验证，不声称已接通。
+
+拼多多两份上游JS作为移植源码资源随包发布，project.yml显式folder引用，系统WebKit执行，每请求重新取服务端时间并生成校验参数；无SPM/CocoaPods或新增运行时库，无伪装微信UA/设备标识，不沿用取时失败后伪造本地时间回退。许可证随资源打包。身份码系统Code128绘制，后台即隐藏，60秒本地展示窗口后需刷新（并非已知平台有效期），失败不留旧码。包裹缺字段/分页重复/超限/单源失败均明确失败，不交付伪空结果。脱敏真实淘宝身份码样本与合成解析、域隔离和WebKit执行测试已加入；Python本地全套通过，Swift/IPA等待CI。
+
+用户要求尝试接入 https://github.com/njpemo/MaShangQu-APP 。研究基线为上游提交 `f24fa4bf7022865aa1b2b8829a7f5ffd5bcaf4b5`，61份Kotlin/XML/Gradle文件下载至被忽略的build/mashangqu，仅供研究，不打包。目标能力为五平台身份码、包裹与取件码聚合，不涉及上游APK更新机制。现有业务代码尚未修改、尚未完成接入。
+
+README关于微信YYB登录的说明落后于源码：TaobaoAdapter使用短信会话及多账号/人工风控分支；PddAdapter已有短信流程，依赖隐藏WebView生成anti-content；JdAdapter已有短信与人工验证码流程；SfMimpClient已有图形验证后短信登录；RyllClient使用图形验证码加短信。不能直接照搬Android WebView、Keystore、Room、Hilt及二维码库。后续保留SwiftUI、系统WebKit/二维码能力与Keychain，不引入这些依赖，不实现绕过人工验证。
+
+实际无账号网络检查：淘宝公开登录页HTTP200、48232字节，包含_csrf文本；如意邻里GET /api/user/vcode返回HTTP200、2389字节JSON，顶层字段base64Img和randValue均非空。未发送短信、未登录账号、未请求私人包裹，不能称为真实出码或取件可用。用户已确认淘宝/菜鸟、拼多多、京东、顺丰都使用，如意邻里暂不做。下一步先配合淘宝官方登录，获得脱敏真实响应后再验证解析及身份码，再扩展其他三平台。内置浏览器创建登录页超时，Edge窗口最小化，尚未完成登录。上游代码中的“实测”注释不替代本项目自己的网络验证。
+
+LICENSE为MIT，README另写禁止商用，存在表述差异；移植代码时保留版权许可，不删改声明。上游有记录Cookie及响应原文的调试路径，严禁迁入本项目日志；敏感响应不进公开Fixture。凭据使用本机Keychain，登录验证码不落盘。当前只保存调查进度，未新增占位入口、未声称五平台接通，未为文档修改启动IPA构建。
+
+#### 淘宝已登录后的真实验证（2026-12-09）
+
+用户完成Edge官方登录后，实际打开上游给出的身份码与school页面。首次身份码HAR共27条请求，仅配置成功；后续脚本加载完成后另一次抓包记录getIdentityMessage两次HTTP200、响应各303字符、ret为SUCCESS，字段data.data.accountName/identityCode/phone，页面确实显示条码。实际参数含stationType=XN、source=ST_SCAN和动态traceId，不能只依据上游的空data示例断言等效。
+
+school页真实包裹接口为mtop.cainiao.pickup.xiaoyuan.queryMultiSitePkgs，HTTP200、297字符、SUCCESS，data.data含homeBarList/osSearch/stationMessageAndPackages/trackPkg；页面显示暂无待取包裹。上游TaobaoAdapter使用search.queryMultiStationPackages，本次未证明其等效或仍可用。尚无非空包裹响应，不编造包裹字段映射。身份码成功不等于已验证驿站取件或iOS接通。
+
+原始网络记录仅在忽略的build/mashangqu内，不入库、不作为公开测试样本，未导出Cookie。应用源码尚未修改。已为下一平台打开拼多多官方https://mobile.yangkeduo.com/login.html，停留手机/短信登录页，等待用户自行完成验证；淘宝页面保留在原标签页。另两平台仍待验证。
+
 ### 6.1 空闲教室查询
 
 #### 未确认记录归入体育场与移除排障区（本轮）
