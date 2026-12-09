@@ -12,13 +12,14 @@
 
 ---
 
-## TGYou 更名与图标（2026-12-09，验证进行中）
+## TGYou 更名与图标（2026-12-09，2.1.72 / 228）
 
 - 用户要求项目更名为 TGYou，使用其提供的紫色校楼 TGYou 图标，并同步 GitHub 相关信息。工程/应用/Widget/测试目标及 Swift 测试导入统一改名；生成 TGYou.xcodeproj，scheme TGYou，产物 TGYou-unsigned.ipa 与 TGYou-unsigned-nowidget.ipa。
 - 新增 Assets.xcassets/AppIcon.appiconset，用户原图仅缩放导出为 1024×1024 RGB PNG；project.yml 显式加入资源目录，指定 AppIcon，图标内容不重新设计。
 - 保留 com.schedr.app、Widget Bundle ID、App Group、Keychain 服务、通知标识、本地 SchedR 数据目录及 Widget kind，避免外观更名变成数据迁移。内部兼容标识不需要改名。本地工作目录仍为 SchedR-ios（当前聊天绑定路径），GitHub 与 Xcode 项目使用 TGYou。
 - 登录页、引导、通知设置提示、自检报告及 App/Widget 显示名同步更新；README 展示图标并更新仓库/安装包链接，AGENTS 更新构建命令。清除 Info.plist 注释中遗留的已删除远程 OCR 地址，仅修正文案，不更改现有 ATS 策略。
-- Python 自检通过；GitHub 更名、Swift CI 和 IPA 图标编译待本次提交验证。
+- GitHub 仓库已更名为 https://github.com/hitmannnnnnnn/TGYou，中文简介已核对，旧地址重定向正常；origin 已更新，CLASSROOM_CATALOG_KEY Secret 保留。代码提交 `77fee67`。Python 自检通过；iOS run `48312032393` 成功，766 项测试 / 3 跳过 / 0 失败；IPA run `48312032319` 成功。
+- 下载至 `build/verified-tgyou-branding/`：完整 IPA 12007710 字节，无小组件 IPA 11978061 字节，均 2.1.72(228)。两包 Info.plist 名称/显示名/可执行文件均 TGYou，Bundle ID 仍 com.schedr.app；AppIcon 元数据、Assets.car 以及编译生成的 120×120、152×152 图标均存在。完整包 Widget 显示名 TGYou、ID 保持不变。Python 桥 140936 字节、requests 8227 字节、私有目录 81823 字节与源码逐字节一致；66 个真机扩展、0 个模拟器扩展、无模拟器目录；无小组件包无 PlugIns。快递 JS/许可证一致，无旧 OCR 模块、无 HAR。尚未真机安装验收图标与覆盖升级。
 
 ---
 
