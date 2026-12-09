@@ -46,6 +46,18 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertFalse(snapshot.isCurrent(on: date(2026, 9, 21, 23, 58), calendar: calendar))
     }
 
+    func testWidgetSharedReadDoesNotUsePrivateFallback() throws {
+        XCTAssertNil(WidgetSnapshotStore.loadShared(directory: nil))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertEqual(WidgetSnapshotStore.loadShared(directory: directory), .empty)
+        // 合成快照，仅验证共享目录读取、教学周和课程传递。
+        let snapshot = WidgetSnapshot(studentName: "", week: 15, updatedAt: 123,
+                                      courses: [])
+        XCTAssertTrue(WidgetSnapshotStore.save(snapshot, directory: directory))
+        XCTAssertEqual(WidgetSnapshotStore.loadShared(directory: directory), snapshot)
+    }
+
     // MARK: - 测试
 
     func testOnlyTodaysCoursesIncluded() {

@@ -4,19 +4,27 @@ import SwiftUI
 struct ScheduleEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot
+    let sharedContainerAvailable: Bool
 }
 
 struct ScheduleProvider: TimelineProvider {
+    private func loadEntry() -> ScheduleEntry {
+        let snapshot = WidgetSnapshotStore.loadShared()
+        // 读完再取时间，避免同步写入发生在读取期间被判成未来快照。
+        return ScheduleEntry(date: .now, snapshot: snapshot ?? .empty,
+                             sharedContainerAvailable: snapshot != nil)
+    }
+
     func placeholder(in context: Context) -> ScheduleEntry {
-        ScheduleEntry(date: .now, snapshot: .empty)
+        ScheduleEntry(date: .now, snapshot: .empty, sharedContainerAvailable: true)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ScheduleEntry) -> Void) {
-        completion(ScheduleEntry(date: .now, snapshot: WidgetSnapshotStore.load()))
+        completion(loadEntry())
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ScheduleEntry>) -> Void) {
-        let entry = ScheduleEntry(date: .now, snapshot: WidgetSnapshotStore.load())
+        let entry = loadEntry()
         // 快照由主 App 在同步成功后刷新；这里半小时兜底重读一次
         let next = Calendar.current.date(byAdding: .minute, value: 30, to: .now) ?? .now
         completion(Timeline(entries: [entry], policy: .after(next)))
@@ -31,7 +39,8 @@ struct ScheduleWidgetView: View {
 
     private let accent = Color(red: 0.65, green: 0.43, blue: 0.95)
     private var compact: Bool { family == .systemSmall }
-    private var current: Bool { entry.snapshot.isCurrent(on: entry.date) }
+    private var current: Bool { entry.sharedContainerAvailable && entry.snapshot.isCurrent(on: entry.date) }
+    private var unavailable: Bool { !entry.sharedContainerAvailable }
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 9) {
@@ -61,7 +70,7 @@ struct ScheduleWidgetView: View {
                 Text(entry.date, format: .dateTime.month(.twoDigits).day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
                     .font(.system(size: compact ? 11 : 12, weight: .medium))
                     .foregroundStyle(.secondary)
-                Text("今日课表")
+                Text("今日日程")
                     .font(.system(size: compact ? 17 : 18, weight: .bold))
             }
             Spacer(minLength: 0)
@@ -73,6 +82,10 @@ struct ScheduleWidgetView: View {
                     .padding(.vertical, 5)
                     .background(accent.opacity(0.12), in: Capsule())
                     .fixedSize()
+            } else {
+                Text("周次不可用")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -81,15 +94,15 @@ struct ScheduleWidgetView: View {
         HStack(spacing: compact ? 0 : 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Spacer(minLength: 0)
-                Image(systemName: current ? "sun.max" : "arrow.triangle.2.circlepath")
+                Image(systemName: unavailable ? "lock" : (current ? "sun.max" : "arrow.triangle.2.circlepath"))
                     .font(.system(size: compact ? 22 : 25, weight: .medium))
                     .foregroundStyle(accent)
                     .padding(.bottom, 2)
-                Text(current ? "今天没有课" : "课表待同步")
+                Text(unavailable ? "无法共享日程" : (current ? "今天没有课" : "日程待同步"))
                     .font(.system(size: compact ? 18 : 22, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(current ? "留一点时间给自己" : "打开 TGYou 更新课表")
+                Text(unavailable ? "当前签名不支持 App Group" : (current ? "留一点时间给自己" : "打开 TGYou 更新日程"))
                     .font(.system(size: compact ? 10 : 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -180,8 +193,8 @@ struct TGYouWidget: Widget {
         StaticConfiguration(kind: kind, provider: ScheduleProvider()) { entry in
             ScheduleWidgetView(entry: entry)
         }
-        .configurationDisplayName("课程表")
-        .description("查看今天的课程与下一节课")
+        .configurationDisplayName("今日日程")
+        .description("查看今日课程安排与教学周次")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

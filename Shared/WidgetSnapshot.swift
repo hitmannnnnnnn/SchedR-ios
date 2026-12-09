@@ -52,6 +52,15 @@ enum WidgetSnapshotStore {
         JsonFileStore.read(WidgetSnapshot.self, from: fileURL(directory: directory)) ?? .empty
     }
 
+    /// Widget 必须读共享容器；主 App 的私有目录回退不能跨进程共享。
+    /// nil 表示签名未提供共享权限，empty 表示容器可用但还没有有效快照。
+    static func loadShared(directory: URL? = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: AppPaths.appGroupID
+    )) -> WidgetSnapshot? {
+        guard let directory else { return nil }
+        return load(directory: directory)
+    }
+
     @discardableResult
     static func save(_ snapshot: WidgetSnapshot, directory: URL = AppPaths.container) -> Bool {
         JsonFileStore.write(snapshot, to: fileURL(directory: directory))
