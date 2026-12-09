@@ -864,6 +864,13 @@ if (fixtures / "classroom_catalog_ui.json").exists():
             assert captured["last"] - captured["first"] + 1 == len(captured["rows"])
             expected = captured["last"] + 1
         assert expected == group["pages"][0]["total"] + 1
+    # 新采集的真实单楼容量版本仅在原楼栋验证后加入别名，不能猜测其他容量。
+    import copy
+    for observation in catalog_ui["capacity_observations"]:
+        sections = copy.deepcopy(observation["sections"])
+        assert urp_bridge._classroom_assign_catalog(sections, observation["campus"]) == 0
+        assert all(room["building"] == observation["building"]
+                   for section in sections for room in section["rooms"])
     # 真实综合数据只请求校区整表；楼栋清单内置，不再发辅助列表请求。
     replay = WestAfterReplay(west_after_page)
     with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):

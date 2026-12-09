@@ -60,7 +60,8 @@ struct FreeClassroomView: View {
     @State private var selectedPeriods: Set<Int> = []
     @State private var draftPeriods: Set<Int> = []
     @State private var showingPeriods = false
-    @State private var cachedRows: [FreeClassroom.RoomRow] = []
+    @State private var rowsByBuilding: [String: [FreeClassroom.RoomRow]] = [:]
+    @State private var availablePeriods: Set<Int> = []
     @State private var savedBuildings: [FreeClassroom.Building] = []
 
     var body: some View {
@@ -361,7 +362,7 @@ struct FreeClassroomView: View {
                                               lineWidth: free ? 0 : 0.8)
                         )
                         .foregroundStyle(free ? Color.accentColor : Color.secondary.opacity(0.35))
-                        .accessibilityLabel("第\(period)节，\(free ? "空闲" : (day == .custom && !page.periods.contains(period) ? "未查询" : "未列为空闲"))")
+                        .accessibilityLabel("第\(period)节，\(free ? "空闲" : (day == .custom && !availablePeriods.contains(period) ? "未查询" : "未列为空闲"))")
                 }
             }
         }
@@ -385,11 +386,11 @@ struct FreeClassroomView: View {
     }
 
     private var missingPeriods: Set<Int> {
-        mode == .bySection ? selectedPeriods.subtracting(Set(page.periods)) : []
+        mode == .bySection ? selectedPeriods.subtracting(availablePeriods) : []
     }
 
     private var rows: [FreeClassroom.RoomRow] {
-        FreeClassroom.matchingRows(cachedRows, periods: mode == .bySection ? selectedPeriods : []).filter { (matches($0.room) || matches($0.number))
+        FreeClassroom.matchingRows(rowsByBuilding[buildingValue] ?? [], periods: mode == .bySection ? selectedPeriods : []).filter { (matches($0.room) || matches($0.number))
             && (!buildingValue.isEmpty && $0.building == buildingValue) }
     }
 
@@ -398,14 +399,9 @@ struct FreeClassroomView: View {
     }
 
     private var roomGroups: [RoomGroup] {
-        let grouped = Dictionary(grouping: rows, by: \.building)
-        var order = buildingOptions.map(\.value).filter { grouped[$0] != nil }
-        if grouped[""] != nil { order.append("") }
-        return order.compactMap { key in
-            guard let groupRows = grouped[key], let first = groupRows.first else { return nil }
-            let name = first.buildingName.isEmpty ? "全部教室" : first.buildingName
-            return RoomGroup(id: key, name: name, rows: groupRows)
-        }
+        let visible = rows
+        guard let first = visible.first else { return [] }
+        return [RoomGroup(id: buildingValue, name: first.buildingName, rows: visible)]
     }
 
     private var queryTerm: TermSpec {
@@ -480,7 +476,6 @@ struct FreeClassroomView: View {
 
     private func load(forceRefresh: Bool = false) async {
         guard !page.needsLogin else { return }
-        loading = true
         message = ""
         let target = effectiveDateText
         let building = campusValue + "|"
@@ -497,27 +492,28 @@ struct FreeClassroomView: View {
         let force = forceRefresh || forceNextQuery
         forceNextQuery = false
         do {
-            // 合并连续的日期、校区、楼栋联动变更。
-            try await Task.sleep(for: .milliseconds(250))
-            let prepared = try await ClassroomQueryGate.shared.run {
-                try Task.checkCancellation()
-                let snapshot = try await ClassroomQueryCache.shared.fetch(key: cacheKey, force: force) {
-                    try await Task.detached(priority: .userInitiated) {
+            let prepared: ClassroomQueryCache.PreparedSnapshot
+            if !force, let hit = await ClassroomQueryCache.shared.cachedPrepared(key: cacheKey) {
+                // 已查日期直接复用展示索引，不显示加载态、不等待尚未结束的其他日期请求。
+                prepared = hit
+            } else {
+                loading = true
+                // 只对真正需要联网的连续变更消抖。
+                try await Task.sleep(for: .milliseconds(250))
+                prepared = try await ClassroomQueryCache.shared.fetchPrepared(key: cacheKey, force: force) {
+                    try Task.checkCancellation()
+                    return try await Task.detached(priority: .userInitiated) {
                         try FreeClassroomRepository().fetch(building: building, date: target,
                             period: 0, week: week, page: requestedPage, localFilter: true, term: term, fullDay: custom)
                     }.value
                 }
-                return try await Task.detached(priority: .userInitiated) {
-                    let fetched = snapshot.page.groupingUnconfirmedRooms()
-                    return (fetched, fetched.roomRows, fetched.buildingOptions, snapshot.fetchedAt)
-                }.value
             }
             guard !Task.isCancelled, requestIdentity == reloadKey else { return }
-            fetchedAt = prepared.0.querySucceeded && !prepared.0.sections.isEmpty ? prepared.3 : nil
-            if !prepared.2.isEmpty { savedBuildings = prepared.2 }
-            cachedRows = prepared.1
-            let fetched = prepared.0
-            page = fetched
+            fetchedAt = prepared.page.querySucceeded && !prepared.page.sections.isEmpty ? prepared.fetchedAt : nil
+            if !prepared.buildings.isEmpty { savedBuildings = prepared.buildings }
+            rowsByBuilding = prepared.rowsByBuilding
+            availablePeriods = Set(prepared.page.periods)
+            page = prepared.page
             buildingValue = FreeClassroom.selectedBuilding(in: savedBuildings,
                 campus: campusValue, current: buildingValue)
         } catch is CancellationError {

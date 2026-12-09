@@ -3305,7 +3305,9 @@ def _classroom_assign_catalog(sections, campus):
             if original and all(candidate["building"] in ("01|100", "02|200") for candidate in original):
                 continue
             candidates = [candidate for candidate in original
-                          if normalized_capacity(candidate["capacity"]) == normalized_capacity(room["capacity"])]
+                          if normalized_capacity(room["capacity"]) in
+                          [normalized_capacity(value) for value in
+                           [candidate["capacity"]] + candidate.get("capacity_aliases", [])]]
             # 同楼同名同容量的目录重复只保留一条，不跨楼任意选第一条。
             candidates = list({(candidate["building"], normalized_capacity(candidate["capacity"])): candidate
                                for candidate in candidates}.values())

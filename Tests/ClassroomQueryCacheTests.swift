@@ -72,4 +72,56 @@ final class ClassroomQueryCacheTests: XCTestCase {
         calls = await counter.calls
         XCTAssertEqual(calls, 4)
     }
+
+    func testReturningToQueriedDateReusesPreparedSnapshotWithoutLoading() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = ClassroomQueryCache(directory: directory)
+        let counter = Counter()
+        let first = try await cache.fetchPrepared(key: key()) { await counter.load() }
+        _ = try await cache.fetchPrepared(key: key(date: "2026-12-09")) { await counter.load() }
+        let returned = try await cache.fetchPrepared(key: key()) { await counter.load() }
+        XCTAssertEqual(first.fetchedAt, returned.fetchedAt)
+        XCTAssertEqual(first.page, returned.page)
+        let calls = await counter.calls
+        XCTAssertEqual(calls, 2)
+        var old = key()
+        old.catalogRevision = 1
+        XCTAssertNotEqual(old.digest, key().digest)
+    }
+
+    actor Blocker {
+        var started = false
+        var released = false
+        func wait() async throws {
+            started = true
+            while !released { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        func release() { released = true }
+    }
+
+    func testCachedDateDoesNotWaitBehindOtherDateNetworkQuery() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = ClassroomQueryCache(directory: directory)
+        let gate = ClassroomQueryGate()
+        let counter = Counter()
+        let target = key()
+        _ = try await cache.fetchPrepared(key: target, gate: gate) { await counter.load() }
+        let blocker = Blocker()
+        let network = Task { try await gate.run { try await blocker.wait() } }
+        while !(await blocker.started) { try await Task.sleep(for: .milliseconds(10)) }
+        let completed = expectation(description: "缓存命中无需等待未释放的网络队列")
+        let hit = Task {
+            let result = try await cache.fetchPrepared(key: target, gate: gate) { await counter.load() }
+            completed.fulfill()
+            return result
+        }
+        await fulfillment(of: [completed], timeout: 2)
+        await blocker.release()
+        _ = try await network.value
+        _ = try await hit.value
+        let calls = await counter.calls
+        XCTAssertEqual(calls, 1)
+    }
 }
