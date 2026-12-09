@@ -41,16 +41,6 @@ from html.parser import HTMLParser
 import requests
 
 try:
-    import captcha_ocr as _ocr
-except Exception:      # OCR 模块缺失时静默降级，不影响主流程
-    _ocr = None
-
-try:
-    import ocr_probe as _ocr_probe
-except Exception:
-    _ocr_probe = None
-
-try:
     import urp_json as _uj
 except Exception:
     _uj = None
@@ -435,129 +425,10 @@ def fetch_captcha(base_url: str) -> bytes:
     return resp.content
 
 
-def fetch_captcha_auto(base_url: str = "", min_conf: float = 0.0):
-    """取验证码并尝试远程识别。
-
-    返回 dict（可直接转给 Kotlin）：
-      {
-        "image": bytes,          # JPEG 原始字节，手输时用来显示
-        "guess": str,            # 识别结果，空串表示没认出来
-        "confidence": float,
-        "source": "remote" | "manual",
-        "reason": str,           # 为什么回落到手输，供界面提示
-      }
-
-    ★ 会话始终建在**手机这一侧**，服务端只收一张图做识别。
-      这样手机自己持有 JSESSIONID 和 tokenValue，登录由手机完成，
-      cookie 留在本地，后续轮询成绩才能复用。
-
-    ★ 顺序与 fetch_captcha 完全一致，不能改：
-        先 GET /img/captcha.jpg 建立 JSESSIONID 并绑定验证码，
-        再 GET /login 取 tokenValue。
-      反过来会拿到已被刷新的旧 token → 提交必回 badCaptcha。
-
-    识别失败、服务不可用、没装模块 —— 一律返回 source="manual"，
-    上层照常显示图片让用户手输，等于这条链路不存在。
-    """
-    image = fetch_captcha(base_url)
-
-    if _ocr is None:
-        return {"image": image, "guess": "", "confidence": 0.0,
-                "source": "manual", "reason": "OCR 模块未加载"}
-
-    try:
-        if min_conf:
-            _ocr.configure(min_conf=min_conf)
-        r = _ocr.recognize(image)
-    except Exception as exc:
-        return {"image": image, "guess": "", "confidence": 0.0,
-                "source": "manual", "reason": "识别异常：%s" % type(exc).__name__}
-
-    if r.get("ok") and r.get("guess"):
-        return {"image": image,
-                "guess": r["guess"],
-                "confidence": float(r.get("confidence") or 0.0),
-                "source": "remote",
-                "reason": ""}
-
-    return {"image": image, "guess": "", "confidence": 0.0,
-            "source": "manual",
-            "reason": r.get("reason") or "识别失败"}
 
 
-def recognize_only(image_bytes: bytes, min_conf: float = 0.0):
-    """只做识别，不取图、不建会话。
-
-    给「手机已经自己取过图、只想要一个 OCR 结果」的场景用。
-    返回 {"ok": bool, "guess": str, "confidence": float, "reason": str}
-    """
-    if _ocr is None:
-        return {"ok": False, "guess": "", "confidence": 0.0, "reason": "OCR 模块未加载"}
-    try:
-        if min_conf:
-            _ocr.configure(min_conf=min_conf)
-        return _ocr.recognize(image_bytes)
-    except Exception as exc:
-        return {"ok": False, "guess": "", "confidence": 0.0,
-                "reason": "识别异常：%s" % type(exc).__name__}
 
 
-def ocr_available() -> bool:
-    """远程 OCR 接口是否就绪（服务端加了 /ocr 才为真）。"""
-    if _ocr is None:
-        return False
-    try:
-        return bool(_ocr.available())
-    except Exception:
-        return False
-
-
-def ocr_configure(base=None, token=None, enabled=None, min_conf=None):
-    """调整远程 OCR 配置。"""
-    if _ocr is None:
-        return {}
-    return _ocr.configure(base=base, token=token, enabled=enabled, min_conf=min_conf)
-
-
-def ocr_last_error() -> str:
-    return "" if _ocr is None else _ocr.last_error()
-
-
-def ocr_status():
-    """OCR 服务的健康与性能状态，供「服务器」分类页展示。
-
-    合并三部分真实数据：
-      · /health  —— 是否在线、连接池、会话数、样本数、往返耗时
-      · /stats   —— 识别率、自动/手动标注准确率、今日样本
-      · /metrics —— CPU / 内存 / 磁盘 / 网络（服务端尚未实现，字段为 None）
-
-    拿不到的字段一律 None，界面显示「待接入」，绝不填假数字。
-    """
-    if _ocr is None or _ocr_probe is None:
-        return {"ok": False, "reachable": False, "healthErr": "OCR 模块未加载"}
-
-    try:
-        cfg = _ocr.config()
-    except Exception:
-        cfg = {}
-
-    base = str(cfg.get("base") or "")
-    token = str(cfg.get("token") or "")
-    if not base:
-        return {"ok": False, "reachable": False, "healthErr": "未配置 OCR 地址"}
-
-    try:
-        r = _ocr_probe.probe(base, token)
-    except Exception as exc:
-        return {"ok": False, "reachable": False,
-                "healthErr": "%s: %s" % (type(exc).__name__, exc)}
-
-    r["base"] = base
-    r["tokenMasked"] = (token[:6] + "…" + token[-4:]) if len(token) > 12 else "****"
-    r["timeout"] = int(cfg.get("timeout") or 0)
-    r["minConf"] = float(cfg.get("min_conf") or 0.0)
-    r["enabled"] = bool(cfg.get("enabled", False))
-    return r
 
 
 # ── 登录 ─────────────────────────────────────────────────────────────────
@@ -664,93 +535,6 @@ def login(base_url: str, account: str, password: str, captcha: str):
         last_error = "登录失败（HTTP %d）" % resp.status_code
 
     raise RuntimeError(last_error or "登录失败，请检查账号密码")
-
-
-def login_auto(base_url: str = "", account: str = "", password: str = "",
-               max_try: int = 5, min_conf: float = 0.0):
-    """全自动登录：自动取图 → 远程识别 → 提交，验证码错了自动换一张重试。
-
-    返回 dict（可直接转给 Kotlin）：
-      {"ok": True,  "attempts": n, "ms": int, "guesses": [...]}
-      {"ok": False, "reason": str, "need_manual": bool, "attempts": n,
-       "guesses": [...], "last_image": bytes}
-
-    need_manual=True 表示自动这条路走不通（服务端没 /ocr、识别率不够、
-    或连续 badCaptcha），调用方应当拿 last_image 让用户手输。
-
-    ── 为什么能用于轮询 ──────────────────────────────────────────────
-    会话建在手机本地，登录成功后 cookie 由 _save_cookies 落盘，
-    之后的 fetch_scores / fetch_exams 直接复用，不必重新过验证码。
-    实测 URP 的 session 是固定 1 小时绝对超时（心跳续期无效），
-    所以轮询逻辑应当：先 restore_session 探活 → 失效再调本函数。
-    """
-    base = _norm_base(base_url)
-    if not account or not password:
-        return {"ok": False, "reason": "账号或密码为空",
-                "need_manual": False, "attempts": 0, "guesses": []}
-
-    if _ocr is None:
-        return {"ok": False, "reason": "OCR 模块未加载",
-                "need_manual": True, "attempts": 0, "guesses": []}
-
-    t0 = time.time()
-    guesses = []
-    last_image = b""
-
-    for i in range(max(1, max_try)):
-        # ① 手机自己取图（建立 JSESSIONID 并绑定验证码）
-        try:
-            image = fetch_captcha(base)
-        except Exception as exc:
-            time.sleep(1.2)
-            continue
-        last_image = image
-
-        # ② 送出去识别
-        r = _ocr.recognize(image)
-        if not (r.get("ok") and r.get("guess")):
-            # 认不出来：换一张图继续，不消耗登录失败次数
-            guesses.append({"guess": "", "confidence": r.get("confidence", 0.0),
-                            "result": "ocr_fail"})
-            continue
-
-        guess = r["guess"]
-        guesses.append({"guess": guess,
-                        "confidence": r.get("confidence", 0.0),
-                        "result": "trying"})
-
-        # ③ 提交。login() 内部会用 _SESSIONS 里刚建好的会话与 token
-        try:
-            login(base, account, password, guess)
-        except RuntimeError as exc:
-            msg = str(exc)
-            guesses[-1]["result"] = msg
-            if "验证码" in msg:
-                # badCaptcha：验证码用掉了，换一张重来，不计账号失败次数
-                continue
-            if "学号或密码" in msg:
-                # 密码错：再试也没意义，立刻停，避免累计锁号
-                return {"ok": False, "reason": msg, "need_manual": False,
-                        "attempts": i + 1, "guesses": guesses,
-                        "last_image": last_image}
-            # 其它（gotoLogin / 网络）：换一张再试
-            continue
-        except Exception as exc:
-            guesses[-1]["result"] = "%s: %s" % (type(exc).__name__, exc)
-            continue
-
-        # ④ 双保险：login() 返回 "OK" 后再探一次会话
-        entry = _SESSIONS.get(base) or {}
-        if _login_ok(entry.get("session"), base):
-            _save_cookies(entry.get("session"), base)
-            return {"ok": True, "attempts": i + 1,
-                    "ms": int((time.time() - t0) * 1000),
-                    "guesses": guesses}
-
-    return {"ok": False,
-            "reason": "自动登录失败：连续 %d 次未成功" % max(1, max_try),
-            "need_manual": True, "attempts": max(1, max_try),
-            "guesses": guesses, "last_image": last_image}
 
 
 def login_ok(base_url: str = "") -> bool:
@@ -887,38 +671,18 @@ def probe_server(base_url: str = ""):
 
 
 def server_config(base_url: str = ""):
-    """返回当前生效的服务器与 OCR 配置，供「服务器配置」页展示。
+    """返回当前生效的教务服务器配置，供「服务器配置」页展示。
 
     这些是**代码里的真实取值**，不是示例数据。
     密码类字段不在这里出现。
     """
     base = _norm_base(base_url)
-    cfg = {}
-    if _ocr is not None:
-        try:
-            cfg = _ocr.config()
-        except Exception:
-            cfg = {}
-
-    ocr_base = str(cfg.get("base") or "")
-    ocr_token = str(cfg.get("token") or "")
-
     return {
         "urpBase": base,
         "urpCaptcha": base + "/img/captcha.jpg",
         "urpLogin": base + "/j_spring_security_check",
         "urpScore": base + "/student/integratedQuery/scoreQuery/allPassingScores/index",
         "urpSchedule": base + SCHEDULE_PATH,
-        "ocrBase": ocr_base,
-        # Token 只露首尾，中间打码——够确认配的是哪一条，又不至于泄露
-        "ocrTokenMasked": (ocr_token[:6] + "…" + ocr_token[-4:]) if len(ocr_token) > 12 else (
-            "未配置" if not ocr_token else "****"
-        ),
-        "ocrEnabled": bool(cfg.get("enabled", False)),
-        "ocrAvailable": bool(ocr_available()),
-        "ocrTimeout": int(cfg.get("timeout") or 0),
-        "ocrMinConf": float(cfg.get("min_conf") or 0.0),
-        "ocrLastError": ocr_last_error(),
         "python": "%d.%d.%d" % (
             __import__("sys").version_info.major,
             __import__("sys").version_info.minor,
@@ -3606,15 +3370,6 @@ def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str 
     return fetch_free_classroom(base_url, building, date, period, week, page, local_filter)
 
 
-def ocr_status_json() -> str:
-    """ocr_status() 的 JSON 字符串版本。"""
-    try:
-        return _uj.dump(ocr_status())
-    except Exception as exc:
-        return _uj.dump({"ok": False, "reachable": False,
-                         "healthErr": "%s: %s" % (type(exc).__name__, exc)})
-
-
 def server_config_json(base_url: str = "") -> str:
     """server_config() 的 JSON 字符串版本。"""
     try:
@@ -3630,17 +3385,3 @@ def probe_server_json(base_url: str = "") -> str:
     except Exception as exc:
         return _uj.dump({"ok": False, "ms": -1,
                          "error": "%s: %s" % (type(exc).__name__, exc)})
-
-
-def login_auto_json(base_url: str = "", account: str = "", password: str = "",
-                    max_try: int = 5, min_conf: float = 0.0) -> str:
-    """login_auto() 的 JSON 字符串版本（不含 last_image 二进制）。"""
-    try:
-        r = login_auto(base_url, account, password, max_try, min_conf)
-        # 去掉 bytes 字段，otherwise json 会变成很长一串 base64 或直接失败
-        r = {k: v for k, v in r.items() if k != "last_image"}
-        return _uj.dump(r)
-    except Exception as exc:
-        return _uj.dump({"ok": False, "need_manual": True,
-                         "reason": "%s: %s" % (type(exc).__name__, exc),
-                         "attempts": 0, "guesses": []})

@@ -908,4 +908,35 @@ else:
     import os
     assert os.environ.get("ALLOW_PRIVATE_CATALOG_SKIP") == "1", "私有目录未恢复"
     print("SKIPPED PRIVATE CATALOG CHECKS: PR has no decryption key")
+# 远程验证码识别已移除：手输验证码只请求教务域，不可退回远程识别。
+# 以下 JPEG、令牌、登录响应均为合成，仅验证请求路由，不代表真实登录成功。
+manual_base = "https://manual-login.example.edu"
+manual_session = Mock()
+manual_session.headers = {}
+manual_session.get.side_effect = [
+    requests.Response(200, {}, b"\xff\xd8synthetic-image"),
+    requests.Response(200, {}, b'<input id="tokenValue" value="synthetic-token">'),
+]
+manual_session.post.return_value = requests.Response(302, {"Location": manual_base + "/index"}, b"")
+with patch.dict(urp_bridge._SESSIONS, {}, clear=True), \
+     patch.object(urp_bridge, "_new_session", return_value=manual_session), \
+     patch.object(urp_bridge, "_save_cookies"):
+    assert schedule_bridge.urp_captcha(manual_base) == b"\xff\xd8synthetic-image"
+    assert urp_bridge.login(manual_base, "synthetic-account", "synthetic-password", "a1b2") == "OK"
+    assert [call.args[0] for call in manual_session.get.call_args_list] == [
+        manual_base + "/img/captcha.jpg", manual_base + "/login"]
+    manual_session.post.assert_called_once()
+    sent = manual_session.post.call_args
+    assert sent.args[0] == manual_base + "/j_spring_security_check"
+    assert sent.kwargs["data"]["j_captcha"] == "a1b2"
+    assert sent.kwargs["data"]["tokenValue"] == "synthetic-token"
+with patch("urllib.request.urlopen", side_effect=AssertionError("配置查询不许联网")):
+    config = json.loads(urp_bridge.server_config_json(manual_base))
+    assert config["urpBase"] == manual_base
+    assert not any(key.lower().startswith("ocr") for key in config)
+for removed in ["fetch_captcha_auto", "recognize_only", "login_auto", "login_auto_json",
+                "ocr_available", "ocr_configure", "ocr_status", "ocr_status_json"]:
+    assert not hasattr(urp_bridge, removed), "远程 OCR 入口未删除：" + removed
+for module in ["captcha_ocr", "ocr_probe"]:
+    assert not (Path("App/Resources/python") / (module + ".py")).exists()
 print("ALL PYTHON CHECKS PASSED")
