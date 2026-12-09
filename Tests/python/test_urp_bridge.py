@@ -391,7 +391,7 @@ class ClassroomReplay:
 
 
 replay = ClassroomReplay(building_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|03"))
 assert result["ok"], result
@@ -401,7 +401,7 @@ assert replay.calls[0] == ("POST", "https://example.edu" + urp_bridge.CLASSROOM_
 assert len(replay.calls) == 3
 assert {b["campus"] for b in result["buildings"]} == {"01", "02"}
 replay = ClassroomReplay(all_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     assert json.loads(urp_bridge.fetch_free_classroom("https://example.edu"))["ok"]
     assert not json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|03"))["ok"]
@@ -412,12 +412,12 @@ from unittest.mock import Mock
 
 replay = ClassroomReplay(building_page)
 replay.post = Mock(return_value=requests.Response(503, {}, b"unavailable"))
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     failed = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|03"))
     assert not failed["ok"] and "503" in failed["note"]
     assert failed["diag"]["page"]["status"] == 503
 replay.post = Mock(return_value=requests.Response(200, {}, b"login", "https://example.edu/login"))
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "discard_cookies"):
     try:
         urp_bridge.fetch_free_classroom("https://example.edu", "02|03")
@@ -437,7 +437,7 @@ assert [s["period"] for s in parsed_tomorrow["sections"]] == list(range(1, 11))
 assert [len(s["rooms"]) for s in parsed_tomorrow["sections"]] == [430, 430, 418, 418, 428, 428, 441, 441, 483, 483]
 assert sum(len(s["rooms"]) for s in parsed_tomorrow["sections"]) == 4400
 replay = ClassroomReplay(empty_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu"))
 assert result["ok"] and result["sections"] == [] and result["note"]
@@ -454,7 +454,7 @@ class TomorrowReplay(ClassroomReplay):
 
 tomorrow_date = (urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=1)).isoformat()
 replay = TomorrowReplay(tomorrow_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", date=tomorrow_date))
 assert result["ok"] and len(result["sections"]) == 10, result
@@ -483,7 +483,7 @@ with patch.object(requests.Session, "_request", return_value=requests.Response(2
 # 合成楼栋 HTTP 400：真实教室响应仍应返回，并明确记录楼栋加载失败。
 replay = ClassroomReplay(building_page)
 replay.get = Mock(return_value=requests.Response(400, {}, b"bad request"))
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|03"))
 assert result["ok"] and len(result["sections"][0]["rooms"]) == 47
@@ -514,14 +514,14 @@ class DateReplay(TomorrowReplay):
 
 replay = DateReplay(after_page)
 after_date = (urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=2)).isoformat()
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", date=after_date))
 assert result["ok"] and result["diag"]["parsed"]["rooms"] == 4411
 assert result["index"].endswith("/afTomrrowDate")
 assert len(result["buildings"]) == 17
 replay = DateReplay(after_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom(
         "https://example.edu", date="2026-12-09", period=5, week=17))
@@ -532,7 +532,7 @@ assert next(call[2] for call in replay.calls if call[0] == "POST") == {"weeks": 
     "codeCampusListNumber": "02", "wSection": "3/5", "pageNum": 1, "pageSize": 10}
 assert result["sections"][0]["rooms"][0] == {"room": "6E113", "capacity": 180,
     "room_number": "6E113", "building": "02|01", "building_name": "纺织学院楼", "campus": "02"}
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     assert not json.loads(urp_bridge.fetch_free_classroom(
         "https://example.edu", date="2026-12-09", period=5, week=0))["ok"]
     # 合成页码不一致：重放第一页作为第二页必须报失败。
@@ -546,13 +546,13 @@ replay = TomorrowReplay(tomorrow_page)
 success = requests.Response(200, {}, tomorrow_page.encode("utf-8"),
     "https://example.edu/student/teachingResources/freeClassroomQuery/tomrrowDate")
 replay.get = Mock(side_effect=[requests.Response(500, {}, b"server error"), success])
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", date=tomorrow_date))
 assert result["ok"] and [a["status"] for a in result["diag"]["page_tries"]] == [200, 500, 200, 200]
 assert replay.calls[0][2] == {"position": "02_n", "xqm": "东区"}
 replay.get = Mock(return_value=requests.Response(500, {}, b"server error"))
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", date=tomorrow_date))
 assert not result["ok"] and "500" in result["note"] and replay.get.call_count == 2
 
@@ -573,7 +573,7 @@ second_page = json.loads(custom_response)
 second_page[0]["pageNum"] = 2
 replay = DateReplay(after_page)
 replay.post = Mock(return_value=requests.Response(200, {}, json.dumps(second_page).encode("utf-8")))
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom(
         "https://example.edu", date="2026-12-09", period=5, week=17, page=2))
@@ -581,19 +581,19 @@ assert result["ok"] and result["page"] == 2 and result["total_count"] == 496
 assert replay.post.call_args.kwargs["data"]["pageNum"] == 2
 # 合成楼栋筛选传输，记录使用真实纺织学院楼第一页，验证teaNum和返回楼栋校验。
 replay = DateReplay(after_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), \
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), \
      patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom(
         "https://example.edu", building="02|01", date="2026-12-09", period=5, week=17))
 assert result["ok"] and result["payload"]["teaNum"] == "01"
 assert all(r["building"] == "02|01" for r in result["sections"][0]["rooms"])
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     assert not json.loads(urp_bridge.fetch_free_classroom(
         "https://example.edu", building="02|03", date="2026-12-09", period=5, week=17))["ok"]
 
 # 真实楼号含中文，传输允许使用；重放机械楼页面时仍需拦截楼栋不一致。
 replay = ClassroomReplay(building_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     result = json.loads(urp_bridge.fetch_free_classroom("https://example.edu", "02|国教院"))
 assert replay.calls[0][2]["position"] == "02_国教院"
 assert not result["ok"] and "不一致" in result["note"]
@@ -602,7 +602,7 @@ assert not json.loads(urp_bridge.fetch_free_classroom_json(period=5, week=17))["
 assert not json.loads(urp_bridge.fetch_free_classroom_json(building="02|03", date="2099-01-01"))["ok"]
 # 合成西区空页面，仅验证校区参数传递和响应校验，不代表真实西区可用性。
 replay = ClassroomReplay(empty_page.replace('id="xqh" value="02"', 'id="xqh" value="01"'))
-with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|"))
 assert result["ok"] and replay.calls[0][2] == {"position": "01_n", "xqm": "西区"}
 # xitomo.har 的真实西区明天渲染片段与楼栋列表，仅去除个人导航内容。
@@ -626,7 +626,7 @@ class WestTomorrowReplay(TomorrowReplay):
 
 
 replay = WestTomorrowReplay(west_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", tomorrow_date))
 assert result["ok"] and result["diag"]["parsed"]["rooms"] == 2139, result
 assert result["diag"]["ambiguous_names_removed"] == 7
@@ -639,16 +639,16 @@ assert replay.calls[0] == ("POST", "https://example.edu" + urp_bridge.CLASSROOM_
 assert replay.calls[1][1].endswith("/tomrrowDate") and len(replay.calls) == 3
 # 合成校区错配：旧东区会话或初始化被忽略时必须失败，不能展示东区结果。
 replay = WestTomorrowReplay(tomorrow_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", tomorrow_date))
 assert not failed["ok"] and len(replay.calls) == 1
 replay = WestTomorrowReplay(west_page)
 replay.get = Mock(return_value=requests.Response(200, {}, tomorrow_page.encode("utf-8"),
     "https://example.edu/student/teachingResources/freeClassroomQuery/tomrrowDate"))
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", tomorrow_date))
 assert not failed["ok"] and "校区" in failed["note"]
-with patch.object(urp_bridge, "ensure_session", side_effect=AssertionError("未验证查询不应联网")):
+with patch.object(urp_bridge, "_classroom_session", side_effect=AssertionError("未验证查询不应联网")):
     assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|", date=tomorrow_date, period=1, week=15))["ok"]
 # xiaftomo.har 第765/799条的真实西区后天响应，保留真实逐节结果。
 west_after_page = gzip.decompress((fixtures / "classroom_after_west.html.gz").read_bytes()).decode("utf-8")
@@ -668,7 +668,7 @@ class WestAfterReplay(WestTomorrowReplay):
 
 
 replay = WestAfterReplay(west_after_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", after_date))
 assert result["ok"] and result["diag"]["parsed"]["rooms"] == 2262, result
 assert result["date"] == after_date and result["index"].endswith("/afTomrrowDate")
@@ -688,10 +688,10 @@ for response in (
     requests.Response(503, {}, b"unavailable"),
 ):
     replay.get = Mock(return_value=response)
-    with patch.object(urp_bridge, "ensure_session", return_value=replay):
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay):
         failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", after_date))
     assert not failed["ok"] and "sections" not in failed
-with patch.object(urp_bridge, "ensure_session", side_effect=AssertionError("未验证查询不应联网")):
+with patch.object(urp_bridge, "_classroom_session", side_effect=AssertionError("未验证查询不应联网")):
     assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|", date=after_date, period=1, week=15))["ok"]
     assert not json.loads(urp_bridge.fetch_free_classroom_json(building="01|", date=(
         urp_bridge.CalendarDate.today() + urp_bridge.timedelta(days=3)).isoformat()))["ok"]
@@ -711,7 +711,7 @@ class WestBuildingReplay(WestAfterReplay):
 
 
 replay = WestBuildingReplay(west_building_after)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", after_date))
 assert result["ok"] and result["diag"]["parsed"]["rooms"] == 80, result
 assert result["current"] == "经济学院楼"
@@ -725,21 +725,21 @@ assert replay.calls[0] == ("POST", "https://example.edu" + urp_bridge.CLASSROOM_
 assert replay.calls[1][1].endswith("/afTomrrowDate") and len(replay.calls) == 3
 # 合成路由回放：以真实楼栋片段测试明天路径，不冒充明天的真实占用。
 replay = WestBuildingReplay(west_building_after)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", tomorrow_date))
 assert result["ok"] and replay.calls[1][1].endswith("/tomrrowDate") and len(replay.calls) == 3
 # 请求其他楼栋或初始化后返回不限楼栋，必须拒绝而不能给记录补成目标楼号。
 replay = WestBuildingReplay(west_building_after)
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|51", after_date))
 assert not failed["ok"] and len(replay.calls) == 1
 replay = WestBuildingReplay(west_after_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay):
     failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", after_date))
 assert not failed["ok"] and "教学楼" in failed["note"] and "sections" not in failed
 # 合成东区路由检查，使用既有真实机械楼片段；不代表明后天实际占用。
 replay = TomorrowReplay(building_page)
-with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
     result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|03", tomorrow_date))
 assert result["ok"] and replay.calls[0][2] == {"position": "02_03", "xqm": "东区"}
 assert result["sections"][0]["rooms"][0]["building"] == "02|03"
@@ -788,7 +788,7 @@ if (fixtures / "classroom_catalog_ui.json").exists():
             assert matches, "没有对应真实响应，不能使用其他条件的记录"
             return requests.Response(200, {}, matches[0]["response"].encode(), url)
     replay = SelectionReplay()
-    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
         selected = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|20", "2026-12-09",
             week=15, periods="1,2,3", term="2026-2027-1-1"))
     assert selected["ok"], selected
@@ -798,7 +798,7 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     # 真实表单和组合响应回放，验证一次全天查询内部只读取一次配置，不跨查询复用。
     shared_context = {}
     replay = SelectionReplay()
-    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies") as save:
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies") as save:
         for _ in range(2):
             assert json.loads(urp_bridge._fetch_classroom_selection("https://example.edu", "02|20", "2026-12-09",
                 "1,2,3", 15, "2026-2027-1-1", shared_context))["ok"]
@@ -813,7 +813,7 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     assert "3_15_3" in selection_evidence["detail"]["occupied"]
     assert "3_15_1" not in selection_evidence["detail"]["occupied"]
     replay = SelectionReplay()
-    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
         selected = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", "2026-12-16",
             week=16, periods="1,2,3", term="2026-2027-1-1", local_filter=True))
     assert selected["ok"], selected
@@ -828,7 +828,7 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     b["id"]["classroomNumber"] += "-synthetic-alias"
     synthetic_duplicate[0].update(records=[a,b], pageNum=1, pageSize=50)
     synthetic_duplicate[0]["pageContext"]["totalCount"] = 2
-    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"), patch.object(
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"), patch.object(
             replay, "post", return_value=requests.Response(200, {}, json.dumps(synthetic_duplicate).encode())):
         merged = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|20", "2026-12-09",
             week=15, periods="1,2,3", term="2026-2027-1-1"))
@@ -838,18 +838,18 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     def repeat_page(url, **kwargs):
         kwargs["data"] = dict(kwargs["data"], pageNum=1)
         return real_post(url, **kwargs)
-    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(replay, "post", side_effect=repeat_page):
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(replay, "post", side_effect=repeat_page):
         failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", "2026-12-16",
             week=16, periods="1,2,3", term="2026-2027-1-1"))
     assert not failed["ok"] and "sections" not in failed
     first_real = [e for e in selection_evidence["exchanges"] if e["payload"]["codeCampusListNumber"] == "01"
                   and e["payload"]["pageSize"] == "50" and e["payload"]["pageNum"] == "1"][0]
-    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(replay, "post", side_effect=[
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(replay, "post", side_effect=[
             requests.Response(200, {}, first_real["response"].encode()), requests.Response(500, {}, b"synthetic failure")]):
         failed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|", "2026-12-16",
             week=16, periods="1,2,3", term="2026-2027-1-1"))
     assert not failed["ok"] and "sections" not in failed and "500" in failed["note"]
-    with patch.object(urp_bridge, "ensure_session", return_value=replay):
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay):
         for args in [{"periods":"1,1"}, {"periods":"11"}, {"term":"不存在的学期"}, {"week":25}]:
             options = dict(week=16, periods="1,2,3", term="2026-2027-1-1")
             options.update(args)
@@ -873,7 +873,7 @@ if (fixtures / "classroom_catalog_ui.json").exists():
                    for section in sections for room in section["rooms"])
     # 真实综合数据只请求校区整表；楼栋清单内置，不再发辅助列表请求。
     replay = WestAfterReplay(west_after_page)
-    with patch.object(urp_bridge, "ensure_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
+    with patch.object(urp_bridge, "_classroom_session", return_value=replay), patch.object(urp_bridge, "_save_cookies"):
         result = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "01|54", after_date, local_filter=True))
     assert result["ok"] and len(replay.calls) == 2, "综合目录回放失败"
     assert replay.calls[0][2] == {"position": "01_n", "xqm": "西区"}
@@ -951,6 +951,22 @@ with patch.object(urp_bridge, "_fetch_classroom_selection", side_effect=syntheti
     timed_day = json.loads(urp_bridge._fetch_classroom_day("https://example.edu", "02|", "2026-12-10", 15, "synthetic-term"))
 assert timed_day["ok"] and len(timed_day["diag"]["periods"]) == 10
 assert [p["request_timings"][0]["elapsed_ms"] for p in timed_day["diag"]["periods"]] == list(range(1, 11))
+# 合成会话：教室查询不应先请求课表探活；实际页面仍由既有回放验证登录重定向。
+with patch.dict(urp_bridge._SESSIONS, {"https://example.edu": {"session": manual_session, "token": ""}}, clear=True), \
+     patch.object(urp_bridge, "_login_ok", side_effect=AssertionError("不许额外探活")):
+    assert urp_bridge._classroom_session("https://example.edu") is manual_session
+with patch.dict(urp_bridge._SESSIONS, {}, clear=True), \
+     patch.object(urp_bridge, "_new_session", return_value=manual_session), \
+     patch.object(urp_bridge, "_load_cookies", return_value=True), \
+     patch.object(urp_bridge, "_login_ok", side_effect=AssertionError("不许额外探活")):
+    assert urp_bridge._classroom_session("https://example.edu") is manual_session
+with patch.dict(urp_bridge._SESSIONS, {}, clear=True), \
+     patch.object(urp_bridge, "_load_cookies", return_value=False):
+    try:
+        urp_bridge._classroom_session("https://example.edu")
+        raise AssertionError("没有本地登录凭据必须请求重新登录")
+    except RuntimeError as error:
+        assert str(error) == "NEED_CAPTCHA"
 # 传输压缩：回放既有真实明天 HTML 的 gzip 字节，不能把损坏正文解释为空教室。
 transport = MagicMock()
 wire_response = transport.open.return_value.__enter__.return_value

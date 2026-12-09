@@ -2831,6 +2831,18 @@ def _classroom_json_get(base: str, sess, name: str, params: dict):
                     timeout=30, allow_redirects=True)
 
 
+def _classroom_session(base):
+    """不额外请求课表探活；会话有效性由实际教室响应的登录页校验决定。"""
+    entry = _SESSIONS.get(base)
+    if entry and entry.get("session") is not None:
+        return entry["session"]
+    sess = _new_session()
+    if not _load_cookies(sess, base):
+        raise RuntimeError("NEED_CAPTCHA")
+    _SESSIONS[base] = {"session": sess, "token": ""}
+    return sess
+
+
 def _classroom_open_page(base: str, sess, diag: dict) -> str:
     """打开 today 页（外壳页），顺便确认会话还有效。"""
     resp = sess.get(base + CLASSROOM_TODAY_PATH, headers={"Referer": base + "/index"},
@@ -2851,7 +2863,7 @@ def classroom_buildings(base_url: str = ""):
     返回 {"ok","index","buildings":[{"name","value"}],"source","diag"}
     """
     base = _norm_base(base_url)
-    sess = ensure_session(base)
+    sess = _classroom_session(base)
     diag = {}
     try:
         html = _classroom_open_page(base, sess, diag)
@@ -3128,7 +3140,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     if period:
         if week < 1:
             return json.dumps({"ok": False, "note": "无法匹配教学周，请检查课表学期起始日"}, ensure_ascii=False)
-        return _fetch_custom_classroom(base, ensure_session(base), date, period, week, page, building, diag)
+        return _fetch_custom_classroom(base, _classroom_session(base), date, period, week, page, building, diag)
     if date and date not in (today.isoformat(), tomorrow, after):
         return json.dumps({"ok": False, "date": date,
                            "note": "请选择自选查询并选择节次"}, ensure_ascii=False)
@@ -3138,7 +3150,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         return json.dumps({"ok": False, "note": "教学楼编号无效，请重新选择教学楼"}, ensure_ascii=False)
     payload = {"position": campus + "_" + (code or "n"),
                "xqm": {"02": "东区", "01": "西区"}[campus]}
-    sess = ensure_session(base)
+    sess = _classroom_session(base)
     path = CLASSROOM_TODAY_PATH
     if is_future:
         path = "/student/teachingResources/freeClassroomQuery/" + (
@@ -3257,7 +3269,7 @@ def _fetch_classroom_selection(base, building, date, periods, week, term, contex
         target = CalendarDate.fromisoformat(date)
         sess = context.get("session") if context else None
         if sess is None:
-            sess = ensure_session(base)
+            sess = _classroom_session(base)
 
         def check(response):
             if _looks_like_login(response.text or "") or any(
