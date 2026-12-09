@@ -63,7 +63,7 @@ enum SelfCheck {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         var lines: [String] = []
-        lines.append("SchedR 自检报告")
+        lines.append("TGYou 自检报告")
         lines.append("版本：\(appVersion)")
         lines.append("时间：\(formatter.string(from: now))")
         lines.append("结论：\(summary(items))")

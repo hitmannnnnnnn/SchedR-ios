@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课表新表头的纯逻辑：周次→日期、周条小点、「现在」红线位置。
 ///

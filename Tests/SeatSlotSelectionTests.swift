@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 时段过滤与多段合并、座位图解析。
 ///

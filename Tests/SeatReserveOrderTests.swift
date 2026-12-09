@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 我的预约：排序与折叠。
 ///

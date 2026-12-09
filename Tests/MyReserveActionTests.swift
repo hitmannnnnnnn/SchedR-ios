@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 我的预约：状态文案与「该状态能做什么」。
 ///

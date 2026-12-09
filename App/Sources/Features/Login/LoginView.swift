@@ -70,7 +70,7 @@ struct LoginView: View {
                     .disabled(isSyncing || account.isEmpty || password.isEmpty)
                 }
             }
-            .navigationTitle("SchedR")
+            .navigationTitle("TGYou")
             .scrollDismissesKeyboard(.interactively)
         }
     }

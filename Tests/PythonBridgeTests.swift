@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 这三个测试是「内嵌 CPython」方案的可行性验证：
 ///  1. 解释器能启动（framework 链接正确、PYTHONHOME 找得到）

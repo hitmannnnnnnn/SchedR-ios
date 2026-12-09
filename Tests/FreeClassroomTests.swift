@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 空闲教室：解析 + 按教室汇总 + 首页日期换算。
 ///

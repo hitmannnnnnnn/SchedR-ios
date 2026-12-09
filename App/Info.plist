@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
 	<key>CFBundleDisplayName</key>
-	<string>SchedR</string>
+	<string>TGYou</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -36,11 +36,7 @@
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 
-	<!-- 说明：Python 侧走裸 socket（urllib/http.client），不受 ATS 管辖；
-	     但 Swift 侧的 URLSession 与 WKWebView 受管辖。
-	     本项目里仍有明文 HTTP 端点（222.217.195.24:805 金智教务、
-	     de2.nodaroo.fun:26020 验证码 OCR、学习通部分页面），
-	     一旦用 URLSession/WKWebView 访问就会被拦，故整体放开。 -->
+	<!-- 兼容现有校园服务中的 HTTP 端点；不包含远程验证码识别服务。 -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

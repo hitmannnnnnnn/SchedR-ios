@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 择校查询：关键词命中与排序规则。
 final class KaoyanSearchTests: XCTestCase {

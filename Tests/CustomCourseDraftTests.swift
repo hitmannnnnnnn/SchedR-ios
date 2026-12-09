@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 手动课程：表单校验、模型转换、单双周展开；以及隐藏/恢复。
 final class CustomCourseDraftTests: XCTestCase {

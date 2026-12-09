@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 我的预约解析：必须能区分「真没有记录」与「解析不了」。
 ///

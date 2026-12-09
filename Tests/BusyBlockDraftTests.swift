@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 每周固定事务：校验、转换、时间文本。
 final class BusyBlockDraftTests: XCTestCase {

@@ -120,7 +120,7 @@ struct ScheduleWidgetView: View {
 }
 
 @main
-struct SchedRWidget: Widget {
+struct TGYouWidget: Widget {
     let kind: String = "SchedRWidget"
 
     var body: some WidgetConfiguration {

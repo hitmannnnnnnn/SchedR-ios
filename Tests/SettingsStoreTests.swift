@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 设置持久化：默认值、夹取、损坏兜底、外部改动重载。
 ///

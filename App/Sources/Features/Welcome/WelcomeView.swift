@@ -16,7 +16,7 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .intro: return "欢迎使用 SchedR"
+        case .intro: return "欢迎使用 TGYou"
         case .teaching: return "连接教务账户"
         case .services: return "校园服务随时可用"
         case .preferences: return "按你的习惯看课表"

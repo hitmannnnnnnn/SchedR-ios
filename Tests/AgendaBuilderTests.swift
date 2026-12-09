@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 日程页（今日时间轴）。默认作息：第 1 节 08:00–08:40，第 2 节 08:45–09:25，
 /// 第 3 节 09:35–10:15，第 4 节 10:25–11:05，第 6 节 14:30–15:10。

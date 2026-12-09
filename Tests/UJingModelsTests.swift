@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// U净 数据解析，全部用**真实响应**做样本。
 ///

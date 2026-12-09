@@ -140,7 +140,7 @@ struct SelfCheckView: View {
             status: authorized ? .ok : .warning,
             detail: authorized
                 ? "已授权，上课提醒可以正常发出"
-                : "未授权。到「设置 → 通知 → SchedR」里打开，否则提醒不会弹出"
+                : "未授权。到「设置 → 通知 → TGYou」里打开，否则提醒不会弹出"
         ))
 
         // 5) 版本信息

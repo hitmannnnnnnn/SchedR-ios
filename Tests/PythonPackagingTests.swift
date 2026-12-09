@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 内嵌 Python 的**打包布局**检查。
 ///

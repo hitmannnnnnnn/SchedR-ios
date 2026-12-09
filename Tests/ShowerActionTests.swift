@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 洗浴激活：三条硬规则（秒、必须带 storeId、6 位码）与「已激活」按成功处理。
 ///

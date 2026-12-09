@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 四六级倒计时：已知考期优先、规则兜底、文案边界。
 ///

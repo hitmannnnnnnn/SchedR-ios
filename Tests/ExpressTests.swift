@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 final class ExpressTests: XCTestCase {
     func testIdentityRefreshBoundaryAndInactiveSuppression() {

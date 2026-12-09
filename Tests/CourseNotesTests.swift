@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课程笔记：存储、排序、计数、提醒时刻。
 final class CourseNotesStoreTests: XCTestCase {

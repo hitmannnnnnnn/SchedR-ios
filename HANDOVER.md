@@ -12,6 +12,16 @@
 
 ---
 
+## TGYou 更名与图标（2026-12-09，验证进行中）
+
+- 用户要求项目更名为 TGYou，使用其提供的紫色校楼 TGYou 图标，并同步 GitHub 相关信息。工程/应用/Widget/测试目标及 Swift 测试导入统一改名；生成 TGYou.xcodeproj，scheme TGYou，产物 TGYou-unsigned.ipa 与 TGYou-unsigned-nowidget.ipa。
+- 新增 Assets.xcassets/AppIcon.appiconset，用户原图仅缩放导出为 1024×1024 RGB PNG；project.yml 显式加入资源目录，指定 AppIcon，图标内容不重新设计。
+- 保留 com.schedr.app、Widget Bundle ID、App Group、Keychain 服务、通知标识、本地 SchedR 数据目录及 Widget kind，避免外观更名变成数据迁移。内部兼容标识不需要改名。本地工作目录仍为 SchedR-ios（当前聊天绑定路径），GitHub 与 Xcode 项目使用 TGYou。
+- 登录页、引导、通知设置提示、自检报告及 App/Widget 显示名同步更新；README 展示图标并更新仓库/安装包链接，AGENTS 更新构建命令。清除 Info.plist 注释中遗留的已删除远程 OCR 地址，仅修正文案，不更改现有 ATS 策略。
+- Python 自检通过；GitHub 更名、Swift CI 和 IPA 图标编译待本次提交验证。
+
+---
+
 ## 空闲教室超时与上游对照（2026-12-09，2.1.71 / 227）
 
 - 用户反馈任意日期可能“响应超时”，指定参考 Alansmaolt/SchedR；已固定其提交 `6ae6d4ce3ad70b873c4cdd6692738880d9035c45` 对照实现，仅借鉴思路。协议与取舍见 `docs/CLASSROOM-NETWORK.md`。
@@ -60,7 +70,7 @@
 - **是什么**：Android 开源 App [SchedR](https://gitee.com/A3238267611/SchedR)（MIT）的 **iOS 移植版**。原版用 Java/Kotlin，本项目把**数据层与协议逻辑**移植到 Swift + 内嵌 CPython，**界面全部重写**（SwiftUI）。
 - **给谁用**：作者本人（天津工业大学学生）。目标不是做通用产品，而是「把 Android 版能干的活，在 iPhone 上干成」。
 - **谁在开发**：用户只做产品决策与真机验收（Windows 电脑，没有 Mac），AI 代理负责全部编码。
-- **仓库**：<https://github.com/hitmannnnnnnn/SchedR-ios>（public，MIT）
+- **仓库**：<https://github.com/hitmannnnnnnn/TGYou>（public，MIT）
 - **产物**：GitHub Actions 产出的**未签名 IPA**，用户用 Sideloadly 以自己的 Apple ID 侧载到真机。iOS 侧无签名能力，这是唯一交付通道。
 
 ---
@@ -106,7 +116,7 @@ xcodegen generate
 bash scripts/fetch-python.sh
 
 # 编译 + 单元测试
-xcodebuild test -project SchedR.xcodeproj -scheme SchedR \
+xcodebuild test -project TGYou.xcodeproj -scheme TGYou \
   -destination "platform=iOS Simulator,name=iPhone 16"
 ```
 

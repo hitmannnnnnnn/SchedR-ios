@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课表异动的展示口径：只显示最近一批、排序稳定、超过 72 小时不再打扰。
 final class CourseChangeSummaryTests: XCTestCase {

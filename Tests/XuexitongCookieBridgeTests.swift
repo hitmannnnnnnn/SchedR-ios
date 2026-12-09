@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 学习通 Cookie 桥接的纯逻辑部分。
 ///

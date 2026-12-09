@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课表缓存：学期归档、最新份选择、老缓存迁移、损坏兜底。
 ///

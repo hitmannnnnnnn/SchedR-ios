@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 调课 / 停课：表单校验、规则构造、以及「列表内存态」版本与磁盘版本结果一致。
 ///

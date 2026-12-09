@@ -62,8 +62,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
-            -project SchedR.xcodeproj \
-            -scheme SchedR \
+            -project TGYou.xcodeproj \
+            -scheme TGYou \
             -configuration Debug \
             -destination "platform=iOS Simulator,name=iPhone 16" \
             -derivedDataPath build \
@@ -74,8 +74,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
-            -project SchedR.xcodeproj \
-            -scheme SchedR \
+            -project TGYou.xcodeproj \
+            -scheme TGYou \
             -configuration Debug \
             -destination "platform=iOS Simulator,name=iPhone 16" \
             -derivedDataPath build \

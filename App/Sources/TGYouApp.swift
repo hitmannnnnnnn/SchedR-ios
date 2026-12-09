@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct SchedRApp: App {
+struct TGYouApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()

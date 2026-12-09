@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课表网格几何：列宽、行高、越界夹取、同格重叠分列。
 ///

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 充值：档位解析、支付判定、支付参数提取。
 ///

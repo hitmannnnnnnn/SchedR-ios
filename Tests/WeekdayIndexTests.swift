@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 星期换算：Calendar 的 1=周日 与课表的 1=周一 差一位，最容易写错。
 final class WeekdayIndexTests: XCTestCase {

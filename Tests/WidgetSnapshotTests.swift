@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// Widget 快照组装：给定课表和某一天，算出那天按时间排好的课。
 final class WidgetSnapshotTests: XCTestCase {

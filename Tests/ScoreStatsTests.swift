@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 成绩统计与解析。对应 Kotlin `ui/study/ScoreStats.kt` 的取舍规则。
 final class ScoreStatsTests: XCTestCase {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 微信 App 支付参数的解析与链接拼装。
 ///

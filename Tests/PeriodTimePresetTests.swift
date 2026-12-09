@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 默认作息表本身（天津工业大学，全校通用）。
 ///

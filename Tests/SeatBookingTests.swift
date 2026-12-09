@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 座位预约的纯逻辑：签名、取盐、提交结果、时段切片。
 ///

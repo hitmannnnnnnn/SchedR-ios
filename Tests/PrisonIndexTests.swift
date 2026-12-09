@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课程坐牢指数。默认作息：第 1 节 08:00–08:40 … 第 10 节 19:30–20:10；
 /// 由作息表反推的午休窗口是 11:50–14:30（160 分钟）。

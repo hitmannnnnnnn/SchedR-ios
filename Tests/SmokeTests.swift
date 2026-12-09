@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// Phase 0 冒烟测试：确认测试 target 能编译、能链到主 target。
 final class SmokeTests: XCTestCase {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 好友课表：节次解析、课程解析、存储、好友码。
 final class FriendTests: XCTestCase {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课程类型画像：聚合、学分估算、类型推断、含金量。
 final class CourseTypePortraitTests: XCTestCase {

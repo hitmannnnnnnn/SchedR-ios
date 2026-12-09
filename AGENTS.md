@@ -2,7 +2,7 @@
 
 本文件是给 AI 编码代理（Codex / Claude / 其他）的**长期开发指令**。任何一次接手都必须先读完本文件，再读 `HANDOVER.md`（项目背景、历史决策、当前进度）。
 
-- 仓库根目录：本文件所在目录（`SchedR-ios`）
+- 仓库根目录：本文件所在目录（本地工作目录仍为 `SchedR-ios`，项目与 GitHub 仓库名为 `TGYou`）
 - 语言：所有沟通、注释、提交信息用**中文**；代码标识符用英文
 - 用户是产品与验收方，在 Windows 上通过 GitHub Actions 出未签名 IPA，用 Sideloadly 侧载到真机测试
 
@@ -28,22 +28,22 @@
 
 ```bash
 # 1) Python 侧（可在任意平台跑，无需 Xcode）
-cd SchedR-ios
+# 在当前仓库根目录执行
 PYTHONPATH="$PWD/App/Resources/python" python Tests/python/test_urp_bridge.py
 # 末行必须是 ALL PYTHON CHECKS PASSED
 
 # 2) Swift 编译 + 单元测试：本地无 macOS 时靠 CI（push 即触发 .github/workflows/ios.yml）
 xcodegen generate
-xcodebuild build -project SchedR.xcodeproj -scheme SchedR \
+xcodebuild build -project TGYou.xcodeproj -scheme TGYou \
   -destination "platform=iOS Simulator,name=iPhone 16" CODE_SIGNING_ALLOWED=NO
-xcodebuild test  -project SchedR.xcodeproj -scheme SchedR \
+xcodebuild test  -project TGYou.xcodeproj -scheme TGYou \
   -destination "platform=iOS Simulator,name=iPhone 16"
 ```
 
 - 只改 `.md` / `docs/**` 不会触发 macOS CI（`paths-ignore`），这是刻意的：一次 macOS runner 是 Linux 的 10 倍计费。
 - 出包：编辑 `.github/workflows/ipa.yml`（改动自身即触发一次 Unsigned IPA 构建）或在该仓库 Actions 页面手动 Run workflow。**用 API dispatch 需要 token 带 `workflow` scope，当前 token 没有，会 403。**
 - 出包后必须核对产物，不能只看 CI 绿灯：
-  - 包内 `Payload/SchedR.app/python/urp_bridge.py` 的大小/关键字与你这次的改动一致；
+  - 包内 `Payload/TGYou.app/python/urp_bridge.py` 的大小/关键字与你这次的改动一致；
   - `lib-dynload` 里 `*-iphoneos.so` 数量 ≥ 60（当前 66），`*-iphonesimulator.so` 为 0；
   - `lib-dynload-sim` 里 `*-iphonesimulator.so` 有内容，`-iphoneos.so` 为 0。
 

@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：教室压缩传输、免重复探活与完整分页计时验收包
+# 触发：TGYou 项目更名与用户提供的应用图标验收包
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。
@@ -77,11 +77,11 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild archive \
-            -project SchedR.xcodeproj \
-            -scheme SchedR \
+            -project TGYou.xcodeproj \
+            -scheme TGYou \
             -configuration Release \
             -destination "generic/platform=iOS" \
-            -archivePath build/SchedR.xcarchive \
+            -archivePath build/TGYou.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -90,7 +90,7 @@ jobs:
       - name: Verify removed remote OCR resources
         run: |
           set -euo pipefail
-          APP="build/SchedR.xcarchive/Products/Applications/SchedR.app"
+          APP="build/TGYou.xcarchive/Products/Applications/TGYou.app"
           REMOVED=$(find "$APP" \( -iname 'captcha_ocr*' -o -iname 'ocr_probe*' \) -print -quit)
           if [ -n "$REMOVED" ]; then
             echo "::error::安装包仍包含已删除的远程验证码识别资源"
@@ -101,10 +101,10 @@ jobs:
       - name: Package IPA
         run: |
           set -euo pipefail
-          APP="build/SchedR.xcarchive/Products/Applications/SchedR.app"
+          APP="build/TGYou.xcarchive/Products/Applications/TGYou.app"
           if [ ! -d "$APP" ]; then
-            echo "::error::归档里没有 SchedR.app，构建没有真正产出可安装包"
-            ls -R build/SchedR.xcarchive/Products || true
+            echo "::error::归档里没有 TGYou.app，构建没有真正产出可安装包"
+            ls -R build/TGYou.xcarchive/Products || true
             exit 1
           fi
 
@@ -127,10 +127,10 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/
           cd build
-          zip -qry SchedR-unsigned.ipa Payload
+          zip -qry TGYou-unsigned.ipa Payload
           cd ..
 
-          echo "完整版 IPA：$(du -h build/SchedR-unsigned.ipa | cut -f1)"
+          echo "完整版 IPA：$(du -h build/TGYou-unsigned.ipa | cut -f1)"
 
       # 免费 Apple ID 侧载通常签不了带 App Group 的扩展。
       # 这里额外产出一个「去掉小组件」的版本，装不上时可以换这个试。
@@ -139,31 +139,31 @@ jobs:
           set -euo pipefail
           rm -rf build/nowidget
           mkdir -p build/nowidget/Payload
-          cp -R build/Payload/SchedR.app build/nowidget/Payload/
-          rm -rf build/nowidget/Payload/SchedR.app/PlugIns
+          cp -R build/Payload/TGYou.app build/nowidget/Payload/
+          rm -rf build/nowidget/Payload/TGYou.app/PlugIns
           cd build/nowidget
-          zip -qry ../SchedR-unsigned-nowidget.ipa Payload
+          zip -qry ../TGYou-unsigned-nowidget.ipa Payload
           cd ../..
-          echo "无小组件版：$(du -h build/SchedR-unsigned-nowidget.ipa | cut -f1)"
+          echo "无小组件版：$(du -h build/TGYou-unsigned-nowidget.ipa | cut -f1)"
           echo "确认 PlugIns 已去掉："
-          unzip -l build/SchedR-unsigned-nowidget.ipa | grep -c "PlugIns" || echo "0（已去掉）"
+          unzip -l build/TGYou-unsigned-nowidget.ipa | grep -c "PlugIns" || echo "0（已去掉）"
 
       - name: Show bundle info
         run: |
-          APP="build/SchedR.xcarchive/Products/Applications/SchedR.app"
+          APP="build/TGYou.xcarchive/Products/Applications/TGYou.app"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist" || true
           echo "架构："
-          lipo -info "$APP/SchedR" || true
+          lipo -info "$APP/TGYou" || true
           echo "内嵌框架："
           ls "$APP/Frameworks" || true
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SchedR-unsigned-ipa
+          name: TGYou-unsigned-ipa
           path: |
-            build/SchedR-unsigned.ipa
-            build/SchedR-unsigned-nowidget.ipa
+            build/TGYou-unsigned.ipa
+            build/TGYou-unsigned-nowidget.ipa
           retention-days: 14
           if-no-files-found: error

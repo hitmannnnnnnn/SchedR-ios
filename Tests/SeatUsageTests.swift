@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 final class SeatUsageTests: XCTestCase {
     // 真实 2026-12-09 文学借阅区 room/info，仅保留配置、座位号和时间；无个人信息。

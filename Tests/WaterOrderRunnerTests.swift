@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 取水流程：会话复用、三步失败语义、轮询终止条件。
 ///

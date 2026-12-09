@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 扫码签到：判断是不是座位码、把参数拼到 URL 上。
 ///

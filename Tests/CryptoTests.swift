@@ -1,6 +1,6 @@
 import CryptoKit
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 密码加密。
 ///

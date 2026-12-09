@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 上课提醒排期。纯逻辑测试，不需要通知权限。
 final class ReminderPlannerTests: XCTestCase {

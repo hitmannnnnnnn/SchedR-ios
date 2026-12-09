@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 排障导出：裁剪与形态判断。
 final class DiagnosticsTests: XCTestCase {

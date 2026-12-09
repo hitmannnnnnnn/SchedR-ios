@@ -1,11 +1,15 @@
-# SchedR iOS
+# TGYou
+
+<p align="center">
+  <img src="App/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="160" alt="TGYou 应用图标">
+</p>
 
 把课表、空闲教室、图书馆座位和校园生活服务放在一起的 iPhone 校园助手。
 
-基于 [SchedR Android](https://gitee.com/A3238267611/SchedR) 移植，使用 **SwiftUI + 内嵌 CPython** 实现。目前主要适配**天津工业大学**，最低支持 **iOS 17**。
+基于 [SchedR Android](https://gitee.com/A3238267611/SchedR) 移植，使用 **SwiftUI + 内嵌 CPython** 实现。本项目原名 SchedR iOS，现更名为 **TGYou**。目前主要适配**天津工业大学**，最低支持 **iOS 17**。
 
-[![iOS 构建与测试](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ios.yml/badge.svg)](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ios.yml)
-[![IPA 构建](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ipa.yml/badge.svg)](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ipa.yml)
+[![iOS 构建与测试](https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ios.yml/badge.svg)](https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ios.yml)
+[![IPA 构建](https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml/badge.svg)](https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml)
 
 [安装与下载](#安装与下载) · [功能介绍](#功能介绍) · [使用条件与限制](#使用条件与限制) · [开发与验证](#开发与验证)
 
@@ -25,7 +29,7 @@
 - **座位预约**：改用起始时间、结束时间；修正三位座位编号的占用匹配，计入停用座位，查询失败时禁止选座。
 - **校园信息**：今日课程、电量摘要，以及两排三列的六个入口；日程从今日课程卡片进入。
 
-最近一次[编译与测试](https://github.com/hitmannnnnnnn/SchedR-ios/actions/runs/48292026067)通过：**766 项测试，3 项跳过，0 失败**；Python 协议自检通过。[对应 IPA 构建](https://github.com/hitmannnnnnnn/SchedR-ios/actions/runs/48292026046)已核验包含 66 个真机 Python 扩展、0 个模拟器扩展。
+最近一次[编译与测试](https://github.com/hitmannnnnnnn/TGYou/actions/runs/48292026067)通过：**766 项测试，3 项跳过，0 失败**；Python 协议自检通过。[对应 IPA 构建](https://github.com/hitmannnnnnnn/TGYou/actions/runs/48292026046)已核验包含 66 个真机 Python 扩展、0 个模拟器扩展。
 
 这些结果验证编译、解析和业务逻辑，不代表所有外部平台、所有设备场景都已通过真机验收。
 
@@ -95,14 +99,14 @@
 
 当前通过 GitHub Actions 分发**未签名 IPA**，需要自行签名安装。
 
-1. 打开 [Unsigned IPA](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ipa.yml)，选择最近一次成功构建。
-2. 在 **Artifacts** 下载 `SchedR-unsigned-ipa` 并解压。
+1. 打开 [Unsigned IPA](https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml)，选择最近一次成功构建。
+2. 在 **Artifacts** 下载 `TGYou-unsigned-ipa` 并解压。
 3. 按签名环境选择安装包，用 Sideloadly 等工具签名安装。
 
 | 安装包 | 适用情况 |
 | --- | --- |
-| `SchedR-unsigned-nowidget.ipa` | 不包含桌面小组件；普通侧载优先选择 |
-| `SchedR-unsigned.ipa` | 包含小组件；需要签名配置支持扩展及 App Group |
+| `TGYou-unsigned-nowidget.ipa` | 不包含桌面小组件；普通侧载优先选择 |
+| `TGYou-unsigned.ipa` | 包含小组件；需要签名配置支持扩展及 App Group |
 
 Actions 产物当前保留 **14 天**，下载可能需要登录 GitHub。签名有效期和可用能力取决于所用账号及工具；侧载成功不等于已具备 App Store 发布条件。
 
@@ -147,7 +151,7 @@ Actions 产物当前保留 **14 天**，下载可能需要登录 GitHub。签名
 brew install xcodegen
 bash scripts/fetch-python.sh
 xcodegen generate
-open SchedR.xcodeproj
+open TGYou.xcodeproj
 ```
 
 **私有资源说明**：公开源码不包含教室目录明文。完整构建和私有目录回归测试需要维护者授权的目录资源；可信 CI 使用 `CLASSROOM_CATALOG_KEY` Secret 运行 `scripts/classroom-catalog.ps1` 恢复。Fork 不会继承该 Secret，不能直接复现完整空闲教室功能。请勿将密钥或目录明文提交到仓库。
@@ -155,9 +159,9 @@ open SchedR.xcodeproj
 Swift 编译与测试：
 
 ```bash
-xcodebuild build -project SchedR.xcodeproj -scheme SchedR \
+xcodebuild build -project TGYou.xcodeproj -scheme TGYou \
   -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
-xcodebuild test -project SchedR.xcodeproj -scheme SchedR \
+xcodebuild test -project TGYou.xcodeproj -scheme TGYou \
   -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
 ```
 

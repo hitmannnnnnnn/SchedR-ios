@@ -38,7 +38,7 @@ struct UpcomingRemindersView: View {
                         .font(.footnote)
                         .foregroundStyle(.orange)
                 } footer: {
-                    Text("下面列出的是 App 的计划；权限没开时系统不会真的弹出。到「设置 → 通知 → SchedR」里打开。")
+                    Text("下面列出的是 App 的计划；权限没开时系统不会真的弹出。到「设置 → 通知 → TGYou」里打开。")
                 }
             }
 

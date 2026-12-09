@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课表 JSON 解析 / 学期推算 / 异动检测 / 缓存往返。
 /// 这些是纯逻辑，不依赖网络，也不依赖 Python，适合在 CI 里稳定跑。

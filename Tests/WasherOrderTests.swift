@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 洗衣下单：扫码解析、套餐解析、下单请求体、支付结果判定。
 ///

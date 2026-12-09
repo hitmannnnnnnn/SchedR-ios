@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 本地写入失败时必须**返回 false**，调用方才有机会告诉用户。
 ///

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 吹风机下单：扫码 / 机位 / 档位解析与支付结果判定。
 ///

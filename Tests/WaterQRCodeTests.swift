@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 饮水机二维码解析：取设备码，拒绝水卡码/未开通/已解绑。
 ///

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 作息健康指数。默认作息：第 1 节 08:00–08:40 … 第 10 节 19:30–20:10。
 final class HealthIndexTests: XCTestCase {

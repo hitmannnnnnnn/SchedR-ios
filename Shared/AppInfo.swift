@@ -25,7 +25,7 @@ enum AppInfo {
     static func detailLine() -> String {
         let symbols = Bundle.main.object(forInfoDictionaryKey: "CFBundleExecutable") as? String
         let build = displayVersion
-        let executable = symbols ?? "SchedR"
+        let executable = symbols ?? "TGYou"
         return "\(executable) \(build) · iOS \(UIDeviceInfo.systemVersion)"
     }
 }

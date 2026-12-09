@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 课表表头的节假日标记。
 final class HolidayMarksTests: XCTestCase {

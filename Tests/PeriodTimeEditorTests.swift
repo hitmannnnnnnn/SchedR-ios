@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 作息时间编辑器：时间格式、重排节次、追加、删除、跨零点环绕。
 final class PeriodTimeEditorTests: XCTestCase {

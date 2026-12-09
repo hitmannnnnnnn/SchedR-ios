@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
 	<key>CFBundleDisplayName</key>
-	<string>SchedR</string>
+	<string>TGYou</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<!-- ★ 这几项必须显式写：GENERATE_INFOPLIST_FILE=NO 时 Xcode 只做变量替换，

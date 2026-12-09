@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 外观模式解析。
 ///

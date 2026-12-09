@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 停课 / 调课 / 隐藏 三层叠加后的可见课程。
 ///

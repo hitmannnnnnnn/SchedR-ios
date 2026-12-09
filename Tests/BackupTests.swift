@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 最小 ZIP 读写。
 final class ZipArchiveTests: XCTestCase {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 拉起支付宝：URL 组装与支付结果判定。
 ///

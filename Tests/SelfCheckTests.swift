@@ -1,5 +1,5 @@
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// 启动自检的汇总与报告格式。
 ///
@@ -56,7 +56,7 @@ final class SelfCheckTests: XCTestCase {
             appVersion: "2.1.64 (220)",
             now: date
         )
-        XCTAssertTrue(report.contains("SchedR 自检报告"))
+        XCTAssertTrue(report.contains("TGYou 自检报告"))
         XCTAssertTrue(report.contains("2.1.64 (220)"))
         XCTAssertTrue(report.contains("[正常] 内嵌 Python"))
         XCTAssertTrue(report.contains("3.12.8 / arm64 / ios"))
