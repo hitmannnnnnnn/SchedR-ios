@@ -35,6 +35,17 @@ final class WidgetSnapshotTests: XCTestCase {
         )
     }
 
+    // 合成时间边界：未同步、跨日和未来快照不能显示为今天无课。
+    func testWidgetSnapshotFreshnessAcrossMidnight() {
+        let beforeMidnight = date(2026, 9, 21, 23, 59)
+        var snapshot = WidgetSnapshot.empty
+        XCTAssertFalse(snapshot.isCurrent(on: beforeMidnight, calendar: calendar))
+        snapshot.updatedAt = Int64(beforeMidnight.timeIntervalSince1970 * 1000)
+        XCTAssertTrue(snapshot.isCurrent(on: beforeMidnight, calendar: calendar))
+        XCTAssertFalse(snapshot.isCurrent(on: date(2026, 9, 22, 0, 0), calendar: calendar))
+        XCTAssertFalse(snapshot.isCurrent(on: date(2026, 9, 21, 23, 58), calendar: calendar))
+    }
+
     // MARK: - 测试
 
     func testOnlyTodaysCoursesIncluded() {

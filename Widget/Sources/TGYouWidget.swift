@@ -23,99 +23,152 @@ struct ScheduleProvider: TimelineProvider {
     }
 }
 
+/// 小号突出一门课，中号展示三门；不改变主 App 的快照与刷新协议。
 struct ScheduleWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
     var entry: ScheduleEntry
 
+    private let accent = Color(red: 0.65, green: 0.43, blue: 0.95)
+    private var compact: Bool { family == .systemSmall }
+    private var current: Bool { entry.snapshot.isCurrent(on: entry.date) }
+
     var body: some View {
-        Group {
-            switch family {
-            case .systemSmall: small
-            default: medium
-            }
-        }
-        .containerBackground(.fill.tertiary, for: .widget)
-    }
-
-    // MARK: 小尺寸：只显示下一节
-
-    private var small: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let course = entry.snapshot.courses.first {
-                Text(course.timeText.isEmpty ? course.periodText : course.timeText)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Text(course.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                if !course.place.isEmpty {
-                    Text(course.place)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Rectangle()
-                    .fill(CoursePalette.color(for: course.name))
-                    .frame(height: 3)
-                    .clipShape(Capsule())
+        VStack(alignment: .leading, spacing: compact ? 10 : 9) {
+            header
+            if !current || entry.snapshot.courses.isEmpty {
+                emptyState
+            } else if compact, let course = entry.snapshot.courses.first {
+                smallCourse(course)
             } else {
-                Text("今天没课")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
+                courseList
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .containerBackground(for: .widget) {
+            LinearGradient(
+                colors: colorScheme == .dark
+                    ? [Color(red: 0.16, green: 0.12, blue: 0.23), Color(red: 0.09, green: 0.09, blue: 0.13)]
+                    : [Color(red: 0.96, green: 0.93, blue: 1), Color(red: 0.99, green: 0.98, blue: 1)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+        }
     }
 
-    // MARK: 中尺寸：今天全部课程
-
-    private var medium: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text("今天")
-                    .font(.caption.weight(.semibold))
-                if entry.snapshot.week > 0 {
-                    Text("第 \(entry.snapshot.week) 周")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("\(entry.snapshot.courses.count) 门")
-                    .font(.caption2)
+    private var header: some View {
+        HStack(alignment: .center, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.date, format: .dateTime.month(.twoDigits).day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
+                    .font(.system(size: compact ? 11 : 12, weight: .medium))
                     .foregroundStyle(.secondary)
+                Text("今日课表")
+                    .font(.system(size: compact ? 17 : 18, weight: .bold))
             }
+            Spacer(minLength: 0)
+            if current && entry.snapshot.week > 0 {
+                Text("第 \(entry.snapshot.week) 周")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 5)
+                    .background(accent.opacity(0.12), in: Capsule())
+                    .fixedSize()
+            }
+        }
+    }
 
-            if entry.snapshot.courses.isEmpty {
-                Text("今天没课，好好休息")
-                    .font(.footnote)
+    private var emptyState: some View {
+        HStack(spacing: compact ? 0 : 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Spacer(minLength: 0)
+                Image(systemName: current ? "sun.max" : "arrow.triangle.2.circlepath")
+                    .font(.system(size: compact ? 22 : 25, weight: .medium))
+                    .foregroundStyle(accent)
+                    .padding(.bottom, 2)
+                Text(current ? "今天没有课" : "课表待同步")
+                    .font(.system(size: compact ? 18 : 22, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(current ? "留一点时间给自己" : "打开 TGYou 更新课表")
+                    .font(.system(size: compact ? 10 : 12))
                     .foregroundStyle(.secondary)
-                    .frame(maxHeight: .infinity, alignment: .leading)
-            } else {
-                ForEach(entry.snapshot.courses.prefix(4)) { course in
-                    HStack(spacing: 6) {
-                        Rectangle()
-                            .fill(CoursePalette.color(for: course.name))
-                            .frame(width: 3)
-                            .clipShape(Capsule())
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(course.name)
-                                .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1)
-                            Text("\(course.timeText) \(course.periodText)\(course.place.isEmpty ? "" : " · \(course.place)")")
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            if !compact {
+                Spacer(minLength: 0)
+                Image(systemName: current ? "books.vertical" : "calendar")
+                    .font(.system(size: 58, weight: .ultraLight))
+                    .foregroundStyle(accent.opacity(colorScheme == .dark ? 0.35 : 0.25))
+                    .rotationEffect(.degrees(-10))
+                    .accessibilityHidden(true)
+                    .padding(.trailing, 8)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private func smallCourse(_ course: WidgetSnapshot.Course) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(course.timeText.isEmpty ? course.periodText : course.timeText)
+                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(accent)
+            Text(course.name)
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                if !course.place.isEmpty {
+                    Image(systemName: "mappin.and.ellipse")
+                    Text(course.place).lineLimit(1)
+                } else {
+                    Text(course.periodText).lineLimit(1)
+                }
+            }
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var courseList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(entry.snapshot.courses.prefix(3)) { course in
+                HStack(spacing: 9) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(course.timeText.isEmpty ? "—" : course.timeText)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(accent)
+                        Text(course.periodText)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(width: 48, alignment: .leading)
+                    Capsule()
+                        .fill(CoursePalette.color(for: course.name))
+                        .frame(width: 3, height: 25)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(course.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                        if !course.place.isEmpty {
+                            Text(course.place)
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
-                        Spacer(minLength: 0)
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .frame(maxHeight: .infinity, alignment: .leading)
+            }
+            if entry.snapshot.courses.count > 3 {
+                Text("另有 \(entry.snapshot.courses.count - 3) 门课程")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 3)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

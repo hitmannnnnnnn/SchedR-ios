@@ -33,6 +33,13 @@ struct WidgetSnapshot: Codable, Equatable {
     )
 
     var isEmpty: Bool { courses.isEmpty }
+
+    /// 旧快照或未同步不能伪装成今天无课，跨日后提示主 App 更新。
+    func isCurrent(on date: Date, calendar: Calendar = .current) -> Bool {
+        guard updatedAt > 0 else { return false }
+        let updated = Date(timeIntervalSince1970: Double(updatedAt) / 1000)
+        return updated <= date && calendar.isDate(updated, inSameDayAs: date)
+    }
 }
 
 /// 快照的读写。主 App 写，Widget 读；都在 App Group 容器里。
