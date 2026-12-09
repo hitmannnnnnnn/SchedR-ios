@@ -2901,12 +2901,30 @@ def classroom_buildings(base_url: str = ""):
     }, ensure_ascii=False)
 
 
+def _classroom_request(sess, method, url, diag, stage, **options):
+    """只记录请求阶段、耗时和字节数，不记录 Cookie、账号、正文或完整 URL。"""
+    started = time.perf_counter()
+    event = {"stage": stage}
+    try:
+        response = getattr(sess, method)(url, **options)
+        event.update(status=response.status_code, decoded_bytes=len(response.content))
+        return response
+    except Exception as error:
+        event["error_type"] = type(error).__name__
+        if isinstance(error, TimeoutError):
+            raise TimeoutError("教务响应超时（%s）" % stage) from error
+        raise
+    finally:
+        event["elapsed_ms"] = round((time.perf_counter() - started) * 1000)
+        diag.setdefault("request_timings", []).append(event)
+
+
 def _classroom_future_page(base, sess, path, payload, diag):
     """先按真实HAR初始化校区，再读取日期页；首次500仅恢复一次。"""
     headers = {"Referer": base + CLASSROOM_TODAY_PATH}
 
     def initialize(stage):
-        response = sess.post(base + CLASSROOM_TODAY_PATH, data=payload,
+        response = _classroom_request(sess, "post", base + CLASSROOM_TODAY_PATH, diag, "校区初始化", data=payload,
                              headers=headers, timeout=30, allow_redirects=True)
         diag.setdefault("page_tries", []).append({"stage": stage, "path": CLASSROOM_TODAY_PATH,
             "status": response.status_code, "len": len(response.text or "")})
@@ -2925,7 +2943,7 @@ def _classroom_future_page(base, sess, path, payload, diag):
     if path.endswith(("/tomrrowDate", "/afTomrrowDate")):
         initialize("initialize")
     for attempt in range(2):
-        response = sess.get(base + path, headers=headers, timeout=30, allow_redirects=True)
+        response = _classroom_request(sess, "get", base + path, diag, "日期页", headers=headers, timeout=30, allow_redirects=True)
         diag.setdefault("page_tries", []).append({"stage": "query" if attempt == 0 else "retry", "path": path,
             "status": response.status_code, "len": len(response.text or "")})
         if response.status_code != 500 or attempt == 1:
@@ -3130,7 +3148,7 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         if is_future:
             resp = _classroom_future_page(base, sess, path, payload, diag)
         else:
-            resp = sess.post(base + path, data=payload, headers=headers,
+            resp = _classroom_request(sess, "post", base + path, diag, "今天页", data=payload, headers=headers,
                              timeout=30, allow_redirects=True)
         body = resp.text or ""
         final = (getattr(resp, "url", "") or "").lower()
@@ -3250,7 +3268,7 @@ def _fetch_classroom_selection(base, building, date, periods, week, term, contex
 
         html = context.get("html") if context else None
         if html is None:
-            response = sess.get(base + path, timeout=30, allow_redirects=True)
+            response = _classroom_request(sess, "get", base + path, diag, "自选配置页", timeout=30, allow_redirects=True)
             check(response)
             html = response.text or ""
             if context is not None:
@@ -3275,7 +3293,7 @@ def _fetch_classroom_selection(base, building, date, periods, week, term, contex
         page_number = 1
         while True:
             payload["pageNum"] = page_number
-            response = sess.post(base + path, data=payload,
+            response = _classroom_request(sess, "post", base + path, diag, "自选第%d页" % page_number, data=payload,
                 headers={"Referer": base + "/student/teachingResources/freeClassroomQuery/custom",
                          "X-Requested-With": "XMLHttpRequest"}, timeout=30, allow_redirects=True)
             check(response)

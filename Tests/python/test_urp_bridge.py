@@ -939,4 +939,65 @@ for removed in ["fetch_captcha_auto", "recognize_only", "login_auto", "login_aut
     assert not hasattr(urp_bridge, removed), "远程 OCR 入口未删除：" + removed
 for module in ["captcha_ocr", "ocr_probe"]:
     assert not (Path("App/Resources/python") / (module + ".py")).exists()
+# 传输压缩：回放既有真实明天 HTML 的 gzip 字节，不能把损坏正文解释为空教室。
+transport = MagicMock()
+wire_response = transport.open.return_value.__enter__.return_value
+wire_response.status = 200
+wire_response.headers = {"Content-Encoding": "gzip"}
+wire_response.read.return_value = (fixtures / "classroom_tomorrow_all.html.gz").read_bytes()
+wire_response.geturl.return_value = "https://example.edu/tomorrow"
+with patch.object(requests, "_build_opener", return_value=transport):
+    compressed = original_request(requests.Session(), "GET", "https://example.edu/tomorrow")
+assert compressed.text == tomorrow_page
+assert urp_bridge.parse_classroom_today_html(compressed.text) == urp_bridge.parse_classroom_today_html(tomorrow_page)
+assert transport.open.call_args.args[0].get_header("Accept-encoding") == "gzip"
+# 合成无压缩响应：服务端未压缩时原样兼容；显式 identity 必须覆盖默认请求头。
+wire_response.headers = {}
+wire_response.read.return_value = b"synthetic-plain-response"
+with patch.object(requests, "_build_opener", return_value=transport):
+    plain = original_request(requests.Session(), "GET", "https://example.edu/plain", headers={"Accept-Encoding": "identity"})
+assert plain.content == b"synthetic-plain-response"
+assert transport.open.call_args.args[0].get_header("Accept-encoding") == "identity"
+# 合成错误页和损坏响应，分别校验 HTTP 状态保留和严格失败。
+import io
+import urllib.error
+error = urllib.error.HTTPError("https://example.edu/error", 500, "合成失败", {"Content-Encoding": "gzip"},
+                               io.BytesIO(gzip.compress(b"synthetic-error-page")))
+transport.open.side_effect = error
+with patch.object(requests, "_build_opener", return_value=transport):
+    failed = original_request(requests.Session(), "GET", "https://example.edu/error")
+assert failed.status_code == 500 and failed.content == b"synthetic-error-page"
+transport.open.side_effect = None
+wire_response.headers = {"content-encoding": "gzip"}
+wire_response.read.return_value = b"synthetic-broken-gzip"
+with patch.object(requests, "_build_opener", return_value=transport):
+    try:
+        original_request(requests.Session(), "GET", "https://example.edu/broken")
+        raise AssertionError("损坏压缩正文必须失败")
+    except RuntimeError as error:
+        assert "压缩数据损坏" in str(error)
+# 合成超时：保留可辨识错误类型，并仅记录阶段与耗时，不记录请求正文、Cookie 或账号。
+transport.open.side_effect = urllib.error.URLError(TimeoutError("synthetic timeout"))
+with patch.object(requests, "_build_opener", return_value=transport):
+    try:
+        original_request(requests.Session(), "GET", "https://example.edu/timeout")
+        raise AssertionError("超时必须失败")
+    except TimeoutError:
+        pass
+slow = Mock()
+slow.get.side_effect = TimeoutError("synthetic timeout")
+timing = {}
+try:
+    urp_bridge._classroom_request(slow, "get", "https://example.edu/private", timing, "合成日期页", timeout=30)
+    raise AssertionError("超时必须失败")
+except TimeoutError as error:
+    assert "合成日期页" in str(error)
+assert set(timing["request_timings"][0]) == {"stage", "error_type", "elapsed_ms"}
+assert timing["request_timings"][0]["elapsed_ms"] >= 0
+# TLS 配置可复用，但校验/不校验的上下文必须隔离；不复用网络连接和会话。
+requests._tls_context.cache_clear()
+verified = requests._tls_context(False)
+unverified = requests._tls_context(True)
+assert requests._tls_context(False) is verified
+assert verified is not unverified and verified.check_hostname is True and unverified.check_hostname is False
 print("ALL PYTHON CHECKS PASSED")

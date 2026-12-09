@@ -19,6 +19,9 @@ import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
+import functools
+import gzip
+import zlib
 
 
 class _CaseInsensitiveDict(dict):
@@ -54,7 +57,7 @@ class Response:
         self.content = content or b""
         self.url = url
 
-    @property
+    @functools.cached_property
     def text(self):
         # 教务系统多为 UTF-8，个别页面是 GBK；先按 UTF-8 严格解，失败再退 GBK
         for enc in ("utf-8", "gbk", "latin-1"):
@@ -112,15 +115,36 @@ class _PathFixCookieJar(http.cookiejar.CookieJar):
         return super().set_cookie(cookie)
 
 
+@functools.lru_cache(maxsize=2)
+def _tls_context(unverified):
+    """复用 TLS 配置，保留原来的证书校验选项，不缓存连接或登录信息。"""
+    ctx = ssl.create_default_context()
+    if unverified:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def _read_body(response):
+    """浏览器真实响应已验证使用 gzip；正文解压失败必须报告错误。"""
+    body = response.read() or b""
+    headers = _CaseInsensitiveDict(response.headers or {})
+    encoding = str(headers.get("Content-Encoding", "")).strip().lower()
+    if encoding == "gzip":
+        try:
+            return gzip.decompress(body)
+        except (OSError, EOFError, zlib.error) as error:
+            raise RuntimeError("响应压缩数据损坏，请重新查询") from error
+    if encoding not in ("", "identity"):
+        raise RuntimeError("服务器返回不支持的压缩格式：%s" % encoding)
+    return body
+
+
 def _build_opener(follow_redirects, cookiejar, unverified):
     handlers = [urllib.request.HTTPCookieProcessor(cookiejar)]
     if not follow_redirects:
         handlers.append(_NoRedirect())
-    if unverified:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        handlers.append(urllib.request.HTTPSHandler(context=ctx))
+    handlers.append(urllib.request.HTTPSHandler(context=_tls_context(bool(unverified))))
     return urllib.request.build_opener(*handlers)
 
 
@@ -135,7 +159,8 @@ class Session:
 
     def _request(self, method, url, headers=None, data=None, timeout=20,
                  allow_redirects=True):
-        merged = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) SchedR/1.7.0"}
+        merged = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) SchedR/1.7.0",
+                  "Accept-Encoding": "gzip"}
         merged.update(self.headers or {})
         merged.update(headers or {})
 
@@ -156,11 +181,13 @@ class Session:
         req = urllib.request.Request(url, data=body, headers=merged, method=method)
         try:
             with opener.open(req, timeout=timeout) as resp:
-                return Response(resp.status, dict(resp.headers), resp.read(), resp.geturl())
+                return Response(resp.status, dict(resp.headers), _read_body(resp), resp.geturl())
         except urllib.error.HTTPError as e:
             # 4xx/5xx 以及「不跟随跳转」时的 3xx 都从这里出来
-            return Response(e.code, dict(e.headers or {}), e.read() or b"", url)
+            return Response(e.code, dict(e.headers or {}), _read_body(e), url)
         except urllib.error.URLError as e:
+            if isinstance(e.reason, TimeoutError):
+                raise TimeoutError("响应超时") from e
             raise RuntimeError("网络请求失败：%s" % (e.reason,))
 
     # -- 公开接口 ----------------------------------------------------------
