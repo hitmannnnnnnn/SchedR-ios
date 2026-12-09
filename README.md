@@ -1,175 +1,208 @@
 # SchedR iOS
 
-[SchedR](https://gitee.com/A3238267611/SchedR)（Android，MIT）的 iOS 移植工程。
+把课表、空闲教室、图书馆座位和校园生活服务放在一起的 iPhone 校园助手。
 
-原项目覆盖课表、日程、成绩、统计、电费、洗衣、饮水、洗浴、图书馆座位预约等校园日常。
-本仓库把它的**数据层与业务逻辑**移植到 Swift，界面全部重写。
+基于 [SchedR Android](https://gitee.com/A3238267611/SchedR) 移植，使用 **SwiftUI + 内嵌 CPython** 实现。目前主要适配**天津工业大学**，最低支持 **iOS 17**。
 
-> **这是一个个人项目，与任何学校官方无关。**
-> 它通过学校公开的教务/校园服务页面读写数据，那些接口随时可能变化或关闭。
+[![iOS 构建与测试](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ios.yml/badge.svg)](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ios.yml)
+[![IPA 构建](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ipa.yml/badge.svg)](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ipa.yml)
 
----
+[安装与下载](#安装与下载) · [功能介绍](#功能介绍) · [使用条件与限制](#使用条件与限制) · [开发与验证](#开发与验证)
 
-## 这是什么、不是什么
+> 个人开发的非官方客户端，不代表学校或所接入的平台。业务请求直接访问对应服务，功能可用性受账号权限、服务端规则和接口变化影响。
 
-**是**：一个能在 iPhone 上看课表、看今天上什么课、记录作业、查成绩、看电费与洗衣订单、
-预约图书馆座位并扫码签到的客户端。数据全部存在本机（JSON 文件 + Keychain），
-没有服务器，没有账号上传。
+## 当前版本
 
-**不是**：刷课、代签、自动提交作业这类工具。这类功能一律不做。
+**2.1.69（225） · 2026-12-09**
 
----
+最近完成：
 
-## 现在能用什么
+- **空闲教室**：支持东、西区楼栋筛选；补充经官网单楼查询核实的容量版本。已查询日期在一小时内复用缓存与楼栋索引，切回时不等待其他日期的网络查询。
+- **座位预约**：改用起始时间、结束时间；修正三位座位编号的占用匹配，计入停用座位，查询失败时禁止选座。
+- **校园信息**：今日课程、电量摘要，以及两排三列的六个入口；日程从今日课程卡片进入。
 
-| 模块 | 状态 | 说明 |
-|---|---|---|
-| 教务登录 / 同步课表 | ✅ | URP 协议（天津工业大学 `jwxs.tiangong.edu.cn`），支持图形验证码 |
-| 课表（整周网格） | ✅ | 顶部周条（每周七点标出有课的星期，点哪周跳哪周）、表头「周几 + 日号」且今天实心圆、教室单独一行常显、「现在」红线并压暗已上完的课、今日高亮、节假日标注、点课看详情、隐藏课程、手动加课、调课/停课 |
-| 日程（今日时间轴） | ✅ | 正在上的课、剩余时间、下一节倒计时、今日节次点阵 |
-| 上课提醒 | ✅ | 本地通知，按 60 条预算滚排未来 21 天 |
-| 桌面小组件 | ✅ | 今日课程 |
-| 成绩 / 考试 | ✅ | 页面抓取解析；会话过期时可一键重新登录（弹验证码） |
-| 学业统计 | ✅ | 类型画像、空闲时间块、作息健康指数、课程坐牢指数 |
-| 电费 | ✅ | 余额查询 + 缴费入口（缴费在网页完成） |
-| U净 · 饮水 | ✅ | 扫码 → 校验设备 → 下单 → 轮询状态；显示取水码与历史订单 |
-| U净 · 洗衣 | ✅ | 扫码 → 选套餐（含洗衣液/消毒液加购）→ 下单 → 支付参数 |
-| U净 · 吹风机 | ✅ | 扫码 → 选设备/套餐 → 下单 → 支付参数 |
-| U净 · 洗浴 | ✅ | 澡堂选择（按区片分组、数字排序）、用水码设置/更新、按时长激活 |
-| U净 · 小票充值 | 🟡 | 档位选择、建单、支付参数都通；**支付本身受下述限制** |
-| U净 · 支付 | ❌ | 见「支付为什么做不到」——不是没写，是平台侧不放行 |
-| 图书馆座位预约 | ✅ | 选时段（可多选连续时段）、座位号/座位图、提交预约（签名与风控按页面流程复刻） |
-| 座位签到 | ✅ | 扫码后在网页内完成签到/回座；退座、签退、取消走接口；我的预约可折叠看历史 |
-| 好友课表 | 🟡 | 用对方账号抓一份课表（需对方账号 + 验证码） |
-| 课程笔记 / 作业 | ✅ | 三类笔记 + 到点提醒 |
-| 学习通 | 🟡 网页接入 | WKWebView + 定向入口；**不做原生私有协议解析** |
-| 备份 / 恢复 | ✅ | 自写 ZIP，支持导入 Android 端生成的压缩包 |
-| 考研院校库 | ✅ | 离线数据 + 搜索 |
-| 自检 | ✅ | 内嵌 Python、数据目录、App Group、通知权限、版本，报告可复制 |
-| 新手引导 | ✅ | 五步 |
+最近一次[编译与测试](https://github.com/hitmannnnnnnn/SchedR-ios/actions/runs/48260188844)通过：**766 项测试，3 项跳过，0 失败**；Python 协议自检通过。[对应 IPA 构建](https://github.com/hitmannnnnnnn/SchedR-ios/actions/runs/48260188754)已核验包含 66 个真机 Python 扩展、0 个模拟器扩展。
 
-图例：✅ 完成 · 🟡 部分完成 · ❌ 做不到
+这些结果验证编译、解析和业务逻辑，不代表所有外部平台、所有设备场景都已通过真机验收。
 
----
+## 功能介绍
 
-## 支付为什么做不到
+### 课表与学习
 
-这是本项目唯一「功能写了但用不了」的部分，原因是平台侧的强制要求，不是代码问题。
-两条通道都实测过：
+| 功能 | 当前能力 |
+| --- | --- |
+| 教务登录 | URP 登录、图形验证码、同步课表；会话过期后重新登录 |
+| 日程表 | 整周网格、周次切换、今日高亮、当前时间线、课程详情与教室信息 |
+| 今日课程 | 首页查看后续课程，点击进入今日时间轴 |
+| 课程管理 | 手动加课、隐藏课程、调课与停课记录、课程笔记和作业提醒 |
+| 上课提醒与小组件 | 本地课程通知、今日课程桌面小组件；小组件受签名能力影响 |
+| 成绩与考试 | 成绩、绩点和考试安排；登录成功后自动重新查询 |
+| 学习工具 | 学业统计、好友课表、离线考研院校库、学习通网页入口 |
+| 数据管理 | 本地备份与恢复、导入兼容的 Android 端备份、运行自检 |
 
-**支付宝**
+好友课表需要对方授权并配合登录。学习通课程与作业主要通过网页访问，不提供刷课、代签或自动提交作业。
 
-服务端 `payment/arguments?channel=alipay` 返回的是 `alipay.trade.app.pay` 的 orderInfo
-（已百分号编码，空格为 `+`）。不集成官方 SDK 时只能用
-`alipays://platformapi/startapp?appId=20000067&url=<orderInfo>` 唤起，实测：
+### 空闲教室
 
-- 原样透传 / 解码再编码 / 双重编码 / 最小转义，四种形态**都是白屏**；
-- 白屏不是编码错（四种都试过），而是收银台解析不出这单。
+- 支持**东区、西区**，按楼栋选择，教室编号自然排序。
+- 支持**今天、明天、后天、自选日期**；自选日期自动匹配学期和教学周。
+- **按教室**查看全天已查询的空闲状态；**按节次**勾选第一节至第十节，筛选在所选节次均空闲的教室，同时保留完整状态格。
+- 楼栋归属由内置目录本地匹配，**目录本身不代表空闲**；空闲状态来自教务真实响应。
+- 成功且包含节次的快照缓存 **1 小时**，按账号、学校、校区和绝对日期隔离，读取不续期。切楼与筛选不联网；登录成功、下拉刷新会重新请求。
+- 自选日期首次需要逐节、分页查询整个校区，等待时间可能较长；任一节或分页失败，不交付不完整的全天快照。
 
-**微信**
+教务没有返回某个节次时，会提示不可查询；不能将缺失数据解释为教室空闲。新的名称或未经核实的容量变化会提示结果不完整。无法区分具体楼栋的记录按现有规则归入“体育场”展示类别，不猜测物理归属。
 
-`channel=wechatPay` 能拿到 `appid / partnerid / prepayid / noncestr / timestamp / sign`，
-`weixin://app/<appid>/pay/?…` 也能把微信拉起来，但微信提示：
+### 图书馆座位
 
-> 商户支付下单id非法
+先登录学习通，再选择日期、区域、**起始时间和结束时间**，通过座位编号列表选座。
 
-也就是说：**prepayid 是为 U净 官方 App/小程序签发的**，与本 App 的 Bundle ID 不匹配。
+- 依据官网全天预约区间计算所选时间的占用，统一匹配 `001` 与 `1` 等编号。
+- 已预约、停用座位不可选；占用读取失败时停止选座。
+- 打开选座和提交预约前重新核对占用；最终是否预约成功以服务端结果为准。
+- 提供我的预约、取消、退座等操作，扫码签到进入对应网页流程。
 
-**结论**：App 支付要求「开放平台应用登记 + 与商户绑定」，自签名安装的第三方 App
-做不到这一点。所以界面会明确显示上面这些原因，并指引到 U净 官方渠道付款，
-而不是留一个点了没反应的按钮。
+当前已验证的是本校编号式座位配置，显示的编号排列不等同于真实座位平面图。最新占用修复已通过真实响应回放和单元测试，更新后的实际预约流程仍需真机验收。
 
-> 订单本身是有效的（订单号、金额、加购项都对）。缺的只是「付款」这一步。
+### 校园生活
 
----
+| 功能 | 当前能力与边界 |
+| --- | --- |
+| 宿舍电费 | 剩余电量、每日用电、手动刷新；App 在前台时检查读数是否超过一小时并自动刷新，后台不承诺准点更新 |
+| U净 | 当前主页显示余额，提供**喝水、洗澡**两个入口，以及刷新余额、退出登录 |
+| 喝水 | 扫码识别设备后回到取水页，取水码、余额与近期订单；取水会产生真实订单和扣费 |
+| 洗澡 | 澡堂选择、用水码设置与更新、激活及取消；实际可用性由平台规则决定 |
+| 扫一扫 | 识别二维码、条形码，并按对应功能处理 |
 
-## 诚实的限制
+洗衣、吹风机和充值的部分底层代码仍保留，但**不作为当前 U净 主页已开放功能**。本项目尚未完成 U净 的支付宝、微信支付闭环，也不提供宿舍电费在线缴费；请使用对应官方渠道完成支付。
 
-1. **教务主链路已在真机验证**（登录、同步、课表、日程、成绩、考试）。
-   但接口属于学校私有页面，改版即失效。
-2. **U净 的写操作已验证**：饮水下单、洗衣扫码识别与下单、洗浴激活、
-   用水码设置。**支付无法完成**（见上节）。
-3. **座位预约已在真机走通**：预约成功、我的预约可查、取消生效、扫码签到打开签到页。
-   座位图（`seatgrid`）服务端对本校返回空数组，因此退化为按容量排列 + 真实占用标灰。
-4. **没有 UI 自动化测试。** 685 个单元测试覆盖的是纯逻辑（周次、空闲块、加密、
-   ZIP、解析器、提醒排期、签名、二维码解析等），界面本身只经过编译验证 + 真机点击。
-5. **学习通不做原生解析。** 上游那套依赖 `mooc1-api.chaoxing.com` 的私有接口与 HTML 正则，
-   服务端一改就失效；且提交作业有副作用。此处只提供网页容器。
-6. **iOS 端不能签名。** 仓库只产出未签名 IPA，需要你自己的 Apple ID 自签安装
-   （免费账号 7 天有效、最多 3 个 App，且**不支持 App Group**，小组件会是空的 → 用 nowidget 包）。
+### 快递取件
 
----
+接入**拼多多、淘宝、京东、顺丰**四个平台，通过各自官方网页登录并分别保存登录状态。
 
-## 技术要点
+- 横向切换平台，查看身份码；支持点击放大、横向展示，数字在码下方居中。
+- 当前显示平台的身份码每 **60 秒尝试刷新**，保留手动刷新；离开页面或进入后台暂停自动刷新。
+- 支持的平台查询包裹信息；京东当前接入身份码，未接通包裹查询。
+- 60 秒是客户端刷新间隔，不代表平台承诺的身份码有效期。登录过期、风控和接口错误会如实显示。
 
-- **SwiftUI**（iOS 17+），界面全部自绘，无第三方 UI 依赖
-- **XcodeGen**：`project.yml` 生成工程，`.xcodeproj` 不入库
-- **内嵌 CPython 3.12**（[Python-Apple-support](https://github.com/beeware/Python-Apple-support)）：
-  教务登录与页面解析在 Python 侧（`App/Resources/python/urp_bridge.py`，2180 行），
-  Swift 通过自写 C 桥调用
-- **持久化**：JSON 文件（原子写）+ Keychain；App Group 共享给小组件
-- **WidgetKit / UserNotifications / VisionKit / WebKit**
-- 规模：Swift 约 19,900 行，测试 685 个
+四个平台的全部登录、身份码和包裹场景尚未完成逐项真机验收。接入实现与已知限制见 [快递模块说明](docs/EXPRESS.md)。
 
----
+## 安装与下载
 
-## 构建
+当前通过 GitHub Actions 分发**未签名 IPA**，需要自行签名安装。
 
-需要 macOS + Xcode 16 及以上。
+1. 打开 [Unsigned IPA](https://github.com/hitmannnnnnnn/SchedR-ios/actions/workflows/ipa.yml)，选择最近一次成功构建。
+2. 在 **Artifacts** 下载 `SchedR-unsigned-ipa` 并解压。
+3. 按签名环境选择安装包，用 Sideloadly 等工具签名安装。
+
+| 安装包 | 适用情况 |
+| --- | --- |
+| `SchedR-unsigned-nowidget.ipa` | 不包含桌面小组件；普通侧载优先选择 |
+| `SchedR-unsigned.ipa` | 包含小组件；需要签名配置支持扩展及 App Group |
+
+Actions 产物当前保留 **14 天**，下载可能需要登录 GitHub。签名有效期和可用能力取决于所用账号及工具；侧载成功不等于已具备 App Store 发布条件。
+
+## 使用条件与限制
+
+- **学校适配**：当前主要针对天津工业大学，不承诺兼容其他学校的教务、教室和座位服务。
+- **分别登录**：教务、学习通、U净、快递平台使用各自登录状态；其中一个登录成功不代表其他服务也已登录。
+- **实时数据**：缓存用于减少重复请求；座位占用、账户余额、身份码和订单结果仍以平台最新响应为准。
+- **接口稳定性**：第三方页面改版、验证码、账号权限、校园网络或风控都可能影响使用。解析失败会报告失败，不用默认空表冒充正常结果。
+- **设备验收**：现有自动测试主要覆盖解析器、时间计算、缓存、签名与数据处理；没有覆盖全部交互的 UI 自动化测试。
+
+## 数据与隐私
+
+项目不提供自建业务后端；登录和查询由设备直接访问对应学校或服务平台。
+
+- 课表、设置、缓存、笔记和备份等保存在本机；密码使用 Keychain 保存，各服务的 Cookie、令牌按模块在本地维护。
+- 使用第三方功能时，对应服务仍会收到完成登录或业务请求所必需的数据。“本地保存”不代表离线运行或不向服务方发送请求。
+- 教室归属目录只以**密文**保存在仓库，可信 CI 在打包前解密；GitHub 不提供目录明文和解密密钥。安装包运行时需要使用解密后的目录，这不等同于安装包不可提取。
+- 提交 Issue、截图或抓包前，请删除学号、手机号、密码、Cookie、令牌、订单号和设备标识。不要将原始 HAR 直接公开上传。
+
+## 开发与验证
+
+### 技术栈
+
+| 部分 | 实现 |
+| --- | --- |
+| 界面 | SwiftUI，iOS 17+，Swift 5.10 |
+| 教务协议与解析 | 内嵌 CPython 3.12，通过 C / Swift 桥调用 |
+| 工程生成 | XcodeGen；`project.yml` 是工程配置来源，生成的 `.xcodeproj` 不入库 |
+| 存储 | JSON 原子写入、Keychain、App Group |
+| 系统能力 | WidgetKit、UserNotifications、VisionKit、WebKit |
+| 验证与交付 | GitHub Actions：模拟器编译与测试、Python 协议自检、真机 IPA 构建 |
+
+不使用 SPM 或 CocoaPods，不引入第三方 Swift 依赖。Python 运行时通过 [Python-Apple-support](https://github.com/beeware/Python-Apple-support) 准备。
+
+### 本地构建
+
+需要 macOS、Xcode 16+ 和 XcodeGen：
 
 ```bash
-# 1. 生成工程（不提交 .xcodeproj）
 brew install xcodegen
-xcodegen generate
-
-# 2. 取内嵌 CPython（约 30 MB，构建产物不入库）
 bash scripts/fetch-python.sh
-
-# 3. 打开工程
+xcodegen generate
 open SchedR.xcodeproj
 ```
 
-跑测试：
+**私有资源说明**：公开源码不包含教室目录明文。完整构建和私有目录回归测试需要维护者授权的目录资源；可信 CI 使用 `CLASSROOM_CATALOG_KEY` Secret 运行 `scripts/classroom-catalog.ps1` 恢复。Fork 不会继承该 Secret，不能直接复现完整空闲教室功能。请勿将密钥或目录明文提交到仓库。
+
+Swift 编译与测试：
 
 ```bash
-xcodebuild test \
-  -project SchedR.xcodeproj \
-  -scheme SchedR \
-  -destination 'platform=iOS Simulator,name=iPhone 16'
+xcodebuild build -project SchedR.xcodeproj -scheme SchedR \
+  -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
+xcodebuild test -project SchedR.xcodeproj -scheme SchedR \
+  -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
 ```
 
-### 装到真机（无需 Mac）
+Python 协议自检可在 Windows、macOS 或 Linux 运行，完整自检需要先恢复私有测试资源：
 
-仓库的 GitHub Actions 会自动产出**未签名 IPA**（`.github/workflows/ipa.yml`）：
-
-1. Actions → **Unsigned IPA** → 最新一次运行 → Artifacts
-2. 下载 `SchedR-unsigned.ipa`（含小组件）或 `SchedR-unsigned-nowidget.ipa`
-3. 用 Sideloadly / AltStore 以你自己的 Apple ID 签名安装
-
-> 免费 Apple ID：7 天需要重签一次，最多 3 个 App，**不支持 App Group**，
-> 所以小组件不会显示内容 —— 这时用 nowidget 包更省事。
-
----
-
-## 目录结构
-
+```bash
+# macOS / Linux
+PYTHONPATH="$PWD/App/Resources/python" python Tests/python/test_urp_bridge.py
 ```
+
+```powershell
+# Windows PowerShell
+$env:PYTHONPATH = Join-Path $PWD 'App/Resources/python'
+python Tests/python/test_urp_bridge.py
+```
+
+成功末行是 `ALL PYTHON CHECKS PASSED`。外部 PR 无私有资源时，CI 会显式跳过对应私有目录检查，不将其计作完整验证。
+
+纯文档修改不会触发 macOS 构建。详细开发约束见 [AGENTS.md](AGENTS.md)，历史决策与后续工作见 [HANDOVER.md](HANDOVER.md)。
+
+### 目录结构
+
+```text
 App/
   Sources/
-    Data/            # 数据层：模型、解析、存储、仓库
-      UJing/         # U净：API、订单、加购、二维码、支付拉起
-      Seat/          # 座位：API、签名、时段、座位图、预约排序
-      Schedule/      # 课表：周次、有效课程、空闲块、日程构建
-    Features/        # 界面：每个业务一个目录
-    PyBridge/        # CPython 桥（C + Swift）
-  Resources/python/  # 教务侧 Python 实现
-Tests/               # 685 个单元测试（纯逻辑）
-scripts/             # fetch-python.sh 等
-project.yml          # XcodeGen 配置
+    Data/              模型、协议、存储、缓存与仓库
+      Classroom/       空闲教室、本地分类与日期缓存
+      Seat/            起止时间、占用、预约与签到
+      Express/         快递平台登录、身份码与包裹
+      UJing/           U净设备、余额与订单
+    Features/          各业务 SwiftUI 页面
+    PyBridge/          CPython 调用桥
+  Resources/
+    python/            教务 Python 实现
+    express/           快递签名资源与许可证
+Shared/                App 与小组件共享类型
+Widget/                今日课程小组件
+Tests/                 Swift / Python 测试及脱敏样本
+private/               教室目录密文
+scripts/               运行时准备、私有资源恢复等
+.github/workflows/     编译、测试与 IPA 交付
+project.yml            XcodeGen 工程配置
 ```
 
----
+## 开源许可与致谢
 
-## 许可
+项目使用 [MIT License](LICENSE)。
 
-MIT，与原项目一致。
+- [SchedR Android](https://gitee.com/A3238267611/SchedR)：原始项目与业务实现参考。
+- [MaShangQu-APP](https://github.com/njpemo/MaShangQu-APP)：快递聚合实现参考；移植资源保留[原项目许可证](App/Resources/express/LICENSE-MaShangQu.txt)。
+- [Python-Apple-support](https://github.com/beeware/Python-Apple-support)：Apple 平台 Python 运行时支持。
+
+开源许可证覆盖相应代码，不代表学校或第三方服务对本客户端的官方背书或接口使用授权。
