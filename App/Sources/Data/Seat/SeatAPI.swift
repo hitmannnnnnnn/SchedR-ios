@@ -101,7 +101,7 @@ enum SeatAPI {
 
         guard let payload = root["data"] as? [String: Any],
               let list = payload["seatRoomList"] as? [Any] else {
-            return []
+            throw SeatError.badPayload("房间列表缺少 seatRoomList")
         }
 
         let dayKey = weekdayKey(for: day, calendar: calendar)
@@ -298,73 +298,14 @@ enum SeatAPI {
 
     /// 某房间在某时段已被占用的座位号。
     ///
-    /// 上游 `usedSeatNums`：`data/apps/seatengine/getusedseatnums`
-    /// 参数是 seatId / roomId / startTime / endTime / day，
-    /// 返回里可能带 `"seatNum": 211` 形式，也可能直接给号码数组，
-    /// 所以解析用「先找 seatNum，找不到再抓 1~4 位数字」的兜底（上游同款）。
-    static func usedSeatNumbers(
-        roomID: String, day: String, start: String, end: String
-    ) async throws -> Set<String> {
-        guard var components = URLComponents(
-            url: base.appendingPathComponent("data/apps/seatengine/getusedseatnums"),
-            resolvingAgainstBaseURL: false
-        ) else {
-            throw SeatError.message("座位接口 URL 拼接失败")
-        }
-        components.queryItems = [
-            URLQueryItem(name: "seatId", value: seatId),
-            URLQueryItem(name: "roomId", value: roomID),
-            URLQueryItem(name: "startTime", value: start),
-            URLQueryItem(name: "endTime", value: end),
-            URLQueryItem(name: "day", value: day),
-        ]
-        guard let url = components.url else {
-            throw SeatError.message("座位接口 URL 拼接失败")
-        }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 20
-        request.setValue(
-            "application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept"
+    /// 真实网页相同的只读全天占用请求，不使用正则猜测座位号。
+    static func dayPlan(roomID: String, day: String) async throws -> SeatDayPlan {
+        let text = try await postForm(
+            url: base.appendingPathComponent("data/apps/seatengine/room/info"),
+            fields: [("id", roomID), ("toDay", day), ("queryReserve", "true")],
+            referer: "https://reserve.chaoxing.com/front/apps/seatengine/select?id=\(roomID)&day=\(day)&seatId=\(seatId)"
         )
-        request.setValue(
-            "https://reserve.chaoxing.com/front/apps/seatengine/select",
-            forHTTPHeaderField: "Referer"
-        )
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status) else {
-            throw SeatError.message("查询空位失败（HTTP \(status)）")
-        }
-        let text = String(data: data, encoding: .utf8) ?? ""
-        return parseUsedSeatNumbers(text)
-    }
-
-    /// 从返回文本里抠出已占用座位号（上游用正则，这里同样处理两种形态）
-    static func parseUsedSeatNumbers(_ text: String) -> Set<String> {
-        var numbers = Set<String>()
-        if let regex = try? NSRegularExpression(
-            pattern: #""seatNum"\s*:\s*"?([0-9]+)"?"#
-        ) {
-            let range = NSRange(text.startIndex..<text.endIndex, in: text)
-            for match in regex.matches(in: text, range: range) {
-                if let r = Range(match.range(at: 1), in: text) {
-                    numbers.insert(String(text[r]))
-                }
-            }
-        }
-        if !numbers.isEmpty { return numbers }
-
-        // 兜底：返回体是纯数组时直接抓数字
-        if let regex = try? NSRegularExpression(pattern: #""?([0-9]{1,4})"?"#) {
-            let range = NSRange(text.startIndex..<text.endIndex, in: text)
-            for match in regex.matches(in: text, range: range) {
-                if let r = Range(match.range(at: 1), in: text) {
-                    numbers.insert(String(text[r]))
-                }
-            }
-        }
-        return numbers
+        return try SeatDayPlan.parse(Data(text.utf8), roomID: roomID, day: day)
     }
 
     static func fetchRooms(day: String, calendar: Calendar = .current) async throws -> [SeatRoom] {

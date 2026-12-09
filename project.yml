@@ -46,8 +46,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: App/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "2.1.67"
-        CURRENT_PROJECT_VERSION: "223"
+        MARKETING_VERSION: "2.1.68"
+        CURRENT_PROJECT_VERSION: "224"
         # Swift 通过这层桥看到 PyBridgeC.h，不直接依赖 CPython 头文件
         SWIFT_OBJC_BRIDGING_HEADER: App/Sources/PyBridge/SchedR-Bridging-Header.h
     entitlements:
@@ -75,8 +75,8 @@ targets:
         PRODUCT_NAME: SchedRWidget
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Widget/Info.plist
-        MARKETING_VERSION: "2.1.67"
-        CURRENT_PROJECT_VERSION: "223"
+        MARKETING_VERSION: "2.1.68"
+        CURRENT_PROJECT_VERSION: "224"
         SKIP_INSTALL: YES
     entitlements:
       path: Widget/Resources/SchedRWidget.entitlements

@@ -1,21 +1,17 @@
 import SwiftUI
 
-/// 预约座位：可选多段（一次约连续几个小时）、当天的过去时段自动隐藏、
-/// 也可以打开座位图挑位置。
-///
-/// 提交流程照页面来：先 prepareSession（room/info → captcha/type → risk/check → 取盐），
-/// 再用「参数排序 + 盐」的 md5 签名提交。
+/// 明确选择起止时间，选座与提交前均读取真实占用。
 struct SeatBookingSheet: View {
     let room: SeatRoom
     let day: String
-    /// 该时段已被占用的座位号（用于置灰）
-    let usedSeatNumbers: Set<String>
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var allSlots: [(start: String, end: String)] = []
     @State private var slots: [(start: String, end: String)] = []
-    @State private var selected: Set<Int> = []
+    @State private var startTime = ""
+    @State private var endTime = ""
+    @State private var loading = true
+
     @State private var seatNumber = ""
     @State private var busy = false
     @State private var message = ""
@@ -24,13 +20,19 @@ struct SeatBookingSheet: View {
 
     private var capacity: Int { max(room.capacity, 0) }
 
-    private var summary: (segments: Int, minutes: Int)? {
-        SeatBooking.selectionSummary(slots, indices: selected)
+    private var endTimes: [String] {
+        guard let first = slots.firstIndex(where: { $0.start == startTime }) else { return [] }
+        var result: [String] = []
+        for index in first..<slots.count {
+            if index > first && slots[index - 1].end != slots[index].start { break }
+            result.append(slots[index].end)
+        }
+        return result
     }
 
-    /// 当前选中的时段范围（座位图据此查真实占用）
     private var currentRange: (start: String, end: String)? {
-        SeatBooking.mergeSelection(slots, indices: selected)
+        guard endTimes.contains(endTime) else { return nil }
+        return (startTime, endTime)
     }
 
     var body: some View {
@@ -44,38 +46,18 @@ struct SeatBookingSheet: View {
                     }
                 }
 
-                Section {
-                    if slots.isEmpty {
-                        Text("这一天已经没有可约时段了")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                Section("时间") {
+                    if loading {
+                        ProgressView("正在读取可约时间…")
+                    } else if slots.isEmpty {
+                        Text("这一天没有可约时段").foregroundStyle(.secondary)
                     } else {
-                        ForEach(slots.indices, id: \.self) { index in
-                            Button {
-                                toggle(index)
-                            } label: {
-                                HStack {
-                                    Text("\(slots[index].start) – \(slots[index].end)")
-                                        .font(.subheadline.monospacedDigit())
-                                    Spacer()
-                                    if selected.contains(index) {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(Color.accentColor)
-                                    }
-                                }
-                                // 整行都能点：只给文字加 Button 时，点在行内空白处没反应
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                        Picker("起始时间", selection: $startTime) {
+                            ForEach(slots.map(\.start), id: \.self) { Text($0).tag($0) }
                         }
-                    }
-                } header: {
-                    Text("时段（可多选）")
-                } footer: {
-                    if let summary {
-                        Text("已选 \(summary.segments) 段，共 \(summary.minutes) 分钟；提交时按第一段开始到最后一段结束一起约。")
-                    } else {
-                        Text("点第一段是开始，再点后面任意一段即可约成一段跨多小时的预约。当天的过去时段已隐藏。")
+                        Picker("结束时间", selection: $endTime) {
+                            ForEach(endTimes, id: \.self) { Text($0).tag($0) }
+                        }
                     }
                 }
 
@@ -85,11 +67,12 @@ struct SeatBookingSheet: View {
                             .keyboardType(.numberPad)
                         if capacity > 0 {
                             Button("座位图") { showSeatMap = true }
+                                .disabled(currentRange == nil || loading || busy)
                                 .buttonStyle(.borderless)
                         }
                     }
                     if capacity > 0 {
-                        Text("这台房间共 \(capacity) 个座位。也可以打开座位图点位置。")
+                        Text("这个房间共 \(capacity) 个座位。也可以打开座位图点位置。")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -108,7 +91,7 @@ struct SeatBookingSheet: View {
                             Spacer()
                         }
                     }
-                    .disabled(busy || selected.isEmpty || seatNumber.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(busy || loading || currentRange == nil || seatNumber.trimmingCharacters(in: .whitespaces).isEmpty)
                 } footer: {
                     Text("预约成功后可在「我的预约」里签到或退座。")
                 }
@@ -121,6 +104,7 @@ struct SeatBookingSheet: View {
                     }
                 }
             }
+            .disabled(busy)
             .navigationTitle("预约座位")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -128,11 +112,15 @@ struct SeatBookingSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .task { prepare() }
+            .task { await prepare() }
+            .onChange(of: startTime) { _, _ in
+                if !endTimes.contains(endTime) { endTime = endTimes.first ?? "" }
+                seatNumber = ""
+            }
+            .onChange(of: endTime) { _, _ in seatNumber = "" }
             .sheet(isPresented: $showSeatMap) {
                 SeatMapView(
                     room: room, day: day,
-                    usedSeatNumbers: usedSeatNumbers,
                     range: currentRange
                 ) { number in
                     seatNumber = number
@@ -142,29 +130,25 @@ struct SeatBookingSheet: View {
         }
     }
 
-    private func prepare() {
-        let open = room.openText.split(separator: "-").first.map(String.init) ?? "08:00"
-        let close = room.openText.split(separator: "-").last.map(String.init) ?? "22:00"
-        allSlots = SeatBooking.timeSlots(open: open, close: close)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        let isToday = formatter.string(from: Date()) == day
-        slots = SeatBooking.availableSlots(allSlots, now: Date(), isToday: isToday)
-        selected = []
-    }
-
-    /// 点是选/取消；连续多段由 mergeSelection 合成一次预约
-    private func toggle(_ index: Int) {
-        if selected.contains(index) {
-            selected.remove(index)
-        } else {
-            selected.insert(index)
+    @MainActor
+    private func prepare() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let plan = try await SeatAPI.dayPlan(roomID: room.id, day: day)
+            slots = plan.availableSlots()
+            startTime = slots.first?.start ?? ""
+            endTime = slots.first?.end ?? ""
+        } catch {
+            slots = []
+            failed = true
+            message = error.localizedDescription
         }
     }
 
+    @MainActor
     private func submit() async {
-        guard let range = SeatBooking.mergeSelection(slots, indices: selected) else { return }
+        guard let range = currentRange else { return }
         let seat = seatNumber.trimmingCharacters(in: .whitespaces)
         guard !seat.isEmpty else { return }
 
@@ -173,6 +157,18 @@ struct SeatBookingSheet: View {
         message = ""
         defer { busy = false }
 
+        do {
+            let plan = try await SeatAPI.dayPlan(roomID: room.id, day: day)
+            guard let key = SeatDayPlan.key(seat), plan.numbers.contains(where: { SeatDayPlan.key($0) == key }),
+                  !(try plan.occupied(start: range.start, end: range.end)).contains(key),
+                  plan.availableSlots().contains(where: { $0.start == range.start }) else {
+                throw SeatAPI.SeatError.message("该座位或时段已不可预约，请重新选座")
+            }
+        } catch {
+            message = error.localizedDescription
+            failed = true
+            return
+        }
         guard let salt = await SeatAPI.prepareSession(roomID: room.id, day: day) else {
             message = "拿不到选座页的盐：可能是学习通登录态过期，或这个房间当天不可预约。"
             failed = true
@@ -182,7 +178,7 @@ struct SeatBookingSheet: View {
             let text = try await SeatAPI.submitSeat(
                 roomID: room.id, day: day,
                 start: range.start, end: range.end,
-                seatNum: seat, salt: salt
+                seatNum: String(format: "%03d", Int(seat) ?? 0), salt: salt
             )
             switch SeatBooking.parseSubmit(text) {
             case .success:
