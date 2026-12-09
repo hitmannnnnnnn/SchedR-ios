@@ -150,11 +150,10 @@ struct HomeView: View {
     // MARK: - 功能格子
 
     private var functionGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 14) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
             gridLink("空闲教室", icon: "door.left.hand.open") { FreeClassroomView() }
             gridLink("座位预约", icon: "chair.lounge") { SeatListView() }
-            gridLink("喝水", icon: "drop.fill") { UJingServiceView(destination: .water) }
-            gridLink("洗澡", icon: "shower.fill") { UJingServiceView(destination: .shower) }
+            gridLink("U净", icon: "washer") { UJingView() }
             gridLink("好友课表", icon: "person.2") { FriendsView() }
             gridLink("扫一扫", icon: "qrcode.viewfinder") { ScannerView() }
             gridLink("快递取件", icon: "shippingbox") { ExpressView() }
@@ -167,22 +166,23 @@ struct HomeView: View {
         NavigationLink {
             destination()
         } label: {
-            VStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 32))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(height: 42)
-                Text(title)
-                    .font(.callout)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(maxHeight: .infinity)
-            .frame(minHeight: 150)
-            .aspectRatio(1, contentMode: .fit)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    VStack(spacing: 8) {
+                        Image(systemName: icon)
+                            .font(.system(size: 36))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(height: 44)
+                        Text(title)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .padding(.horizontal, 4)
+                }
         }
         .buttonStyle(.plain)
     }
