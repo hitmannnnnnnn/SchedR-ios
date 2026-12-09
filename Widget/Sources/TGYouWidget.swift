@@ -40,7 +40,6 @@ struct ScheduleWidgetView: View {
     private let accent = Color(red: 0.65, green: 0.43, blue: 0.95)
     private var compact: Bool { family == .systemSmall }
     private var current: Bool { entry.sharedContainerAvailable && entry.snapshot.isCurrent(on: entry.date) }
-    private var unavailable: Bool { !entry.sharedContainerAvailable }
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 9) {
@@ -82,10 +81,6 @@ struct ScheduleWidgetView: View {
                     .padding(.vertical, 5)
                     .background(accent.opacity(0.12), in: Capsule())
                     .fixedSize()
-            } else {
-                Text("周次不可用")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -94,15 +89,15 @@ struct ScheduleWidgetView: View {
         HStack(spacing: compact ? 0 : 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Spacer(minLength: 0)
-                Image(systemName: unavailable ? "lock" : (current ? "sun.max" : "arrow.triangle.2.circlepath"))
+                Image(systemName: current ? "sun.max" : "arrow.triangle.2.circlepath")
                     .font(.system(size: compact ? 22 : 25, weight: .medium))
                     .foregroundStyle(accent)
                     .padding(.bottom, 2)
-                Text(unavailable ? "无法共享日程" : (current ? "今天没有课" : "日程待同步"))
+                Text(current ? "今天没有课" : "日程待同步")
                     .font(.system(size: compact ? 18 : 22, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(unavailable ? "当前签名不支持 App Group" : (current ? "留一点时间给自己" : "打开 TGYou 更新日程"))
+                Text(current ? "留一点时间给自己" : "打开 TGYou 更新日程")
                     .font(.system(size: compact ? 10 : 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
