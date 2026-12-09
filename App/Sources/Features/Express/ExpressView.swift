@@ -30,7 +30,11 @@ final class ExpressModel {
             .filter { platform.accepts(domain: $0.domain) }.map(ExpressCookie.init)
         guard platform.hasCredential(wanted) else { loginError = "尚未取得平台登录态，请完成官方页面登录"; return }
         do {
-            try ExpressCredentials.save(wanted, platform: platform)
+            guard let agent = try await webView.evaluateJavaScript("navigator.userAgent") as? String,
+                  !agent.isEmpty, agent.count < 1024, !agent.contains("\n"), !agent.contains("\r") else {
+                throw ExpressFailure.message("未取得本机浏览器信息，请重试")
+            }
+            try ExpressCredentials.save(wanted, platform: platform, userAgent: agent)
             showLogin = false
             await refresh()
         } catch { loginError = error.localizedDescription }

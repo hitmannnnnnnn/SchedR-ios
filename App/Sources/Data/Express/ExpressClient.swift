@@ -14,9 +14,11 @@ actor ExpressClient {
     let platform: ExpressPlatform
     private let session: URLSession
     private let signatureProvider: @MainActor @Sendable () async throws -> String
+    private let userAgent: String
 
     init(platform: ExpressPlatform, cookies: [ExpressCookie], signatureProvider: @escaping @MainActor @Sendable () async throws -> String = { throw ExpressFailure.message("拼多多校验引擎不可用") }) {
         self.platform = platform; self.signatureProvider = signatureProvider
+        self.userAgent = ExpressCredentials.userAgent(platform)
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 35
@@ -38,10 +40,21 @@ actor ExpressClient {
         req.httpMethod = body == nil ? "GET" : "POST"
         req.httpBody = body
         req.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        // 使用用户刚刚登录的本机WebKit实际UA，不使用上游模拟微信的固定UA。
+        if !userAgent.isEmpty { req.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw ExpressFailure.message("平台未返回HTTP响应") }
-        guard (200..<300).contains(http.statusCode) else { throw ExpressFailure.message("\(platform.title)查询失败：HTTP \(http.statusCode)") }
+        guard (200..<300).contains(http.statusCode) else {
+            let failure = try? ExpressParser.object(data)
+            let code = ExpressParser.text(failure?["error_code"] ?? failure?["errorCode"])
+            let message = ExpressParser.text(failure?["error_msg"] ?? failure?["errorMessage"])
+            throw ExpressFailure.message("\(platform.title)：HTTP \(http.statusCode) \(code) \(message)")
+        }
+        if platform == .jd, let array = try JSONSerialization.jsonObject(with: data) as? [Any] {
+            // 京东上游按任意JSON层级提取identityCode，保留数组响应的原始层级。
+            return ["responseArray": array]
+        }
         let object = try ExpressParser.object(data)
         return object
     }
@@ -93,7 +106,9 @@ actor ExpressClient {
                                        "Origin": "https://mcs-mimp-web.sf-express.com",
                                        "Referer": "https://mcs-mimp-web.sf-express.com/origin/a/mimp-member-right/campusZoneId"])
         guard object["success"] as? Bool == true else {
-            throw ExpressFailure.message("顺丰：\(ExpressParser.text(object["errorCode"])) \(ExpressParser.text(object["errorMessage"] ?? object["message"]))")
+            let code = ExpressParser.text(object["errorCode"])
+            let message = ExpressParser.text(object["errorMessage"] ?? object["message"])
+            throw ExpressFailure.message("顺丰：\(code) \(message.isEmpty ? "平台拒绝查询，请重新登录" : message)")
         }
         return object
     }

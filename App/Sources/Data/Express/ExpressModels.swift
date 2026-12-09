@@ -60,19 +60,31 @@ struct ExpressCookie: Codable {
 /// 快递登录态独立存入Keychain，不进入JSON备份及诊断日志。
 enum ExpressCredentials {
     private static let service = "com.schedr.express"
+    private struct Session: Codable {
+        var cookies: [ExpressCookie]
+        var userAgent: String
+    }
     private static func query(_ platform: ExpressPlatform) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
          kSecAttrAccount as String: platform.rawValue]
     }
-    static func load(_ platform: ExpressPlatform) -> [ExpressCookie] {
+    private static func session(_ platform: ExpressPlatform) -> Session? {
         var q = query(platform); q[kSecReturnData as String] = true
         var result: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
-              let cookies = try? JSONDecoder().decode([ExpressCookie].self, from: data) else { return [] }
-        return cookies.filter { platform.accepts(domain: $0.domain) && $0.isValid }
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        if let record = try? JSONDecoder().decode(Session.self, from: data) { return record }
+        // 兼容开发版数组格式；缺UA不伪造客户端。
+        guard let cookies = try? JSONDecoder().decode([ExpressCookie].self, from: data) else { return nil }
+        return Session(cookies: cookies, userAgent: "")
     }
-    static func save(_ cookies: [ExpressCookie], platform: ExpressPlatform) throws {
-        let data = try JSONEncoder().encode(cookies.filter { platform.accepts(domain: $0.domain) && $0.isValid })
+    static func load(_ platform: ExpressPlatform) -> [ExpressCookie] {
+        (session(platform)?.cookies ?? []).filter { platform.accepts(domain: $0.domain) && $0.isValid }
+    }
+    static func userAgent(_ platform: ExpressPlatform) -> String { session(platform)?.userAgent ?? "" }
+    static func save(_ cookies: [ExpressCookie], platform: ExpressPlatform, userAgent: String? = nil) throws {
+        let record = Session(cookies: cookies.filter { platform.accepts(domain: $0.domain) && $0.isValid },
+                             userAgent: userAgent ?? self.userAgent(platform))
+        let data = try JSONEncoder().encode(record)
         let q = query(platform)
         var status = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
