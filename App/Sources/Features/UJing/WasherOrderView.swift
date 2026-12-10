@@ -54,7 +54,8 @@ struct WasherOrderView: View {
                     } else {
                         Text("订单状态待刷新").foregroundStyle(.secondary)
                     }
-                    Text(state.summaryText).font(.subheadline)
+                    Text("下单选择：\(state.summaryText)").font(.subheadline)
+                    LabeledContent("支付", value: state.paymentConfirmed ? "已确认" : "待确认")
                     Button("刷新订单状态") { Task { await state.refreshCurrentOrder() } }
                         .disabled(state.busy)
                     if !state.paymentConfirmed && !state.orderClosed {
@@ -68,7 +69,7 @@ struct WasherOrderView: View {
                 }
             }
 
-            if let device = state.device {
+            if let device = state.device, state.orderID.isEmpty {
                 Section {
                     LabeledContent("状态", value: device.orderEnabled ? "可下单" : (device.reason.isEmpty ? "不可用" : device.reason))
                 } header: {
@@ -164,6 +165,7 @@ struct WasherOrderView: View {
             }
             if !state.paymentConfirmed && !state.orderClosed && (!state.orderID.isEmpty || !state.programs.isEmpty) {
                 Section {
+                    if state.orderID.isEmpty {
                     Button {
                         state.confirmOrder = true
                     } label: {
@@ -177,14 +179,12 @@ struct WasherOrderView: View {
                         }
                     }
                     .disabled(state.busy || !state.orderID.isEmpty || state.selected == nil || !(state.device?.orderEnabled ?? false))
+                    }
 
                     if !state.orderID.isEmpty && state.channels.isEmpty {
                         Button("重试读取支付渠道") {
                             Task {
-                                await state.loadChannels()
-                                if let channel = state.channels.first {
-                                    await state.prepareAlipay(channel: channel)
-                                }
+                                await state.retryPayment()
                             }
                         }.disabled(state.busy)
                     }
@@ -192,7 +192,7 @@ struct WasherOrderView: View {
                     if !state.channels.isEmpty {
                         ForEach(state.channels) { channel in
                             Button {
-                                Task { await state.prepareAlipay(channel: channel) }
+                                Task { await state.retryPayment(preferred: channel.channel) }
                             } label: {
                                 Label("用\(channel.name)支付", systemImage: "creditcard")
                             }
@@ -257,7 +257,7 @@ struct WasherOrderView: View {
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in
             if scenePhase == .active && !state.orderID.isEmpty {
-                Task { await state.refreshCurrentOrder() }
+                Task { await state.refreshCurrentOrder(invalidatePaymentLinks: false) }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -403,12 +403,11 @@ final class WasherOrderState: ObservableObject {
         alipayTargets = []
         save()
     }
-    func refreshCurrentOrder() async {
+    func refreshCurrentOrder(invalidatePaymentLinks: Bool = true) async {
         guard let account, !busy else { return }
         busy = true
         failed = false
-        alipayURL = nil
-        alipayTargets = []
+        if invalidatePaymentLinks { alipayURL = nil; alipayTargets = [] }
         defer { busy = false }
         do {
             let result = try await UJingAPI.washerHistory(token: account.token)
@@ -429,8 +428,10 @@ final class WasherOrderState: ObservableObject {
                     throw UJingAPIErrorForWasher.message("支付状态查询失败（code \(status.code)）：\(status.message)")
                 }
                 paymentConfirmed = WasherOrder.paidFromStatus(status)
-                alipayURL = nil
-                alipayTargets = []
+                if paymentConfirmed || orderClosed || invalidatePaymentLinks {
+                    alipayURL = nil
+                    alipayTargets = []
+                }
                 message = paymentConfirmed ? "支付已确认" : "未确认支付，可重新获取支付宝支付信息。"
                 failed = false
             }
@@ -439,12 +440,14 @@ final class WasherOrderState: ObservableObject {
             failed = true
         }
     }
-    func retryPayment() async {
+    func retryPayment(preferred: String? = nil) async {
         guard !busy, !orderID.isEmpty, !paymentConfirmed else { return }
         await refreshCurrentOrder()
         guard !paymentConfirmed, !orderClosed, !failed else { return }
         await loadChannels()
-        if let channel = channels.first { await prepareAlipay(channel: channel) }
+        if let channel = channels.first(where: { $0.channel == preferred }) ?? channels.first {
+            await prepareAlipay(channel: channel)
+        }
     }
 
     func scan() async {
