@@ -73,6 +73,7 @@ final class AppModel {
         cache: ScheduleCache = ScheduleCache(),
         repository: ScheduleRepository? = nil
     ) {
+        RetiredPowerPaymentCleanup.clear()
         self.settingsStore = settingsStore
         self.cache = cache
         self.repository = repository ?? ScheduleRepository(
@@ -472,7 +473,7 @@ final class AppModel {
     }
 
     func signOut() {
-        PowerPaymentCredentials.clear()
+        RetiredPowerPaymentCleanup.clear()
         settingsStore.update { settings in
             settings.account = ""
             settings.passwordEnc = ""

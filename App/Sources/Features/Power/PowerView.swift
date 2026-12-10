@@ -199,14 +199,6 @@ struct PowerView: View {
                 }
             }
 
-            Section {
-                NavigationLink {
-                    PowerPaymentView()
-                } label: {
-                    Label("电费缴纳", systemImage: "creditcard")
-                }
-            }
-
             trendSection
 
             if let error = model.errorText {
