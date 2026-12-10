@@ -49,7 +49,7 @@
 - **座位预约**：改用起始时间、结束时间；修正三位座位编号的占用匹配，计入停用座位，查询失败时禁止选座。
 - **校园信息**：今日课程、电量摘要，以及两排三列的六个入口；日程从今日课程卡片进入。
 
-最近一次[编译与测试](https://github.com/hitmannnnnnnn/TGYou/actions/runs/48477881462)通过：**773 项测试，3 项跳过，0 失败**；Python 协议自检通过。[对应 IPA 构建](https://github.com/hitmannnnnnnn/TGYou/actions/runs/48477881583)已核验包含 66 个真机 Python 扩展、0 个模拟器扩展。
+最近一次[编译与测试](https://github.com/hitmannnnnnnn/TGYou/actions/runs/48541947703)通过：**774 项测试，3 项跳过，0 失败**；Python 协议自检通过。[对应 IPA 构建](https://github.com/hitmannnnnnnn/TGYou/actions/runs/48541947888)已核验包含 66 个真机 Python 扩展、0 个模拟器扩展。
 
 这些结果验证编译、解析和业务逻辑，不代表所有外部平台、所有设备场景都已通过真机验收。
 
