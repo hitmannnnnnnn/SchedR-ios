@@ -7,7 +7,11 @@ enum WeComPaymentLink {
         var components = URLComponents()
         components.scheme = "wxwork"
         components.host = "openurl"
-        components.queryItems = [URLQueryItem(name: "url", value: paymentPage.absoluteString)]
+        // 与文档 encodeURIComponent 示例一致：完整编码嵌套网址，不能保留 : / ? =。
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let encoded = paymentPage.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed)!
+        components.percentEncodedQuery = "url=" + encoded
         return components.url!
     }
 }
