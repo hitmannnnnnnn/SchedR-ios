@@ -9,6 +9,7 @@ struct PowerView: View {
     @State private var model = PowerModel()
     @State private var account: String = ""
     @State private var password: String = ""
+    @State private var paymentLaunchFailed = false
 
     var body: some View {
         Group {
@@ -23,6 +24,11 @@ struct PowerView: View {
         .task { await model.refreshIfDue() }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
             Task { await model.refreshIfDue() }
+        }
+        .alert("无法打开企业微信", isPresented: $paymentLaunchFailed) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("请确认已安装企业微信。当前客户端可能不支持从外部打开指定网页，请通过学校官方入口缴费。")
         }
         .navigationTitle("宿舍电费")
         .navigationBarTitleDisplayMode(.inline)
@@ -196,6 +202,17 @@ struct PowerView: View {
             } footer: {
                 if model.config.meterAt > 0 {
                     Text("更新于 \(formatted(model.config.meterAt))")
+                }
+            }
+
+            Section {
+                Button {
+                    UIApplication.shared.open(WeComPaymentLink.launchURL) { accepted in
+                        // 系统接收唤起请求不代表已经到达缴费页，更不代表付款成功。
+                        if !accepted { paymentLaunchFailed = true }
+                    }
+                } label: {
+                    Label("缴费（企业微信）", systemImage: "arrow.up.forward.app")
                 }
             }
 
