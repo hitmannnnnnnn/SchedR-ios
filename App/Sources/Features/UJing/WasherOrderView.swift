@@ -233,13 +233,7 @@ struct WasherOrderView: View {
 
             Section {
                 NavigationLink("最近的洗衣订单") {
-                    List(state.history) { order in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(order.deviceText)
-                            Text(order.statusText).foregroundStyle(.secondary)
-                            Text(order.createAtText).font(.caption)
-                        }
-                    }.navigationTitle("洗衣订单")
+                    WasherHistoryView(state: state)
                 }
             }
 
@@ -392,6 +386,25 @@ final class WasherOrderState: ObservableObject {
     func removeFavorite(_ id: String) {
         favorites.removeAll { $0.id == id }
         save()
+    }
+    func openHistoryOrder(_ order: UJingModels.WasherOrder) -> Bool {
+        guard !busy, orderID.isEmpty || orderID == String(order.id) else {
+            message = "请先查看或完成当前订单。"
+            return false
+        }
+        orderID = String(order.id)
+        currentOrder = order
+        device = nil
+        selected = nil
+        programs = []
+        addonSelection = [:]
+        channels = []
+        alipayURL = nil
+        alipayTargets = []
+        paymentConfirmed = false
+        saved.draft = WasherDraft(orderID: orderID, qr: "", device: nil, program: nil, addons: [:])
+        save()
+        return true
     }
     func finishOrder() {
         orderID = ""
@@ -672,4 +685,23 @@ final class WasherOrderState: ObservableObject {
 private enum UJingAPIErrorForWasher: LocalizedError {
     case message(String)
     var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
+}
+
+private struct WasherHistoryView: View {
+    @ObservedObject var state: WasherOrderState
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        List(state.history) { order in
+            Button {
+                if state.openHistoryOrder(order) { dismiss() }
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(order.deviceText).foregroundStyle(.primary)
+                    Text(order.statusText).foregroundStyle(.secondary)
+                    Text(order.createAtText).font(.caption).foregroundStyle(.secondary)
+                }
+            }.disabled(state.busy || (!state.orderID.isEmpty && state.orderID != String(order.id)))
+        }
+        .navigationTitle("洗衣订单")
+    }
 }
