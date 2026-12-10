@@ -8,7 +8,7 @@ import Foundation
 /// （上游 `submitWasherStoreOrder` 就是这么拼的），不是放进数组。
 enum WasherAddons {
 
-    struct Option: Identifiable, Equatable {
+    struct Option: Codable, Identifiable, Equatable {
         var id: Int
         var name: String
         /// 单位分
@@ -19,7 +19,7 @@ enum WasherAddons {
         }
     }
 
-    struct Feature: Identifiable, Equatable {
+    struct Feature: Codable, Identifiable, Equatable {
         /// 下单时用的字段名
         var key: String
         var name: String

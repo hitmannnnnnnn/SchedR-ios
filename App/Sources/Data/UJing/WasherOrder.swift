@@ -13,7 +13,7 @@ import Foundation
 struct WasherOrder {
 
     /// 扫码结果
-    struct Device: Equatable {
+    struct Device: Codable, Equatable {
         var deviceID: String = ""
         var deviceTypeID: Int = 0
         var storeID: String = ""
@@ -24,7 +24,7 @@ struct WasherOrder {
     }
 
     /// 一个洗衣套餐
-    struct Program: Identifiable, Equatable {
+    struct Program: Codable, Identifiable, Equatable {
         var id: Int64
         var name: String
         /// 单价（分）
