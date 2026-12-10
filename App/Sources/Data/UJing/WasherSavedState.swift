@@ -9,8 +9,8 @@ struct SavedWasher: Codable, Identifiable, Equatable {
 struct WasherDraft: Codable, Equatable {
     var orderID: String
     var qr: String
-    var device: WasherOrder.Device
-    var program: WasherOrder.Program
+    var device: WasherOrder.Device?
+    var program: WasherOrder.Program?
     var addons: [String: Int]
 }
 struct WasherSavedState: Codable, Equatable {

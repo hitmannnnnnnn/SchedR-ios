@@ -54,7 +54,9 @@ struct WasherOrderView: View {
                     } else {
                         Text("订单状态待刷新").foregroundStyle(.secondary)
                     }
-                    Text("下单选择：\(state.summaryText)").font(.subheadline)
+                    if state.selected != nil {
+                        Text("下单选择：\(state.summaryText)").font(.subheadline)
+                    }
                     LabeledContent("支付", value: state.paymentConfirmed ? "已确认" : "待确认")
                     Button("刷新订单状态") { Task { await state.refreshCurrentOrder() } }
                         .disabled(state.busy)
@@ -416,8 +418,8 @@ final class WasherOrderState: ObservableObject {
             }
             history = UJingModels.washerOrders(result)
             currentOrder = history.first { String($0.id) == orderID }
-            if let order = currentOrder, let draft = saved.draft, !order.deviceText.isEmpty {
-                if let index = favorites.firstIndex(where: { $0.id == draft.device.deviceID }) {
+            if let order = currentOrder, let device = saved.draft?.device, !order.deviceText.isEmpty {
+                if let index = favorites.firstIndex(where: { $0.id == device.deviceID }) {
                     favorites[index].name = order.deviceText
                     save()
                 }
@@ -564,9 +566,20 @@ final class WasherOrderState: ObservableObject {
                 return
             }
             orderID = id
-            saved.draft = WasherDraft(orderID: id, qr: qrText, device: device,
-                                     program: selected, addons: addonSelection)
+            // 已存在订单不能冒用本次所选机器和套餐，按订单号恢复服务端信息。
+            saved.draft = WasherDraft(orderID: id, qr: result.ok ? qrText : "",
+                                     device: result.ok ? device : nil,
+                                     program: result.ok ? selected : nil,
+                                     addons: result.ok ? addonSelection : [:])
+            if !result.ok {
+                self.device = nil
+                self.selected = nil
+                addonSelection = [:]
+                programs = []
+            }
             save()
+            await loadHistory()
+            currentOrder = history.first { String($0.id) == id }
             message = "已下单（\(id)），正在获取支付信息…"
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
