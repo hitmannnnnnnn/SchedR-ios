@@ -135,7 +135,7 @@ struct WasherOrderView: View {
                             Spacer()
                         }
                     }
-                    .disabled(state.busy || state.selected == nil || !(state.device?.orderEnabled ?? false))
+                    .disabled(state.busy || !state.orderID.isEmpty || state.selected == nil || !(state.device?.orderEnabled ?? false))
 
                     if state.wechatURL != nil {
                         Button {
@@ -152,7 +152,18 @@ struct WasherOrderView: View {
                         .disabled(state.busy)
                     }
 
-                    if state.channels.count > 1 {
+                    if !state.orderID.isEmpty && state.channels.isEmpty {
+                        Button("重试读取支付渠道") {
+                            Task {
+                                await state.loadChannels()
+                                if let channel = state.channels.first {
+                                    await state.prepareAlipay(channel: channel.channel)
+                                }
+                            }
+                        }.disabled(state.busy)
+                    }
+
+                    if !state.channels.isEmpty {
                         ForEach(state.channels) { channel in
                             Button {
                                 Task { await state.prepareAlipay(channel: channel.channel) }
@@ -243,7 +254,7 @@ struct WasherOrderView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("\(state.summaryText)。下单后会跳到支付宝付款。")
+            Text("\(state.summaryText)。创建订单后读取官方支付信息，付款需你确认。")
         }
         .sheet(isPresented: $state.showScanner) {
             ScannerView { code in
@@ -391,7 +402,7 @@ final class WasherOrderState: ObservableObject {
     }
 
     func createOrder() async {
-        guard let account, let device, let selected else { return }
+        guard !busy, orderID.isEmpty, let account, let device, let selected else { return }
         busy = true
         failed = false
         stepText = "下单…"
@@ -441,16 +452,24 @@ final class WasherOrderState: ObservableObject {
     /// 下拉：这一单可用哪些支付渠道
     func loadChannels() async {
         guard let account, !orderID.isEmpty else { return }
-        guard let result = try? await UJingAPI.payMethods(
-            token: account.token, orderID: orderID,
-            subjectID: account.serviceSubjectID,
-            deviceID: device?.deviceID ?? ""
-        ) else {
-            channels = WasherOrder.fallbackChannels
-            return
+        busy = true
+        stepText = "读取支付渠道…"
+        defer { busy = false; stepText = "" }
+        do {
+            let result = try await UJingAPI.payMethods(
+                token: account.token, orderID: orderID,
+                subjectID: account.serviceSubjectID, deviceID: device?.deviceID ?? ""
+            )
+            channels = result.ok ? WasherOrder.payChannels(result) : []
+            if channels.isEmpty {
+                message = "支付渠道不可用（code \(result.code)）：\(result.message.isEmpty ? "未返回可用渠道" : result.message)"
+                failed = true
+            }
+        } catch {
+            channels = []
+            message = "支付渠道查询失败：\(error.localizedDescription)"
+            failed = true
         }
-        let parsed = WasherOrder.payChannels(result)
-        channels = parsed.isEmpty ? WasherOrder.fallbackChannels : parsed
     }
 
     /// 下单后直接取支付宝支付参数（洗衣机只走支付宝，没有小票余额这条路）
@@ -481,8 +500,15 @@ final class WasherOrderState: ObservableObject {
             }
             switch WasherOrder.payOutcome(result) {
             case .paid:
-                message = "支付成功"
-                failed = false
+                // skipPay/jumpToQuery 只是查询提示，不能据此宣称支付成功。
+                let status = try await UJingAPI.lastPayStatus(token: account.token, orderID: orderID)
+                if WasherOrder.paidFromStatus(status) {
+                    message = "支付成功"
+                    failed = false
+                } else {
+                    message = "尚未确认支付（code \(status.code)）：\(status.message)"
+                    failed = true
+                }
                 alipayURL = nil
             case .needsAlipay(let orderInfo, let url):
                 let candidates = AlipayLauncher.targets(orderInfo: orderInfo, url: url)

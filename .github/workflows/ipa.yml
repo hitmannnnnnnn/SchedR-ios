@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：删除不可用电费缴纳功能验收包
+# 触发：恢复U净洗衣入口与真实支付状态验收包
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。

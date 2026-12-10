@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// U净：登录、余额与洗澡/喝水入口。
+/// U净：登录、余额与洗澡/喝水/洗衣入口。
 ///
 /// 主页只留账号和分类入口，各业务的具体内容都在自己的页面里：
 /// 洗澡 → `ShowerView`，洗衣服 → `WasherOrderView`，
 /// 喝水 → `WaterTakeView`，吹头发 → `DryerOrderView`。
 enum UJingDestination: Hashable {
-    case water, shower
+    case water, shower, washer
 }
 
 /// 首页业务入口直接显示目标页；未登录时只显示登录表单。
@@ -17,8 +17,11 @@ struct UJingServiceView: View {
     var body: some View {
         Group {
             if loggedIn {
-                if destination == .water { WaterTakeView() }
-                else { ShowerView() }
+                switch destination {
+                case .water: WaterTakeView()
+                case .shower: ShowerView()
+                case .washer: WasherOrderView()
+                }
             } else {
                 UJingView(loginOnly: true, onAuthenticated: { loggedIn = true })
             }
@@ -86,8 +89,11 @@ struct UJingView: View {
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $destination) { target in
-            if target == .water { WaterTakeView() }
-            else { ShowerView() }
+            switch target {
+            case .water: WaterTakeView()
+            case .shower: ShowerView()
+            case .washer: WasherOrderView()
+            }
         }
         .refreshable { reloadBalance() }
         .task {
@@ -247,6 +253,7 @@ struct UJingView: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                 categoryButton("洗澡", icon: "shower.fill", target: .shower)
                 categoryButton("喝水", icon: "drop.fill", target: .water)
+                categoryButton("洗衣", icon: "washer.fill", target: .washer)
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
