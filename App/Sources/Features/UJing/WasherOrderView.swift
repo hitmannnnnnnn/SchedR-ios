@@ -354,6 +354,12 @@ final class WasherOrderState: ObservableObject {
         busy = true
         failed = false
         orderID = ""
+        channels = []
+        alipayURL = nil
+        alipayTargets = []
+        wechatURL = nil
+        attempt = 0
+        payRaw = ""
         programs = []
         selected = nil
         device = nil
@@ -363,7 +369,7 @@ final class WasherOrderState: ObservableObject {
         do {
             let result = try await UJingAPI.washerScan(token: account.token, qrCode: qr)
             guard let parsed = WasherOrder.device(result) else {
-                message = result.message.isEmpty ? "未识别到洗衣机" : result.message
+                message = "设备识别失败（code \(result.code)）：\(result.message.isEmpty ? "未返回可用设备" : result.message)"
                 failed = true
                 return
             }
@@ -425,13 +431,13 @@ final class WasherOrderState: ObservableObject {
                 token: account.token, body: payload
             )
             guard result.ok || result.code == 1703 else {
-                message = result.message.isEmpty ? "下单失败（\(result.code)）" : result.message
+                message = "下单失败（code \(result.code)）：\(result.message)"
                 failed = true
                 return
             }
             let id = WasherOrder.orderID(result)
             guard !id.isEmpty else {
-                message = "下单成功但服务端没返回订单号"
+                message = "服务端未返回可用订单号（code \(result.code)）：\(result.message)"
                 failed = true
                 return
             }
@@ -478,6 +484,10 @@ final class WasherOrderState: ObservableObject {
         busy = true
         failed = false
         stepText = "获取支付信息…"
+        alipayURL = nil
+        alipayTargets = []
+        wechatURL = nil
+        attempt = 0
         defer { busy = false; stepText = "" }
 
         do {
