@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：洗衣持久恢复、历史订单查看与常用设备最终验收包
+# 触发：常用洗衣机名称迁移与重命名验收包
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。

@@ -10,6 +10,9 @@ struct WasherOrderView: View {
     @Environment(AppModel.self) private var model
     @StateObject private var state = WasherOrderState()
     @Environment(\.scenePhase) private var scenePhase
+    @State private var namingID: String?
+    @State private var showNaming = false
+    @State private var namingText = ""
 
     var body: some View {
         Form {
@@ -33,12 +36,17 @@ struct WasherOrderView: View {
             if !state.favorites.isEmpty {
                 Section("常用洗衣机") {
                     ForEach(state.favorites) { washer in
-                        Button(washer.name) {
+                        Button(washer.displayName) {
                             state.qrText = washer.qr
                             Task { await state.scan() }
                         }.disabled(state.busy || !state.orderID.isEmpty)
-                        .swipeActions {
+                        .swipeActions(allowsFullSwipe: false) {
                             Button("删除", role: .destructive) { state.removeFavorite(washer.id) }
+                            Button("重命名") {
+                                namingText = washer.displayName
+                                namingID = washer.id
+                                showNaming = true
+                            }.tint(.blue)
                         }
                     }
                 }
@@ -262,6 +270,14 @@ struct WasherOrderView: View {
                 Task { await state.refreshCurrentOrder() }
             }
         }
+        .alert("洗衣机名称", isPresented: $showNaming) {
+            TextField("名称", text: $namingText)
+            Button("保存") {
+                if let id = namingID { state.renameFavorite(id, name: namingText) }
+                namingID = nil
+            }
+            Button("取消", role: .cancel) { namingID = nil }
+        }
         .confirmationDialog(
             "确定下单？",
             isPresented: $state.confirmOrder,
@@ -383,6 +399,12 @@ final class WasherOrderState: ObservableObject {
             failed = true
         }
     }
+    func renameFavorite(_ id: String, name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = favorites.firstIndex(where: { $0.id == id }) else { return }
+        favorites[index].customName = name
+        save()
+    }
     func removeFavorite(_ id: String) {
         favorites.removeAll { $0.id == id }
         save()
@@ -499,10 +521,10 @@ final class WasherOrderState: ObservableObject {
                 return
             }
             device = parsed
-            // 与历史订单字段兼容；扫码未返回名称时明确使用设备标识，不编造名称。
+            // 与历史订单字段兼容；扫码未返回名称时使用本机别名，不把设备标识展示为名称。
             let payload = result.object?["result"] as? [String: Any] ?? [:]
             let parts = [payload["storeName"] as? String ?? "", payload["deviceNo"] as? String ?? ""].filter { !$0.isEmpty }
-            let name = parts.isEmpty ? "洗衣机（\(parsed.deviceID)）" : parts.joined(separator: " · ")
+            let name = parts.isEmpty ? SavedWasher.nextLocalName(in: favorites) : parts.joined(separator: " · ")
             if !parsed.deviceID.isEmpty {
                 let favorite = SavedWasher(id: parsed.deviceID, qr: qr, name: name)
                 if let index = favorites.firstIndex(where: { $0.id == favorite.id }) {
