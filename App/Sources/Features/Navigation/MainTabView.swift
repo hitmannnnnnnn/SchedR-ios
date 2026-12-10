@@ -261,28 +261,6 @@ struct ProfileView: View {
                     }
                 }
 
-                Section("数据") {
-                    NavigationLink {
-                        BackupView()
-                    } label: {
-                        Label("备份与恢复", systemImage: "externaldrive")
-                    }
-                }
-
-                Section {
-                    Button(role: .destructive) {
-                        model.signOut()
-                    } label: {
-                        Label("退出登录并清除本机数据", systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                }
-
-                Section {
-                    Text(AppInfo.detailLine())
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
             }
             .navigationTitle("我的")
 

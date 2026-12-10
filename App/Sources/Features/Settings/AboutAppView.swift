@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AboutAppView: View {
+    @Environment(AppModel.self) private var model
     var body: some View {
         List {
             Section {
@@ -23,6 +24,20 @@ struct AboutAppView: View {
                 Text("课表、空闲教室、座位预约与校园生活服务。")
                 Link("项目主页", destination: URL(string: "https://github.com/hitmannnnnnnn/TGYou")!)
                 Link("反馈问题", destination: URL(string: "https://github.com/hitmannnnnnnn/TGYou/issues")!)
+            }
+            Section("数据") {
+                NavigationLink {
+                    BackupView()
+                } label: {
+                    Label("备份与恢复", systemImage: "externaldrive")
+                }
+            }
+            Section {
+                Button(role: .destructive) {
+                    model.signOut()
+                } label: {
+                    Label("退出登录并清除本机数据", systemImage: "rectangle.portrait.and.arrow.right")
+                }
             }
             Section("开源致谢") {
                 Link("SchedR 原项目", destination: URL(string: "https://gitee.com/A3238267611/SchedR")!)

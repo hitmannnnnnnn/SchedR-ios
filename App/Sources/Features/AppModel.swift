@@ -472,6 +472,7 @@ final class AppModel {
     }
 
     func signOut() {
+        PowerPaymentCredentials.clear()
         settingsStore.update { settings in
             settings.account = ""
             settings.passwordEnc = ""
