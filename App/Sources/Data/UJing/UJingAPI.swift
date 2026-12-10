@@ -317,11 +317,11 @@ enum UJingAPI {
 
     /// 取支付参数。channel = "ticketPay"（小票余额）或 "alipay"。
     static func washerPayArguments(
-        token: String, orderID: String, channel: String
+        token: String, orderID: String, channel: String, branchType: Int = 0
     ) async throws -> UJingResult {
         let path = "payment/arguments?channel=\(channel)&orderId=\(orderID)"
             + "&payVersion=1&couponId=&isUseRedPacket=false&redPacketId=0"
-            + "&alipayF2FNoAds=false&branchType=0&jumpToAliMini=false"
+            + "&alipayF2FNoAds=false&branchType=\(branchType)&jumpToAliMini=false"
         return try await call(
             method: "GET", path: path, appCode: codeWasher, token: token, h5: false
         )

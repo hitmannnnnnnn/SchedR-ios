@@ -339,7 +339,7 @@ final class WasherOrderTests: XCTestCase {
         XCTAssertEqual(channels[2].name, "wechatPay", "没有名称时用渠道名")
     }
 
-    /// 解析不出来时返回空，交由调用方退回候选
+    /// 解析不出来时返回空，不补造可用渠道
     func testEmptyWhenUnrecognised() {
         XCTAssertTrue(WasherOrder.payChannels(
             UJingAPI.UJingResult(code: 0, message: "", data: ["foo": 1])
@@ -349,7 +349,18 @@ final class WasherOrderTests: XCTestCase {
         ).isEmpty)
     }
 
-    func testFallbackChannelsExist() {
-        XCTAssertEqual(WasherOrder.fallbackChannels.map(\.channel), ["alipay", "alipayF2F"])
+    func testAlipayChannelsKeepServerBranchAndExcludeWechat() {
+        // 合成响应：覆盖上游代码使用的 channels 形状，不冒充真实抓包。
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: ["channels": [
+            ["channel": "wechatPay", "name": "微信", "branchType": 1],
+            ["channel": "alipay", "name": "支付宝", "branchType": 2],
+            ["channel": "alipayF2F", "name": "支付宝当面付", "branchType": 7],
+            ["channel": "alipayF2F", "needUpgrade": true, "branchType": 9]
+        ]])
+        let channels = WasherOrder.alipayChannels(WasherOrder.payChannels(result))
+        XCTAssertEqual(channels.map(\.channel), ["alipayF2F", "alipay"])
+        XCTAssertEqual(channels.map(\.branchType), [7, 2])
+        XCTAssertTrue(WasherOrder.alipayChannels([.init(channel: "wechatPay", name: "微信")]).isEmpty)
     }
+
 }

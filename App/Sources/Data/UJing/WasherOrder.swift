@@ -154,20 +154,23 @@ struct WasherOrder {
     struct PayChannel: Identifiable, Equatable {
         var channel: String
         var name: String
-        var id: String { channel }
+        var branchType: Int = 0
+        var needUpgrade: Bool = false
+        var id: String { "\(channel)|\(branchType)" }
     }
 
     /// 从 `payment/methods` 的响应里解析渠道。
     ///
-    /// 真实结构我没有样本，所以按常见字段名容错（channel/code/payChannel/type + name/title），
-    /// 解析不出来时返回空数组，由调用方退回「已知候选」。
+    /// 兼容上游 UJingViewModel 使用的 data.channels，保留旧格式兼容。
+    /// 尚无本轮真实渠道响应，合成测试不作为抓包；解析失败不补渠道。
     static func payChannels(_ result: UJingAPI.UJingResult) -> [PayChannel] {
         guard result.ok, let data = result.data else { return [] }
         let array: [Any]
         if let list = data as? [Any] {
             array = list
         } else if let object = data as? [String: Any] {
-            array = (object["list"] as? [Any])
+            array = (object["channels"] as? [Any])
+                ?? (object["list"] as? [Any])
                 ?? (object["methods"] as? [Any])
                 ?? (object["paymentMethods"] as? [Any])
                 ?? []
@@ -184,15 +187,18 @@ struct WasherOrder {
             let name = firstNonEmpty(
                 string(item["name"]), string(item["title"]), string(item["channelName"])
             )
-            return PayChannel(channel: channel, name: name.isEmpty ? channel : name)
+            return PayChannel(channel: channel, name: name.isEmpty ? channel : name,
+                              branchType: int(item["branchType"]), needUpgrade: bool(item["needUpgrade"]))
         }
     }
 
-    /// 服务端没给渠道时的候选（都是上游出现过的真实渠道名）
-    static let fallbackChannels: [PayChannel] = [
-        PayChannel(channel: "alipay", name: "支付宝"),
-        PayChannel(channel: "alipayF2F", name: "支付宝当面付"),
-    ]
+    /// 只保留服务端实际返回且无需升级的支付宝渠道，直达授权链接通道优先。
+    static func alipayChannels(_ channels: [PayChannel]) -> [PayChannel] {
+        channels.filter { !$0.needUpgrade && ["alipayf2f", "alipay"].contains($0.channel.lowercased()) }
+            .sorted { lhs, rhs in
+                lhs.channel.lowercased() == "alipayf2f" && rhs.channel.lowercased() != "alipayf2f"
+            }
+    }
 
     /// 支付参数解读
     static func payOutcome(_ result: UJingAPI.UJingResult) -> PayOutcome {

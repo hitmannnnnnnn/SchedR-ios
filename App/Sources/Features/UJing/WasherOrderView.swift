@@ -137,27 +137,12 @@ struct WasherOrderView: View {
                     }
                     .disabled(state.busy || !state.orderID.isEmpty || state.selected == nil || !(state.device?.orderEnabled ?? false))
 
-                    if state.wechatURL != nil {
-                        Button {
-                            WeChatLauncher.open(state.wechatURL!) { ok in
-                                if !ok {
-                                    state.message = PaymentGuidance.wechatMismatch
-                                    state.failed = true
-                                }
-                            }
-                        } label: {
-                            Label("打开微信支付", systemImage: "message.fill")
-                                .fontWeight(.semibold)
-                        }
-                        .disabled(state.busy)
-                    }
-
                     if !state.orderID.isEmpty && state.channels.isEmpty {
                         Button("重试读取支付渠道") {
                             Task {
                                 await state.loadChannels()
                                 if let channel = state.channels.first {
-                                    await state.prepareAlipay(channel: channel.channel)
+                                    await state.prepareAlipay(channel: channel)
                                 }
                             }
                         }.disabled(state.busy)
@@ -166,7 +151,7 @@ struct WasherOrderView: View {
                     if !state.channels.isEmpty {
                         ForEach(state.channels) { channel in
                             Button {
-                                Task { await state.prepareAlipay(channel: channel.channel) }
+                                Task { await state.prepareAlipay(channel: channel) }
                             } label: {
                                 Label("用\(channel.name)支付", systemImage: "creditcard")
                             }
@@ -198,9 +183,7 @@ struct WasherOrderView: View {
                 } header: {
                     Text("下单与支付")
                 } footer: {
-                    Text(state.orderID.isEmpty
-                         ? PaymentGuidance.shortHint
-                         : PaymentGuidance.detail)
+                    Text("创建订单不代表支付完成，付款结果以服务端查询为准。")
                 }
             }
 
@@ -313,8 +296,6 @@ final class WasherOrderState: ObservableObject {
     @Published var payRaw = ""
     /// 轮换尝试的下一个候选下标
     @Published var attempt = 0
-    /// 微信支付唤起地址
-    @Published var wechatURL: URL?
     /// 最近的洗衣订单（从 U净 主页搬过来）
     @Published var history: [UJingModels.WasherOrder] = []
     /// 这一单可用的支付渠道（服务端给不出就退回已知候选）
@@ -357,7 +338,6 @@ final class WasherOrderState: ObservableObject {
         channels = []
         alipayURL = nil
         alipayTargets = []
-        wechatURL = nil
         attempt = 0
         payRaw = ""
         programs = []
@@ -451,7 +431,7 @@ final class WasherOrderState: ObservableObject {
         // 洗衣机只走支付宝：下单成功后先问可用渠道，再按第一个渠道取参数
         await loadChannels()
         if let first = channels.first {
-            await prepareAlipay(channel: first.channel)
+            await prepareAlipay(channel: first)
         }
     }
 
@@ -466,9 +446,9 @@ final class WasherOrderState: ObservableObject {
                 token: account.token, orderID: orderID,
                 subjectID: account.serviceSubjectID, deviceID: device?.deviceID ?? ""
             )
-            channels = result.ok ? WasherOrder.payChannels(result) : []
+            channels = result.ok ? WasherOrder.alipayChannels(WasherOrder.payChannels(result)) : []
             if channels.isEmpty {
-                message = "支付渠道不可用（code \(result.code)）：\(result.message.isEmpty ? "未返回可用渠道" : result.message)"
+                message = "支付渠道不可用（code \(result.code)）：\(result.message.isEmpty ? "未返回可用支付宝渠道" : result.message)"
                 failed = true
             }
         } catch {
@@ -479,35 +459,21 @@ final class WasherOrderState: ObservableObject {
     }
 
     /// 下单后直接取支付宝支付参数（洗衣机只走支付宝，没有小票余额这条路）
-    func prepareAlipay(channel: String = "alipay") async {
-        guard let account, !orderID.isEmpty else { return }
+    func prepareAlipay(channel: WasherOrder.PayChannel) async {
+        guard let account, !orderID.isEmpty, WasherOrder.alipayChannels([channel]).count == 1 else { return }
         busy = true
         failed = false
         stepText = "获取支付信息…"
         alipayURL = nil
         alipayTargets = []
-        wechatURL = nil
         attempt = 0
         defer { busy = false; stepText = "" }
 
         do {
             let result = try await UJingAPI.washerPayArguments(
-                token: account.token, orderID: orderID, channel: channel
+                token: account.token, orderID: orderID, channel: channel.channel, branchType: channel.branchType
             )
             payRaw = WasherOrder.describe(result)
-            if channel == "wechatPay" {
-                if let params = WeChatLauncher.params(result),
-                   let url = WeChatLauncher.payURL(params) {
-                    wechatURL = url
-                    alipayURL = nil
-                    message = "微信支付参数已就绪，点下面的按钮打开微信。"
-                    failed = false
-                } else {
-                    message = "服务端没有返回可用的微信支付参数（渠道可能未开通）。"
-                    failed = true
-                }
-                return
-            }
             switch WasherOrder.payOutcome(result) {
             case .paid:
                 // skipPay/jumpToQuery 只是查询提示，不能据此宣称支付成功。
