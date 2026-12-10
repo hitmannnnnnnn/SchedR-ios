@@ -150,7 +150,7 @@ struct AppSettings: Codable, Equatable {
     var classReminderBefore: Bool = true
     var classReminderOnStart: Bool = true
     var classReminderOnEnd: Bool = false
-    var classReminderAdvanceMinutes: Int = 10
+    var classReminderAdvanceMinutes: Int = 20
 
     /// 本地隐藏的课程（stableKey 集合，仅影响显示，不影响同步数据）
     var hiddenCourses: Set<String> = []

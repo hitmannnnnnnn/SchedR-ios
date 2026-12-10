@@ -168,8 +168,6 @@ private struct DiscoverRow: View {
 struct ProfileView: View {
     @Environment(AppModel.self) private var model
 
-    @State private var confirmDump = false
-    @State private var dumpResult: String?
 
     private var presetName: String {
         schoolPresets.first { $0.baseUrl == model.settings.baseUrl }?.name
@@ -194,24 +192,10 @@ struct ProfileView: View {
                 }
 
                 Section("同步") {
-                    Button {
-                        model.startSync(captcha: nil)
-                    } label: {
-                        Label("立即重新同步", systemImage: "arrow.clockwise")
-                    }
-                    if case .syncing(let line) = model.phase {
-                        LabeledContent("状态", value: line)
-                            .font(.footnote)
-                    }
                     NavigationLink {
                         SelfCheckView()
                     } label: {
                         Label("启动自检", systemImage: "stethoscope")
-                    }
-                    Button {
-                        confirmDump = true
-                    } label: {
-                        Label("复制原始课表 JSON（排障）", systemImage: "doc.text.magnifyingglass")
                     }
                 }
 
@@ -269,6 +253,14 @@ struct ProfileView: View {
                     }
                 }
 
+                Section {
+                    NavigationLink {
+                        AboutAppView()
+                    } label: {
+                        Label("关于此应用", systemImage: "info.circle")
+                    }
+                }
+
                 Section("数据") {
                     NavigationLink {
                         BackupView()
@@ -293,23 +285,7 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("我的")
-            .alert("导出原始课表 JSON？", isPresented: $confirmDump) {
-                Button("复制", role: .destructive) {
-                    UIPasteboard.general.string = model.rawScheduleDump()
-                    dumpResult = "已复制到剪贴板"
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text(Diagnostics.privacyNote)
-            }
-            .alert("已复制", isPresented: Binding(
-                get: { dumpResult != nil },
-                set: { if !$0 { dumpResult = nil } }
-            )) {
-                Button("好", role: .cancel) { dumpResult = nil }
-            } message: {
-                Text(dumpResult ?? "")
-            }
+
         }
     }
 }

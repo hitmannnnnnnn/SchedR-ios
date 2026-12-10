@@ -6,6 +6,13 @@ import XCTest
 /// 设置是「整体覆盖写」，一旦读写出问题就是用户配置全丢，
 /// 所以这里重点验证**兜底**而不是正常往返。
 final class SettingsStoreTests: XCTestCase {
+    // 合成设置 JSON：新默认与已有用户配置分开验证。
+    func testReminderDefaultAndSavedOverride() throws {
+        XCTAssertEqual(AppSettings().classReminderAdvanceMinutes, 20)
+        let decoder = JSONDecoder()
+        XCTAssertEqual(try decoder.decode(AppSettings.self, from: Data("{}".utf8)).classReminderAdvanceMinutes, 20)
+        XCTAssertEqual(try decoder.decode(AppSettings.self, from: Data("{\"classReminderAdvanceMinutes\":10}".utf8)).classReminderAdvanceMinutes, 10)
+    }
 
     private var directory: URL!
     private var file: URL!
