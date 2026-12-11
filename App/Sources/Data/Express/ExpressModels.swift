@@ -40,6 +40,51 @@ enum ExpressPlatform: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// 承运商公开查件入口，与账户取件平台独立。
+enum ExpressCarrier: String, CaseIterable, Identifiable {
+    case sf, jd, zto, yto, sto, yunda, ems, jt, deppon
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .sf: return "顺丰速运"
+        case .jd: return "京东物流"
+        case .zto: return "中通快递"
+        case .yto: return "圆通速递"
+        case .sto: return "申通快递"
+        case .yunda: return "韵达速递"
+        case .ems: return "中国邮政／EMS"
+        case .jt: return "极兔速递"
+        case .deppon: return "德邦快递"
+        }
+    }
+
+    var trackingURL: URL {
+        let address: String
+        switch self {
+        case .sf: address = "https://www.sf-express.com/mobile/cn/sc/dynamic_functions/waybill/search"
+        case .jd: address = "https://www.jdl.com/orderSearch/"
+        case .zto: address = "https://www.zto.com/"
+        case .yto: address = "https://www.yto.net.cn/ytoExpress/waybill/search/"
+        case .sto: address = "https://www.sto.cn/h5"
+        case .yunda: address = "https://web.yundaex.com/infoInquiry?cid=0&nav_id=262"
+        case .ems: address = "https://www.ems.com.cn/qps/yjcx/"
+        case .jt: address = "https://www.jtexpress.com.cn/"
+        case .deppon: address = "https://www.deppon.com/"
+        }
+        return URL(string: address)!
+    }
+}
+
+enum ExpressWaybill {
+    static func normalized(_ raw: String) -> String? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (6...64).contains(value.utf8.count), value.utf8.contains(where: { (48...57).contains($0) }),
+              value.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }) else { return nil }
+        return value.uppercased()
+    }
+}
+
 enum ExpressRefreshPolicy {
     static let interval: TimeInterval = 60
     static func isFresh(_ updated: Date?, now: Date) -> Bool {
@@ -120,6 +165,7 @@ struct ExpressParcel: Identifiable, Equatable {
     var number: String
     var pickupCode: String
     var summary: String
+    var status: String = ""
 }
 
 enum ExpressFailure: Error, LocalizedError {
@@ -139,6 +185,10 @@ enum ExpressParser {
         if let value = value as? String { return value }
         if let value = value as? NSNumber { return value.stringValue }
         return ""
+    }
+    static func pickupCode(_ value: Any?) -> String {
+        let code = text(value).trimmingCharacters(in: .whitespacesAndNewlines)
+        return code.contains("*") || code.contains("＊") ? "" : code
     }
     static func identity(_ object: [String: Any], platform: ExpressPlatform) throws -> String {
         let code: String
@@ -175,7 +225,7 @@ enum ExpressParser {
                     let no = text(package["waybillNo"])
                     guard !no.isEmpty else { throw ExpressFailure.message("菜鸟包裹缺少运单号") }
                     result.append(ExpressParcel(id: no, station: text(meta["stationName"]), number: no,
-                                                pickupCode: text(package["pickupCode"]), summary: text(package["upCpCode"])))
+                                                pickupCode: pickupCode(package["pickupCode"]), summary: text(package["upCpCode"])))
                 }
             }
         }
@@ -189,8 +239,9 @@ enum ExpressParser {
             let no = text(item["tracking_number"])
             // 上游说明待发货记录尚无运单号，不作为可取包裹。
             guard !no.isEmpty else { return nil }
-            return ExpressParcel(id: no, station: text(item["status_type_desc"]), number: no,
-                                 pickupCode: text(item["pick_code"]), summary: text(item["goods_name"]))
+            return ExpressParcel(id: no, station: "", number: no,
+                                 pickupCode: pickupCode(item["pick_code"]), summary: text(item["goods_name"]),
+                                 status: text(item["status_type_desc"]))
         }
         return (parcels, list.count)
     }
@@ -205,7 +256,7 @@ enum ExpressParser {
                 let no = text(item["tracking_number"])
                 guard !no.isEmpty else { throw ExpressFailure.message("多多驿站包裹缺少运单号") }
                 result.append(ExpressParcel(id: no, station: text(station["company_name"]), number: no,
-                                            pickupCode: text(item["pick_code"]), summary: text(item["shipping_name"])))
+                                            pickupCode: pickupCode(item["pick_code"]), summary: text(item["shipping_name"])))
             }
         }
         return result
@@ -213,19 +264,24 @@ enum ExpressParser {
     static func sfParcels(_ object: [String: Any]) throws -> [ExpressParcel] {
         guard let list = object["obj"] as? [[String: Any]] else { throw ExpressFailure.message("顺丰未返回可识别包裹列表") }
         return try list.map { item in
-            let station = text(item["storeName"]), code = text(item["pickUpCode"]), kind = text(item["waitingPickType"])
+            let station = text(item["storeName"]), code = pickupCode(item["pickUpCode"]), kind = text(item["waitingPickType"])
             guard !station.isEmpty || !code.isEmpty else { throw ExpressFailure.message("顺丰包裹缺少可识别内容") }
             return ExpressParcel(id: "\(station)|\(code)|\(kind)", station: station, number: "", pickupCode: code, summary: kind == "1" ? "丰巢柜" : "")
         }
     }
     static func merge(_ first: [ExpressParcel], _ second: [ExpressParcel]) -> [ExpressParcel] {
-        var result = first
-        for parcel in second {
-            if let index = result.firstIndex(where: { $0.id == parcel.id }) {
-                if result[index].pickupCode.isEmpty { result[index].pickupCode = parcel.pickupCode }
+        var result: [ExpressParcel] = []
+        var indices: [String: Int] = [:]
+        for parcel in first + second {
+            if let index = indices[parcel.id] {
+                if !parcel.pickupCode.isEmpty { result[index].pickupCode = parcel.pickupCode }
                 if !parcel.station.isEmpty { result[index].station = parcel.station }
                 if result[index].summary.isEmpty { result[index].summary = parcel.summary }
-            } else { result.append(parcel) }
+                if result[index].status.isEmpty { result[index].status = parcel.status }
+            } else {
+                indices[parcel.id] = result.count
+                result.append(parcel)
+            }
         }
         return result
     }

@@ -49,7 +49,7 @@ final class ExpressTests: XCTestCase {
     func testPddMergeAndMalformedResponses() throws {
         // 合成响应，验证多源合并，不能证明真实平台可用。
         let assistant: [String: Any] = ["result": ["track_info_list": [
-            ["tracking_number": "synthetic-parcel", "goods_name": "合成商品", "pick_code": ""],
+            ["tracking_number": "synthetic-parcel", "goods_name": "合成商品", "pick_code": "12***", "status_type_desc": "待取件"],
             ["tracking_number": "", "status_type": 100]
         ]]]
         let station: [String: Any] = ["result": ["combine_list": [["company_name": "合成驿站", "combine_track_list": [
@@ -57,16 +57,27 @@ final class ExpressTests: XCTestCase {
         ]]]]]
         let (first, rawCount) = try ExpressParser.pddAssistant(assistant)
         XCTAssertEqual(rawCount, 2)
+        XCTAssertEqual(first.first?.pickupCode, "")
+        XCTAssertEqual(first.first?.station, "")
         let merged = ExpressParser.merge(first, try ExpressParser.pddStation(station))
         XCTAssertEqual(merged.count, 1)
         XCTAssertEqual(merged[0].pickupCode, "合成取件码")
         XCTAssertEqual(merged[0].summary, "合成商品")
         XCTAssertEqual(merged[0].station, "合成驿站")
+        XCTAssertEqual(merged[0].status, "待取件")
         XCTAssertThrowsError(try ExpressParser.pddAssistant([:]))
         XCTAssertThrowsError(try ExpressParser.pddStation([:]))
         XCTAssertThrowsError(try ExpressParser.taobaoParcels([:]))
         XCTAssertThrowsError(try ExpressParser.sfParcels(["success": true]))
     }
+    func testWaybillRejectsScannerURLsAndMaskedValues() {
+        // 合成面单输入，不使用真实运单号。
+        XCTAssertEqual(ExpressWaybill.normalized("  synthetic123\n"), "SYNTHETIC123")
+        XCTAssertNil(ExpressWaybill.normalized("https://example.invalid/SYNTHETIC123"))
+        XCTAssertNil(ExpressWaybill.normalized("SYN***123"))
+        XCTAssertNil(ExpressWaybill.normalized("ABC"))
+    }
+
     func testEmptyListsAndCodeExtraction() throws {
         // 合成结构测试；明确空数组才算空结果。
         XCTAssertEqual(try ExpressParser.pddStation(["result": ["combine_list": []]]), [])

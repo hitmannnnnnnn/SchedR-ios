@@ -15,10 +15,21 @@ final class ExpressModel {
     var loginError = ""
     private(set) var nextIdentityRefresh: Date?
     private var revision = 0
+    private var identityRevision = 0
+    private var loadedParcels: [ExpressPlatform: [ExpressParcel]] = [:]
     private let signature = PddSignature()
     var webView: WKWebView?
     var cookies: [ExpressCookie] { ExpressCredentials.load(platform) }
     var connected: Bool { platform.hasCredential(cookies) }
+
+    func matches(waybill: String) -> [ExpressPickupMatch] {
+        ExpressPlatform.allCases.flatMap { platform in
+            guard platform.hasCredential(ExpressCredentials.load(platform)) else { return [ExpressPickupMatch]() }
+            return (loadedParcels[platform] ?? []).filter {
+                ExpressWaybill.normalized($0.number) == waybill
+            }.map { ExpressPickupMatch(platform: platform, parcel: $0) }
+        }
+    }
 
     func resetResult() {
         revision += 1
@@ -26,7 +37,7 @@ final class ExpressModel {
         nextIdentityRefresh = nil
     }
     func suspendIdentity() {
-        revision += 1
+        identityRevision += 1
         identity = ""; identityAt = nil; identityError = ""; nextIdentityRefresh = nil
     }
     func refreshIfDue(now: Date, active: Bool) async {
@@ -47,41 +58,56 @@ final class ExpressModel {
                 throw ExpressFailure.message("未取得本机浏览器信息，请重试")
             }
             try ExpressCredentials.save(wanted, platform: platform, userAgent: agent)
+            loadedParcels[platform] = nil
+            resetResult()
             showLogin = false
             await refresh()
         } catch { loginError = error.localizedDescription }
     }
-    func refresh(identityOnly: Bool = false) async {
+    func refresh(identityOnly: Bool = false, parcelsOnly: Bool = false) async {
         guard !busy else { return }
         guard connected else { return }
         busy = true
         defer { busy = false }
         let requestRevision = revision
-        identity = ""; identityAt = nil; identityError = ""
-        // 失败也限频，不让一秒时钟变成连续重试。
-        nextIdentityRefresh = Date().addingTimeInterval(ExpressRefreshPolicy.interval)
-        if !identityOnly { parcelError = ""; parcels = nil }
-        let client = ExpressClient(platform: platform, cookies: cookies, signatureProvider: { [signature] in try await signature.generate() })
-        do {
-            let code = try await client.identity()
-            guard revision == requestRevision, !Task.isCancelled else { return }
-            identity = code; identityAt = Date()
-            nextIdentityRefresh = identityAt?.addingTimeInterval(ExpressRefreshPolicy.interval)
-        } catch {
-            guard revision == requestRevision, !Task.isCancelled else { return }
-            identityError = error.localizedDescription
+        let requestIdentityRevision = identityRevision
+        let fetchParcels = !identityOnly && platform != .jd
+        if fetchParcels {
+            parcelError = ""
+            parcels = nil
+            loadedParcels[platform] = nil
         }
-        guard !identityOnly, !Task.isCancelled, revision == requestRevision else { return }
+        let client = ExpressClient(platform: platform, cookies: cookies, signatureProvider: { [signature] in try await signature.generate() })
+        if !parcelsOnly {
+            identity = ""; identityAt = nil; identityError = ""
+            // 失败也限频，不让一秒时钟变成连续重试。
+            nextIdentityRefresh = Date().addingTimeInterval(ExpressRefreshPolicy.interval)
+            do {
+                let code = try await client.identity()
+                if revision == requestRevision, identityRevision == requestIdentityRevision, !Task.isCancelled {
+                    identity = code; identityAt = Date()
+                    nextIdentityRefresh = identityAt?.addingTimeInterval(ExpressRefreshPolicy.interval)
+                }
+            } catch {
+                if revision == requestRevision, identityRevision == requestIdentityRevision, !Task.isCancelled {
+                    identityError = error.localizedDescription
+                }
+            }
+        }
+        guard fetchParcels, !Task.isCancelled, revision == requestRevision else { return }
         do {
             let result = try await client.parcels()
             guard revision == requestRevision, !Task.isCancelled else { return }
-            parcels = result
             try await client.persist()
+            guard revision == requestRevision, !Task.isCancelled else { return }
+            parcels = result
+            loadedParcels[platform] = result
         } catch {
             if revision == requestRevision, !Task.isCancelled { parcelError = error.localizedDescription }
         }
     }
     func logout() {
+        loadedParcels[platform] = nil
         ExpressCredentials.clear(platform)
         webView = nil; resetResult()
     }
@@ -105,6 +131,18 @@ struct ExpressView: View {
                 .labelsHidden()
                 .disabled(state.busy)
             }
+            Section {
+                NavigationLink {
+                    ExpressTrackingView(state: state, suggestedCarrier: state.platform == .jd ? .jd : state.platform == .sf ? .sf : nil)
+                } label: {
+                    Label("查物流", systemImage: "shippingbox")
+                }
+                if state.platform == .jd {
+                    Link(destination: URL(string: "https://order.m.jd.com/center/list.action")!) {
+                        Label("京东我的订单", systemImage: "arrow.up.right.square")
+                    }
+                }
+            }
             if !state.connected {
                 Section { Button("登录\(state.platform.title)") { state.prepareLogin() } }
             } else {
@@ -120,19 +158,33 @@ struct ExpressView: View {
                     else if state.busy { ProgressView("正在查询") }
                     else { Text("请刷新身份码") }
                 }
-                Section("包裹") {
-                    if !state.parcelError.isEmpty { Text(state.parcelError).foregroundStyle(.red) }
-                    else if let parcels = state.parcels {
-                        if parcels.isEmpty { Text("平台返回暂无包裹") }
-                        ForEach(parcels) { item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                if !item.station.isEmpty { Text(item.station).font(.headline) }
-                                if !item.pickupCode.isEmpty { Text(item.pickupCode).font(.title2.bold()).textSelection(.enabled) }
-                                if !item.summary.isEmpty { Text(item.summary).font(.subheadline) }
-                                if !item.number.isEmpty { Text(item.number).font(.caption.monospaced()).textSelection(.enabled) }
-                            }.padding(.vertical, 6)
+                if state.platform != .jd {
+                    Section("包裹") {
+                        if !state.parcelError.isEmpty {
+                            Text(state.parcelError).foregroundStyle(.red)
+                            Button("重试查询") { Task { await state.refresh() } }.disabled(state.busy)
+                            if state.platform == .taobao {
+                                Link("打开菜鸟校园查件", destination: URL(string: "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/school")!)
+                            }
+                        } else if let parcels = state.parcels {
+                            if parcels.isEmpty { Text("平台返回暂无包裹") }
+                            ForEach(parcels) { item in
+                                if ExpressWaybill.normalized(item.number) != nil {
+                                    NavigationLink {
+                                        ExpressTrackingView(state: state, initialWaybill: item.number)
+                                    } label: {
+                                        ExpressParcelRow(item: item)
+                                    }
+                                } else {
+                                    ExpressParcelRow(item: item)
+                                }
+                            }
+                        } else if state.busy {
+                            ProgressView()
+                        } else {
+                            Button("查询包裹") { Task { await state.refresh() } }
                         }
-                    } else if state.busy { ProgressView() }
+                    }
                 }
                 Section {
                     Button("刷新") { Task { await state.refresh() } }.disabled(state.busy)
