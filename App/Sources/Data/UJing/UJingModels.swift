@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// U净 各接口的数据模型与解析。
 ///
@@ -329,10 +330,25 @@ enum UJingModels {
 
     static func balance(_ result: UJingAPI.UJingResult) -> Balance? {
         guard result.ok, let data = result.object else { return nil }
+        // 缺失或非法金额不能作为零余额显示。
+        func amount(_ value: Any?) -> Int64? {
+            if let number = value as? NSNumber {
+                guard CFGetTypeID(number) != CFBooleanGetTypeID(),
+                      number.doubleValue.isFinite,
+                      number.doubleValue.rounded() == number.doubleValue,
+                      let parsed = Int64(number.stringValue), parsed >= 0 else { return nil }
+                return parsed
+            }
+            if let text = value as? String, let parsed = Int64(text), parsed >= 0 { return parsed }
+            return nil
+        }
+        guard let recharge = amount(data["rechargeBalance"]),
+              let gift = amount(data["giftBalance"]),
+              let channel = amount(data["channelBalance"]) else { return nil }
         var balance = Balance()
-        balance.rechargeFen = int64(data["rechargeBalance"])
-        balance.giftFen = int64(data["giftBalance"])
-        balance.channelFen = int64(data["channelBalance"])
+        balance.rechargeFen = recharge
+        balance.giftFen = gift
+        balance.channelFen = channel
         return balance
     }
 

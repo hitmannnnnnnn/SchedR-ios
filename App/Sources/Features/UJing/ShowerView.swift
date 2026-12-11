@@ -269,7 +269,12 @@ struct ShowerView: View {
 
         if let result = storesResult {
             if result.ok {
-                stores = UJingModels.showerStores(result)
+                if result.object?["stores"] is [Any] {
+                    stores = UJingModels.showerStores(result)
+                    if stores.stores.isEmpty { failures.append("澡堂：服务端未返回可用澡堂") }
+                } else {
+                    failures.append("澡堂：返回内容解析失败")
+                }
             } else {
                 failures.append("洗浴门店：\(result.message.isEmpty ? "code \(result.code)" : result.message)")
             }

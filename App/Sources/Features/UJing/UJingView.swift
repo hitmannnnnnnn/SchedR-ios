@@ -217,6 +217,7 @@ struct UJingView: View {
                         ?? UJingAPI.defaultSubjectID
                     account.loginAt = Int64(Date().timeIntervalSince1970 * 1000)
                 }
+                clearData()
                 account = store.account()
                 onAuthenticated?()
                 captcha = ""
@@ -308,6 +309,8 @@ struct UJingView: View {
         Task {
             let result = try? await UJingAPI.balance(token: token, subjectID: subject)
             await MainActor.run {
+                // 丢弃退出或重新登录前发起的余额响应，不能覆盖新会话。
+                guard store.account().token == token, account.token == token else { return }
                 if let result {
                     if result.ok {
                         if let value = UJingModels.balance(result) {
@@ -335,6 +338,7 @@ struct UJingView: View {
     }
 
     private func clearData() {
+        loadingData = false
         balance = nil
         balanceFailure = nil
         message = nil
