@@ -20,6 +20,7 @@ struct ShowerView: View {
     @State private var messageIsError = false
     @State private var confirmActivate = false
 
+    @State private var showerSubjectID = UJingAPI.defaultSubjectID
     @State private var loading = false
     @State private var failures: [String] = []
 
@@ -181,16 +182,16 @@ struct ShowerView: View {
         do {
             let hasExisting = !code8.isEmpty
             var result = try await api.setCode(
-                account.token, account.serviceSubjectID, code6, update: hasExisting
+                account.token, showerSubjectID, code6, update: hasExisting
             )
             // 兜底：服务端对「有没有码」的判定和我们不一致时，换另一个动作再试一次
             if !result.ok && !hasExisting {
                 result = try await api.setCode(
-                    account.token, account.serviceSubjectID, code6, update: true
+                    account.token, showerSubjectID, code6, update: true
                 )
             } else if !result.ok && hasExisting {
                 result = try await api.setCode(
-                    account.token, account.serviceSubjectID, code6, update: false
+                    account.token, showerSubjectID, code6, update: false
                 )
             }
             if result.ok {
@@ -216,7 +217,7 @@ struct ShowerView: View {
 
         do {
             let result = try await LiveShowerAPI().activate(
-                account.token, account.serviceSubjectID, selected.id, code8, hours
+                account.token, showerSubjectID, selected.id, code8, hours
             )
             let outcome = ShowerAction.describeActivate(result, hours: hours)
             message = outcome.text
@@ -241,7 +242,7 @@ struct ShowerView: View {
 
         do {
             let result = try await LiveShowerAPI().cancel(
-                account.token, account.serviceSubjectID, target.id, code8
+                account.token, showerSubjectID, target.id, code8
             )
             message = result.ok
                 ? "已取消激活"
@@ -261,9 +262,17 @@ struct ShowerView: View {
         loading = true
         failures = []
         let token = account.token
-        let subject = account.serviceSubjectID
+        var subject = account.serviceSubjectID
 
-        let storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
+        var storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
+        // 上游实测登录主体可能无澡堂；仅对明确空列表尝试已验证学校主体。
+        if let result = storesResult, result.ok,
+           let rows = result.object?["stores"] as? [Any], rows.isEmpty,
+           subject != UJingAPI.defaultSubjectID {
+            subject = UJingAPI.defaultSubjectID
+            storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
+        }
+        showerSubjectID = subject
         let statusResult = try? await UJingAPI.showerUserStatus(token: token, subjectID: subject)
         let codeResult = try? await UJingAPI.showerCodeGet(token: token, subjectID: subject)
 

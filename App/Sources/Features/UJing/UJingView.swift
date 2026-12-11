@@ -304,7 +304,8 @@ struct UJingView: View {
         loadingData = true
         balanceFailure = nil
         let token = account.token
-        let subject = account.serviceSubjectID
+        // 余额属于学校服务主体，登录主体可能是其他业务主体。
+        let subject = UJingAPI.defaultSubjectID
 
         Task {
             let result = try? await UJingAPI.balance(token: token, subjectID: subject)
