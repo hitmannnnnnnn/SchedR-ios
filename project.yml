@@ -49,8 +49,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: App/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "2.1.85"
-        CURRENT_PROJECT_VERSION: "241"
+        MARKETING_VERSION: "2.1.86"
+        CURRENT_PROJECT_VERSION: "242"
         # Swift 通过这层桥看到 PyBridgeC.h，不直接依赖 CPython 头文件
         SWIFT_OBJC_BRIDGING_HEADER: App/Sources/PyBridge/TGYou-Bridging-Header.h
     entitlements:
@@ -78,8 +78,8 @@ targets:
         PRODUCT_NAME: TGYouWidget
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Widget/Info.plist
-        MARKETING_VERSION: "2.1.85"
-        CURRENT_PROJECT_VERSION: "241"
+        MARKETING_VERSION: "2.1.86"
+        CURRENT_PROJECT_VERSION: "242"
         SKIP_INSTALL: YES
     entitlements:
       path: Widget/Resources/TGYouWidget.entitlements

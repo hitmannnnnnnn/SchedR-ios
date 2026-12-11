@@ -267,11 +267,11 @@ enum UJingAPI {
 
     /// 支付参数（上游默认 channel=alipay）
     static func dryerPayArguments(
-        token: String, orderID: String, channel: String = "alipay"
+        token: String, orderID: String, channel: String = "alipay", branchType: Int = 0
     ) async throws -> UJingResult {
         let path = "payment/arguments?channel=\(channel)&orderId=\(orderID)&couponId="
             + "&isUseRedPacket=false&redPacketId=0&alipayF2FNoAds=false"
-            + "&branchType=0&jumpToAliMini=false&payVersion=1"
+            + "&branchType=\(branchType)&jumpToAliMini=false&payVersion=1"
         return try await call(
             method: "GET", path: path, appCode: codeDryer, token: token, h5: false
         )
@@ -283,6 +283,15 @@ enum UJingAPI {
             method: "GET", path: "controlBox/orders/running",
             appCode: codeDryer, token: token, h5: false
         )
+    }
+
+    /// 吹风机蓝牙协议：先连接和上报，再同步状态、获取服务端签发的启动帧。
+    static func dryerBluetooth(token: String, action: String, body: [String: Any]) async throws -> UJingResult {
+        guard ["dataReport", "commandInfoByType", "startWash"].contains(action) else {
+            throw UJingError.message("未知吹风机动作", code: -1)
+        }
+        return try await call(method: "POST", path: "controlBox/devices/" + action,
+                              appCode: codeDryer, token: token, body: body)
     }
 
     // MARK: - 洗衣（付费：扫码下单 + 小票支付）

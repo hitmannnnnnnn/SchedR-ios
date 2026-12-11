@@ -6,7 +6,7 @@ import SwiftUI
 /// 洗澡 → `ShowerView`，洗衣服 → `WasherOrderView`，
 /// 喝水 → `WaterTakeView`，吹头发 → `DryerOrderView`。
 enum UJingDestination: Hashable {
-    case water, shower, washer
+    case water, shower, washer, dryer
 }
 
 /// 首页业务入口直接显示目标页；未登录时只显示登录表单。
@@ -21,6 +21,7 @@ struct UJingServiceView: View {
                 case .water: WaterTakeView()
                 case .shower: ShowerView()
                 case .washer: WasherOrderView()
+                case .dryer: DryerOrderView()
                 }
             } else {
                 UJingView(loginOnly: true, onAuthenticated: { loggedIn = true })
@@ -86,6 +87,7 @@ struct UJingView: View {
                 }
             }
         }
+        .listSectionSpacing(16)
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $destination) { target in
@@ -93,6 +95,7 @@ struct UJingView: View {
             case .water: WaterTakeView()
             case .shower: ShowerView()
             case .washer: WasherOrderView()
+                case .dryer: DryerOrderView()
             }
         }
         .refreshable { reloadBalance() }
@@ -239,22 +242,23 @@ struct UJingView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("余额").font(.headline).foregroundStyle(.secondary)
                 Text(balance?.totalText ?? "—")
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 18)
+            .padding(.vertical, 8)
         }
     }
 
     private var categorySection: some View {
         Section {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 categoryButton("洗澡", icon: "shower.fill", target: .shower)
                 categoryButton("喝水", icon: "drop.fill", target: .water)
                 categoryButton("洗衣", icon: "washer.fill", target: .washer)
+                categoryButton("吹风机", icon: "wind", target: .dryer)
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
@@ -267,21 +271,21 @@ struct UJingView: View {
             destination = target
         } label: {
             Color.clear
-                .aspectRatio(1, contentMode: .fit)
+                .frame(height: 112)
                 .overlay {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 10) {
                         Image(systemName: icon)
-                            .font(.system(size: 46))
-                            .frame(width: 64, height: 64)
+                            .font(.system(size: 30))
+                            .frame(width: 40, height: 40)
                             .foregroundStyle(Color.accentColor)
                         Text(title)
-                            .font(.title2.weight(.semibold))
+                            .font(.headline)
                             .foregroundStyle(.primary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
-                .contentShape(RoundedRectangle(cornerRadius: 20))
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
     }

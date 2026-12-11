@@ -1,24 +1,10 @@
 import Foundation
 
-/// 吹风机（付费）：扫码 → 选机位 → 选档位 → 下单 → 支付参数。
-///
-/// ## 为什么这里只有 HTTP 一半
-///
-/// 吹风机真正「启动」要靠蓝牙把服务端下发的指令帧写进机柜
-/// （`controlBox/devices/startWash` 在**未支付**时返回 `data:null`）。
-/// 也就是说：没有支付成功，蓝牙帧根本拿不到，写了也没有意义。
-///
-/// 而吹风机的支付通道上游只走 `channel=alipay`：
-/// 服务端返回 `orderInfo`（支付宝签名串），必须由支付宝 SDK 拉起收银台。
-/// iOS 上没有商户注册与 SDK，**这一步无法完成**。
-///
-/// 所以当前实现到「下单 + 取支付参数」为止，并把结果如实分成三类：
-/// 直接扣款成功 / 需要支付宝（做不到）/ 业务失败。
-/// 蓝牙端口等支付这条路打通后再做（否则是写不出去的代码）。
+/// 吹风机设备、档位与支付参数解析；付款结果另查服务端状态。
 struct DryerOrder {
 
     /// 扫码结果
-    struct Hub: Equatable {
+    struct Hub: Codable, Equatable {
         /// 真实的机柜 hubDeviceId（32 位）
         var hubDeviceID: String = ""
         var orderEnabled: Bool = false
@@ -28,7 +14,7 @@ struct DryerOrder {
     }
 
     /// 机柜下的一个子设备（左/右）
-    struct Unit: Identifiable, Equatable {
+    struct Unit: Codable, Identifiable, Equatable {
         var id: String
         var name: String
         /// 1=空闲 3=使用中
@@ -46,7 +32,7 @@ struct DryerOrder {
     }
 
     /// 一个档位（价格标签）
-    struct PriceTag: Identifiable, Equatable {
+    struct PriceTag: Codable, Identifiable, Equatable {
         var id: Int
         var name: String
         /// 单位分
